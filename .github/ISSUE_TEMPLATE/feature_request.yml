@@ -1,0 +1,11 @@
+name: Feature request
+description: A component, a house feature or an improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The problem first, then the idea. For electrical rules, name the standard and the item.
+    validations:
+      required: true

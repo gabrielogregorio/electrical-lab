@@ -1,0 +1,68 @@
+name: create tag and release on merge of a release branch
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  create-release:
+    if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/')
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: read and validate the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ "release/$VERSION" != "$HEAD_REF" ]]; then
+            echo "::error::version '$VERSION' does not match $HEAD_REF"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "::warning::$TAG already exists: nothing to release"
+            echo "SKIP=true" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          { echo "VERSION=$VERSION"; echo "TAG_NAME=$TAG"; } >> "$GITHUB_ENV"
+          # PR text goes through env + a file, never straight into the script
+          printf '%s\n\n%s\n' "$PR_TITLE" "${PR_BODY//\[...autoGenerate\]/}" > release-notes.md
+
+      - name: build the source tarball
+        if: env.SKIP != 'true'
+        run: |
+          NAME="bancada-$VERSION"
+          mkdir -p release
+          git archive --format=tar.gz --prefix="$NAME/" -o "release/$NAME.tar.gz" HEAD
+          (cd release && sha256sum "$NAME.tar.gz" > SHA256SUMS)
+          cat release/SHA256SUMS
+
+      - name: create tag and release
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          gh release create "$TAG_NAME" release/* \
+            --target "$MERGE_SHA" \
+            --title "Bancada $TAG_NAME" \
+            --notes-file release-notes.md \
+            --generate-notes

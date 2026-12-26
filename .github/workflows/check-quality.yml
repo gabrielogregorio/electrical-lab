@@ -1,0 +1,58 @@
+name: check quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint, types, audit and workflow rules
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-environment
+
+      - name: ESLint and TypeScript
+        run: pnpm run lint && pnpm run typecheck
+
+      - name: Audit (none known in production, none high in the tools)
+        run: pnpm audit --prod && pnpm audit --audit-level high
+
+      - name: ShellCheck
+        run: shellcheck --severity=warning ./*.sh
+
+      - name: No file above 5 MB
+        run: |
+          big=$(git ls-files -z | xargs -0 -r stat --format='%s %n' | awk '$1 > 5242880')
+          if [[ -n "$big" ]]; then
+            echo "::error::too big for git: $big"
+            exit 1
+          fi
+
+      - name: Actions are pinned to a commit hash
+        run: |
+          bad=$(grep -rnE '^\s*(- )?uses:\s' .github | grep -vE 'uses:\s+\./' | grep -vE '@[0-9a-f]{40}( |$)' || true)
+          if [[ -n "$bad" ]]; then
+            echo "$bad" | while IFS=: read -r f l _; do echo "::error file=$f,line=$l::pin this action to a full commit hash (# vX.Y.Z as comment)"; done
+            exit 1
+          fi
+
+      - name: Write jobs never keep checkout credentials
+        run: |
+          missing=$(grep -L 'persist-credentials: false' .github/workflows/*.yml || true)
+          if [[ -n "$missing" ]]; then
+            for f in $missing; do echo "::error file=$f::every actions/checkout needs persist-credentials: false"; done
+            exit 1
+          fi

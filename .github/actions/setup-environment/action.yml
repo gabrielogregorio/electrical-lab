@@ -1,0 +1,15 @@
+name: 'Setup Environment'
+description: 'Node from .nvmrc and the pnpm packages locked in pnpm-lock.yaml'
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: '.nvmrc'
+
+    - name: pnpm packages (versions and hashes from pnpm-lock.yaml)
+      shell: bash
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile
+        node --version
