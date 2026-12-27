@@ -6,6 +6,10 @@ updates:
       interval: "monthly"
     cooldown:
       default-days: 3
+    # The steps of CodeQL only work together on the same version.
+    groups:
+      codeql:
+        patterns: ["github/codeql-action*"]
     labels: ["ci", "dependencies"]
     commit-message:
       prefix: "Bump"
