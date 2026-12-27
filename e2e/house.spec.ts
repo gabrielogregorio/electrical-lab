@@ -43,6 +43,7 @@ test('house: two floors, gadgets sharing an outlet, manual sizing and rules', as
   await page.getByLabel('Cabo do circuito 13').selectOption('2.5');
   await expect(page.locator('.sizing tr.bad').first()).toContainText('não protege o cabo');
   await expect(page.locator('.sizing')).toContainText('ABNT NBR 5410:2004');
+  await expect(page.locator('.sizing tr', { hasText: 'Falta no fim do circuito' })).toContainText('0,8·U·S');
   await expect(page.locator('.sizing')).not.toContainText('NaN');
   await page.getByRole('button', { name: 'Voltar tudo ao automático' }).click();
   await expect(page.locator('.sizing')).not.toContainText('não protege o cabo');

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { AMBIENT_KELVIN, FILAMENT_KELVIN, THERMAL_VOLTAGE, cellVoltage, filamentResistance, filamentTemperature, junctionVoltage } from '../src/engine/physics';
 import { Simulator } from '../src/engine/simulator';
 import type { Props } from '../src/engine/types';
+import { designProject } from '../src/house/electrical';
 import { longestProtected } from '../src/house/norm';
 import { innerPoint, inside, segmentDistance } from '../src/house/rooms';
+import { sampleHouse } from '../src/house/samples';
 import { netlist, type Row } from './helpers';
 
 const steady = (rows: Row[]): Simulator => {
@@ -124,6 +126,15 @@ describe('fault at the end of a circuit', () => {
   it('follows L = 0.8·U·S / (2·ρ·Ia)', () => {
     expect(longestProtected(base)).toBeCloseTo((0.8 * 220 * 2.5) / (2 * 0.027 * 200), 6);
     expect(longestProtected({ ...base, curve: 'B' })).toBeCloseTo(2 * longestProtected(base), 6);
+  });
+
+  it('warns on the circuit whose breaker is too big to see the fault, and stays quiet on the calculated one', () => {
+    const doc = sampleHouse();
+    const warned = (project: ReturnType<typeof designProject>): number => project.checks.filter((check) => check.ref === '5.3.5').length;
+    const project = designProject(doc);
+    expect(warned(project)).toBe(0);
+    const far = project.circuits.reduce((longest, circuit) => (circuit.length > longest.length ? circuit : longest));
+    expect(warned(designProject({ ...doc, overrides: { ...doc.overrides, circuits: { [far.key]: { section: 1.5, breaker: 125 } } } }))).toBe(1);
   });
 
   it('without an RCD the fault to earth rules when the phase is at 127 V', () => {

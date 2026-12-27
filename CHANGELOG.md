@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Closer to the real parts: lamps with a filament that heats up and draws an inrush, batteries with a real discharge curve, op amps with slew rate, LEDs and diodes with series resistance, regulators with quiescent current. The formulas and their sources are in `docs/models.md`.
+- The house calculation warns when a circuit is too long for its breaker to trip at once on a fault at the far end.
+- The SPICE export carries internal resistances, the same LED the simulator uses, and triangle, sawtooth and phase of the generator.
 - The app is published on GitHub Pages after the tests pass on `main`.
 - New look: black and white interface, where colour only means something of the circuit. Icons on the menus, tabs, layers and tools. The bottom bar splits mouse gestures from actions, and every action there can be clicked.
 - The project is now called Electrical Lab.

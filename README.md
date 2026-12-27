@@ -72,6 +72,7 @@ Unit tests cover everything that calculates: engine, circuits, board, house and 
 
 ## Limits
 
+- What each model solves and leaves out is in [docs/models.md](docs/models.md).
 - Part limits are typical values and the burning model is an approximation. Check the datasheet.
 - The item numbers of the standard were not checked one by one against its text, which is paid.
 - One distribution board, the same ceiling height on every floor, and conduits only between neighbouring floors.
