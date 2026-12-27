@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withFont } from './canvasText';
 import { CATALOG } from '../circuit/catalog';
 import type { Part } from '../circuit/document';
 import { formatValue } from '../circuit/units';
@@ -95,20 +96,19 @@ function silkscreen(paint: Paint, layout: Layout, parts: Map<string, Part>, colo
     if (mark) {
       const [ux, uy] = otherItem.foot.kind === 'terminal' ? turned(2.1, -1, otherItem.rot) : turned(left - 0.4, 0, otherItem.rot);
       canvas.fillStyle = color;
-      canvas.font = '700 0.9px "IBM Plex Mono", monospace';
-      canvas.fillText(mark, otherItem.x + ux, otherItem.y + uy);
+      withFont(canvas, { x: otherItem.x + ux, y: otherItem.y + uy, size: 0.9, weight: 700 }, () => canvas.fillText(mark, 0, 0));
     }
 
     const text = silkText(parts.get(otherItem.id), otherItem.id).join(' ');
-    const size = 0.62;
     const above = layout.items.some((item) => item !== otherItem && Math.abs(item.x - otherItem.x) < 2 && item.y < y0 && item.y > y0 - 1.6);
     canvas.fillStyle = color;
-    canvas.font = `600 ${size}px "IBM Plex Mono", monospace`;
-    const half = canvas.measureText(text).width / 2;
     const pads = otherItem.pads.map((otherPad) => otherPad.y);
     const top = Math.min(y0, Math.min(...pads) - PAD);
     const bottom = Math.max(y1, Math.max(...pads) + PAD);
-    canvas.fillText(text, Math.min(Math.max((x0 + x1) / 2, layout.edge[0] + half + 0.3), layout.edge[2] - half - 0.3), above ? bottom + 0.5 : top - 0.45);
+    withFont(canvas, { x: 0, y: above ? bottom + 0.5 : top - 0.45, size: 0.62, weight: 600 }, (unit) => {
+      const half = canvas.measureText(text).width / 2 / unit;
+      canvas.fillText(text, unit * Math.min(Math.max((x0 + x1) / 2, layout.edge[0] + half + 0.3), layout.edge[2] - half - 0.3), 0);
+    });
   }
 }
 
@@ -185,10 +185,9 @@ export function faceArt(layout: Layout, board: Board, side: 0 | 1, parts: Map<st
     if (side === 0 && (board.silk || !masked)) {
       if (board.silk) {
         silkscreen(paint, layout, parts, colors.silk);
-        canvas.font = '600 0.7px "IBM Plex Mono", monospace';
         canvas.textAlign = 'center';
         canvas.fillStyle = colors.silk;
-        canvas.fillText(title, (x0 + x1) / 2, y1 - 0.8, x1 - x0 - 8);
+        withFont(canvas, { x: (x0 + x1) / 2, y: y1 - 0.8, size: 0.7, weight: 600 }, (unit) => canvas.fillText(title, 0, 0, (x1 - x0 - 8) * unit));
       }
     }
 

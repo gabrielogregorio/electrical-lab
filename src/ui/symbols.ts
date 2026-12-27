@@ -1,3 +1,4 @@
+import { withFont } from './canvasText';
 import { tr } from '../i18n';
 import { CATALOG, gateRows } from '../circuit/catalog';
 import { transform, type Part } from '../circuit/document';
@@ -780,19 +781,20 @@ export function drawPart(canvas: G, part: Part, ink: Ink, live: Live | null, dra
 
   const otherDefinition = CATALOG[part.type];
   const write = (text: string, x: number, y: number, size: number, align: CanvasTextAlign, color: string): void => {
-    canvas.font = `${size}px "IBM Plex Mono", monospace`;
-    canvas.textAlign = align;
-    canvas.textBaseline = 'middle';
-    // A halo in the board colour keeps text readable over wires.
-    canvas.strokeStyle = 'rgba(18,23,21,.85)';
-    canvas.lineWidth = drawOptions.labels && !otherDefinition.chip && color !== '#0a0a0a' ? 0.25 : 0;
+    withFont(canvas, { x, y, size, weight: 400 }, (unit) => {
+      canvas.textAlign = align;
+      canvas.textBaseline = 'middle';
 
-    if (canvas.lineWidth === 0.25) {
-      canvas.strokeText(text, x, y);
-    }
+      // A halo in the board colour keeps text readable over wires.
+      if (drawOptions.labels && !otherDefinition.chip && color !== '#0a0a0a') {
+        canvas.strokeStyle = 'rgba(18,23,21,.85)';
+        canvas.lineWidth = 0.25 * unit;
+        canvas.strokeText(text, 0, 0);
+      }
 
-    canvas.fillStyle = color;
-    canvas.fillText(text, x, y);
+      canvas.fillStyle = color;
+      canvas.fillText(text, 0, 0);
+    });
   };
   const vertical = part.rot % 2 === 1;
 

@@ -126,3 +126,24 @@ test('hovering explains a button', async ({ page }) => {
   await expect(page.locator('.tip')).toBeVisible();
   await expect(page.locator('.tip')).toContainText('frequência');
 });
+
+test('text on canvases never uses a font so small that the letters pile up', async ({ page }) => {
+  await page.addInitScript(() => {
+    const fonts: number[] = [];
+    Object.assign(window, { fonts });
+    const write = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...given): void {
+      fonts.push(parseFloat(/([\d.]+)px/.exec(this.font)![1]));
+      write.apply(this, given);
+    };
+  });
+  const smallest = (): Promise<number> => page.evaluate(() => Math.min(...(window as unknown as { fonts: number[] }).fonts));
+  await page.goto('/');
+  await example(page, 'LED sem resistor');
+  await expect.poll(smallest).toBeGreaterThanOrEqual(10);
+  await page.getByRole('tab', { name: '3D' }).click();
+  await page.getByRole('tab', { name: 'Placa' }).click();
+  await expect(page.locator('.stage canvas')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await smallest()).toBeGreaterThanOrEqual(10);
+});
