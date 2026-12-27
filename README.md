@@ -4,6 +4,8 @@
 
 Circuit simulator and house wiring designer that run entirely in the browser.
 
+[Open the app](https://gabrielogregorio.github.io/electrical-lab/)
+
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
@@ -54,7 +56,8 @@ Unit tests cover everything that calculates: engine, circuits, board, house and 
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `tests.yml` | Pull request and `main` | Unit tests with coverage gate, E2E in three parallel parts |
+| `tests.yml` | Pull request and `main` | Unit tests with coverage gate, E2E in three parallel parts. On `main`, publishes the site when all pass |
+| `pages.yml` | Called by `tests.yml`, or by hand | Builds and deploys to GitHub Pages |
 | `check-quality.yml` | Pull request and `main` | Lint, types, dependency audit, workflow rules |
 | `codeql-analysis.yml` | Pull request, `main` and weekly | Security analysis |
 | `auto-complete-fields.yml` | Pull request | Validates the version, assigns and labels |

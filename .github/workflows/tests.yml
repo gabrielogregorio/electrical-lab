@@ -63,3 +63,13 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  pages:
+    name: GitHub Pages
+    needs: [unit, e2e]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
