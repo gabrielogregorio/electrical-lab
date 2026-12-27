@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The project is now called Electrical Lab.
+- The interface is in English and Brazilian Portuguese, with a selector on the top bar. Numbers and spreadsheets follow the language.
+- Drawings are kept in IndexedDB. The ones already in the browser are brought over, and older files still open.
+
 ## 0.1.0
 
 - Circuits: analog and digital simulation, oscilloscope, Bode, DC sweep, truth table, parts that burn, 3D view and printed circuit board with solder joints.

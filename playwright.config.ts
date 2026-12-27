@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 const ci = Boolean(process.env.CI);
-const port = Number(process.env.BANCADA_PORT ?? 8960);
+const port = Number(process.env.PREVIEW_PORT ?? 8960);
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({

@@ -9,7 +9,7 @@ Only the latest release gets fixes.
 ## How it is built
 
 - There is no server and no account. Nothing leaves the browser, and the E2E suite fails on any request to another host.
-- Drawings are kept in `localStorage`, under the keys `bancada.circuito` and `bancada.casa`, and in files the user saves. Anyone with access to the browser profile can read them. Other pages published on the same origin can too.
+- Drawings are kept in IndexedDB, in the `electrical-lab` database, and in files the user saves. Anyone with access to the browser profile can read them. Other pages published on the same origin can too. Drawings from older versions are copied from `localStorage`, and that copy is left in place.
 - An opened file is parsed as JSON and read field by field. It is never executed.
 
 ## Dependencies

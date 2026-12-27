@@ -1,6 +1,6 @@
 <div align="center">
 
-# Bancada
+# Electrical Lab
 
 Circuit simulator and house wiring designer that run entirely in the browser.
 
@@ -14,7 +14,7 @@ Circuit simulator and house wiring designer that run entirely in the browser.
 
 ## About
 
-Two modules on the same page, with the interface in Brazilian Portuguese. There is no server: the calculation runs in the browser, the simulation in a Web Worker, and the drawings stay in the browser and in JSON files.
+Two modules on the same page, in English or Brazilian Portuguese. The page starts in the language of the browser and has a selector at the top. There is no server: the calculation runs in the browser, the simulation in a Web Worker, and the drawings stay in IndexedDB and in JSON files.
 
 **Circuits.** Draw, connect and watch it work: wire colour by voltage, moving current, 4-channel oscilloscope, Bode, DC sweep and truth table. Analog and digital parts mix in the same circuit. Parts heat up, wear out and burn. Everything can be seen in 3D, loose or soldered on a printed circuit board with real tracks.
 
