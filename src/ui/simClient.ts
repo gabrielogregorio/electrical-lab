@@ -1,3 +1,4 @@
+import { addSamples } from '../circuit/trace';
 import { language, tr } from '../i18n';
 import { applySolder } from '../board/solder';
 import { extract, pointKey, type CircuitDoc, type Extraction, type ScopeSpec } from '../circuit/document';
@@ -98,12 +99,7 @@ export class SimClient {
       const otherTrace = this.traces.find((trace) => trace.id === scope.id);
 
       if (otherTrace) {
-        otherTrace.samples.push(...scope.samples);
-        const extra = otherTrace.samples.length - 3 * 2600;
-
-        if (extra > 0) {
-          otherTrace.samples.splice(0, extra);
-        }
+        addSamples(otherTrace.samples, scope.samples);
       }
     }
 

@@ -10,6 +10,8 @@
 - The project is now called Electrical Lab.
 - The interface is in English and Brazilian Portuguese, with a selector on the top bar. Numbers and spreadsheets follow the language.
 - Drawings are kept in IndexedDB. The ones already in the browser are brought over, and older files still open.
+- Names on the schematic and on the board no longer pile up or spread out in Chrome on Linux.
+- Opening a circuit again no longer leaves a straight line across the oscilloscope.
 
 ## 0.1.0
 

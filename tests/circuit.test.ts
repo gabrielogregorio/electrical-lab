@@ -4,6 +4,7 @@ import { emptyCircuit, extract, pinsOf, readCircuit, type CircuitDoc, type Part 
 import { EXAMPLES } from '../src/circuit/examples';
 import { Runner, type Frame, type FromRunner } from '../src/circuit/runner';
 import { toSpice } from '../src/circuit/spice';
+import { addSamples } from '../src/circuit/trace';
 import { formatValue, parseValue } from '../src/circuit/units';
 import { ANALOG, waveform } from '../src/engine/analog';
 import { truthTable } from '../src/engine/analysis';
@@ -307,6 +308,21 @@ describe('runner', () => {
     const doc: CircuitDoc = { ...emptyCircuit(), parts: [part('C1', 'capacitor', 0, 0), part('V1', 'vdc', 0, 4), part('V2', 'vdc', 0, 4, 0, { v: 9 })] };
     const out = new Runner().handle(load(doc));
     expect(out[0]).toMatchObject({ type: 'error', part: expect.stringMatching(/^V/) });
+  });
+});
+
+describe('oscilloscope trace', () => {
+  it('drops the previous run when time goes back, and keeps a limited past', () => {
+    const trace = [2, 5, 5];
+    addSamples(trace, []);
+    expect(trace).toEqual([2, 5, 5]);
+    addSamples(trace, [2.1, 4, 5]);
+    expect(trace).toEqual([2, 5, 5, 2.1, 4, 5]);
+    addSamples(trace, [0, 1, 1]);
+    expect(trace).toEqual([0, 1, 1]);
+    addSamples(trace, Array.from({ length: 3 * 3000 }, (_, index) => 1 + index));
+    expect(trace).toHaveLength(3 * 2600);
+    expect(trace.at(-1)).toBe(9000);
   });
 });
 
