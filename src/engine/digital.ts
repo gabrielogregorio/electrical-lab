@@ -10,6 +10,20 @@ export const LX = 2;
 export const LZ = 3;
 export type Level = 0 | 1 | 2 | 3;
 
+const NANOSECONDS = 1e-9;
+const LEAST_DELAY = 0.001;
+const MOST_GATE_INPUTS = 8;
+/** Hz */
+const SLOWEST_CLOCK = 1e-6;
+const PERCENT = 100;
+const SHORTEST_DUTY = 0.01;
+const BYTE = 0xff;
+const ROM_BYTES = 256;
+const NIBBLE_VALUES = 16;
+
+const delayOf = (props: Props): number => Math.max(num(props, 'delay', 10), LEAST_DELAY) * NANOSECONDS;
+const modulusOf = (props: Props): number => Math.min(Math.max(Math.round(num(props, 'mod', NIBBLE_VALUES)), 2), NIBBLE_VALUES);
+
 export interface DigitalDef {
   inputs: (props: Props) => number;
   outputs: (props: Props) => number;
@@ -24,14 +38,14 @@ export class DigitalPart {
   inputs: number[];
   outputs: number[] = [];
   mem: Float64Array;
-  delay = 1e-8;
+  delay = 10 * NANOSECONDS;
 
   constructor(readonly part: NetPart, readonly def: DigitalDef, readonly sim: DigitalSim) {
     this.props = part.props;
     const ni = def.inputs(this.props);
     this.inputs = part.nodes.slice(0, ni);
     this.mem = new Float64Array(def.memory ? def.memory(this.props) : 0);
-    this.delay = Math.max(num(this.props, 'delay', 10), 0.001) * 1e-9;
+    this.delay = delayOf(this.props);
   }
 
   in(pin: number): Level {
@@ -374,13 +388,13 @@ export class DigitalSim {
 
     if (otherGate) {
       otherGate.props = props;
-      otherGate.delay = Math.max(num(props, 'delay', 10), 0.001) * 1e-9;
+      otherGate.delay = delayOf(props);
       otherGate.def.eval(otherGate, this);
     }
   }
 }
 
-const gateInputs = (props: Props): number => Math.min(Math.max(Math.round(num(props, 'inputs', 2)), 2), 8);
+const gateInputs = (props: Props): number => Math.min(Math.max(Math.round(num(props, 'inputs', 2)), 2), MOST_GATE_INPUTS);
 const not = (level: Level): Level => (level === L0 ? L1 : level === L1 ? L0 : LX);
 
 function and(otherGate: DigitalPart, count: number): Level {
@@ -471,7 +485,7 @@ function flipFlop(data: number, next: (otherGate: DigitalPart, state: number) =>
 export const SEGMENTS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
 
 export function parseMemory(text: string, size: number): number[] {
-  const words = text.trim().split(/[\s,;]+/).filter(Boolean).map((word) => parseInt(word, 16) & 0xff);
+  const words = text.trim().split(/[\s,;]+/).filter(Boolean).map((word) => parseInt(word, 16) & BYTE);
 
   return Array.from({ length: size }, (_, index) => (Number.isFinite(words[index]) ? words[index] : 0));
 }
@@ -497,8 +511,8 @@ export const DIGITAL: Record<string, DigitalDef> = {
     memory: () => 1,
     eval: () => undefined,
     wake: (otherGate, sim) => {
-      const frequency = Math.max(num(otherGate.props, 'freq', 1), 1e-6);
-      const duty = Math.min(Math.max(num(otherGate.props, 'duty', 50) / 100, 0.01), 0.99);
+      const frequency = Math.max(num(otherGate.props, 'freq', 1), SLOWEST_CLOCK);
+      const duty = Math.min(Math.max(num(otherGate.props, 'duty', 50) / PERCENT, SHORTEST_DUTY), 1 - SHORTEST_DUTY);
       const high = otherGate.mem[0] === 1;
       otherGate.out(0, high ? L1 : L0);
       otherGate.mem[0] = high ? 0 : 1;
@@ -542,10 +556,10 @@ export const DIGITAL: Record<string, DigitalDef> = {
     if (otherGate.in(1) === L1) {
       otherGate.mem[1] = 0;
     } else if (rose && otherGate.in(2) !== L0) {
-      otherGate.mem[1] = (otherGate.mem[1] + 1) % Math.min(Math.max(Math.round(num(otherGate.props, 'mod', 16)), 2), 16);
+      otherGate.mem[1] = (otherGate.mem[1] + 1) % modulusOf(otherGate.props);
     }
 
-    const mod = Math.min(Math.max(Math.round(num(otherGate.props, 'mod', 16)), 2), 16);
+    const mod = modulusOf(otherGate.props);
     otherGate.outWord(0, 4, otherGate.mem[1]);
     otherGate.out(4, otherGate.mem[1] === mod - 1 ? L1 : L0);
   }),
@@ -556,7 +570,7 @@ export const DIGITAL: Record<string, DigitalDef> = {
     if (otherGate.in(2) === L1) {
       otherGate.mem[1] = 0;
     } else if (rose) {
-      otherGate.mem[1] = ((otherGate.mem[1] * 2) & 0xff) | (otherGate.in(0) === L1 ? 1 : 0);
+      otherGate.mem[1] = ((otherGate.mem[1] * 2) & BYTE) | (otherGate.in(0) === L1 ? 1 : 0);
     }
 
     otherGate.outWord(0, 8, otherGate.mem[1]);
@@ -620,10 +634,10 @@ export const DIGITAL: Record<string, DigitalDef> = {
   display7: fixed(8, 0, 0, () => undefined),
   hexdisplay: fixed(4, 0, 0, () => undefined),
   /** A0..A7 → D0..D7. Contents in hex. */
-  rom256: fixed(8, 8, 256, (otherGate) => {
+  rom256: fixed(8, 8, ROM_BYTES, (otherGate) => {
     const address = otherGate.word(0, 8);
     otherGate.outWord(0, 8, address < 0 ? -1 : otherGate.mem[address]);
-  }, (otherGate) => otherGate.mem.set(parseMemory(String(otherGate.props.data ?? ''), 256))),
+  }, (otherGate) => otherGate.mem.set(parseMemory(String(otherGate.props.data ?? ''), ROM_BYTES))),
   /** A0..A3, D0..D7, CLK, WE → Q0..Q7. mem: 16 words + clock. */
   ram16: fixed(14, 8, 17, (otherGate) => {
     const address = otherGate.word(0, 4);

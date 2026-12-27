@@ -11,7 +11,19 @@ export interface BodePoint {
 }
 
 /** AC sweep: solves (G + jB)·x = s as the real system [[G, -B], [B, G]]. */
-export function acSweep(net: Netlist, node: number, from: number, to: number, perDecade = 40, options: SimOptions = {}, reference = -1): BodePoint[] {
+const POINTS_PER_DECADE = 40;
+const HALF_TURN = 180;
+/** 20·log10 turns a ratio of voltages into decibels. */
+const DECIBELS = 20;
+const SMALLEST_GAIN = 1e-15;
+/** 2^10 rows is as much as a table can show. */
+const MOST_INPUTS = 10;
+/** s */
+const SETTLE_PER_GATE = 2e-7;
+const SETTLE_BASE = 1e-6;
+const EVENT_LIMIT = 1e6;
+
+export function acSweep(net: Netlist, node: number, from: number, to: number, perDecade = POINTS_PER_DECADE, options: SimOptions = {}, reference = -1): BodePoint[] {
   const sim = new Simulator(net, options);
   const { n: size, entries, imag, source } = sim.smallSignal();
 
@@ -48,18 +60,18 @@ export function acSweep(net: Netlist, node: number, from: number, to: number, pe
     const at = (point: number, part: number): number => (point < 0 || (net.hasGround && point === 0) ? 0 : x[point + part]);
     const re = at(node, 0) - at(reference, 0);
     const im = at(node, size) - at(reference, size);
-    let phase = (Math.atan2(im, re) * 180) / Math.PI;
+    let phase = (Math.atan2(im, re) * HALF_TURN) / Math.PI;
 
-    while (inner > 0 && phase - last > 180) {
-      phase -= 360;
+    while (inner > 0 && phase - last > HALF_TURN) {
+      phase -= 2 * HALF_TURN;
     }
 
-    while (inner > 0 && phase - last < -180) {
-      phase += 360;
+    while (inner > 0 && phase - last < -HALF_TURN) {
+      phase += 2 * HALF_TURN;
     }
 
     last = phase;
-    points.push({ f: frequency, db: 20 * Math.log10(Math.max(Math.hypot(re, im), 1e-15)), phase });
+    points.push({ f: frequency, db: DECIBELS * Math.log10(Math.max(Math.hypot(re, im), SMALLEST_GAIN)), phase });
   }
 
   return points;
@@ -96,12 +108,12 @@ export function truthTable(net: Netlist, options: SimOptions = {}): TruthTable {
     throw new SimulationError(tr('The truth table needs logic inputs and logic probes on the drawing.'));
   }
 
-  if (inputs.length > 10) {
+  if (inputs.length > MOST_INPUTS) {
     throw new SimulationError(tr('The truth table goes up to 10 inputs.'));
   }
 
   const sim = new Simulator(net, options);
-  const settle = net.parts.filter((part) => DIGITAL[part.type]).length * 2e-7 + 1e-6;
+  const settle = net.parts.filter((part) => DIGITAL[part.type]).length * SETTLE_PER_GATE + SETTLE_BASE;
   const rows: TruthTable['rows'] = [];
 
   for (let word = 0; word < 2 ** inputs.length; word += 1) {
@@ -111,7 +123,7 @@ export function truthTable(net: Netlist, options: SimOptions = {}): TruthTable {
     if (sim.hasAnalog) {
       sim.operatingPoint();
     } else {
-      sim.logic.advance(sim.logic.time + settle, 1e6);
+      sim.logic.advance(sim.logic.time + settle, EVENT_LIMIT);
     }
 
     const out = outputs.map((part) => {

@@ -4,6 +4,7 @@ const BOLTZMANN = 1.380649e-23;
 const ELEMENTARY_CHARGE = 1.602176634e-19;
 /** Temperature the semiconductor models are written for, K. */
 const JUNCTION_KELVIN = 300;
+export const ZERO_CELSIUS = 273.15;
 export const AMBIENT_KELVIN = 298.15;
 
 /** kT/q, V. */

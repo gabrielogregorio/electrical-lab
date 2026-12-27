@@ -11,6 +11,16 @@ export interface Pace {
 
 const HEAD = 4;
 const SHORT = 0.1;
+/** Wear changes the values of the part in this many steps over its life. */
+const WEAR_STAGES = 200;
+/** An insulation breaks at once this far above its rated voltage. */
+const PUNCH_THROUGH = 1.5;
+const SECONDS_PER_HOUR = 3600;
+const MILLI = 1000;
+const LEAST_MAH = 1e-3;
+const IDLE = 1e-3;
+/** Life halves for each 10 °C, the usual rule for electrolytics and semiconductors. */
+const ARRHENIUS_DEGREES = 10;
 
 /**
  * Wraps a part with its limits: heats it, wears it out and replaces it by an open circuit or a short when it burns.
@@ -60,7 +70,7 @@ export class Rated extends Element {
 
   /** Changes whenever the values given to the inner part have to be recomputed. */
   private get stage(): number {
-    return this.state[2] > 0 ? -1 : Math.floor(this.state[1] * 200);
+    return this.state[2] > 0 ? -1 : Math.floor(this.state[1] * WEAR_STAGES);
   }
 
   private apply(): void {
@@ -186,7 +196,7 @@ export class Rated extends Element {
     this.age(step.dt);
 
     const limit = this.limits[now.which];
-    const punched = this.rating.punch && limit.law === 'volts' && now.reading > 1.5 * (limit.max ?? Infinity);
+    const punched = this.rating.punch && limit.law === 'volts' && now.reading > PUNCH_THROUGH * (limit.max ?? Infinity);
 
     if (punched || this.state[0] > this.rating.failAt) {
       this.fail(1 + now.which, now.reading);
@@ -216,8 +226,8 @@ export class Rated extends Element {
 
     if (this.part.type === 'battery') {
       // Charge drawn, in ampere-hours; a current going in recharges it.
-      const hours = dt / 3600 + dt * this.pace.age;
-      this.state[1] = Math.min(Math.max(this.state[1] - (this.amps[0] * hours * 1000) / Math.max(num(this.props, 'mah', 500), 1e-3), 0), 1);
+      const hours = dt / SECONDS_PER_HOUR + dt * this.pace.age;
+      this.state[1] = Math.min(Math.max(this.state[1] - (this.amps[0] * hours * MILLI) / Math.max(num(this.props, 'mah', 500), LEAST_MAH), 0), 1);
 
       return;
     }
@@ -227,8 +237,8 @@ export class Rated extends Element {
     }
 
     const x = this.state[0];
-    const active = x > 1e-3 || this.part.type === 'capacitor';
-    const rate = !active ? 0 : pace ? pace(x) : 2 ** ((temperature(this.part.type, x) - this.rating.hot) / 10);
+    const active = x > IDLE || this.part.type === 'capacitor';
+    const rate = !active ? 0 : pace ? pace(x) : 2 ** ((temperature(this.part.type, x) - this.rating.hot) / ARRHENIUS_DEGREES);
     this.state[1] += (rate * dt * this.pace.age) / life;
 
     if (this.state[1] >= 1) {

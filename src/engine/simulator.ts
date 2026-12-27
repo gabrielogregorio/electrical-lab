@@ -1,6 +1,7 @@
 import { tr } from '../i18n';
-import { ANALOG, addG, put, reserveG, Element, type Ctx, type Step } from './analog';
+import { ANALOG, GMIN, addG, put, reserveG, Element, type Ctx, type Step } from './analog';
 import { Rated, type Pace } from './damage';
+import { AMP_TOLERANCE } from './numerics';
 import { RATINGS } from './ratings';
 import './special';
 import { DIGITAL, DigitalSim, L0, L1, LX, LZ, type Level } from './digital';
@@ -20,11 +21,35 @@ const V_ABS = 1e-6;
 const MAX_LEVEL = 30;
 const RESTART_LEVEL = 9;
 const R_OUT = 25;
+const INPUT_SIEMENS = 1e-9;
+/** CMOS thresholds, as a share of the supply. */
+const READS_HIGH = 0.7;
+const READS_LOW = 0.3;
+const LOGIC_VOLTS = 5;
+
+/** s */
+const LONGEST_STEP = 1e-3;
+const STEPS_PER_CYCLE = 60;
+const SHORTEST_STEP = 1e-15;
+const SHORTEST_LANDING = 1e-18;
+/** A step that ends this close to an edge lands on it. */
+const LANDING_SLACK = 1e-4;
+/** Halvings the error estimate and a threshold crossing may ask for. */
+const ERROR_LEVELS = 22;
+const CROSSING_LEVELS = 10;
+/** Error, relative to the tolerance, that cuts the step by four, and the one that lets it grow. */
+const HOPELESS_ERROR = 30;
+const CALM_ERROR = 0.12;
+
+const SETTLING_ROUNDS = 50;
+const SETTLING_TIME = 1e-5;
+const EVENT_LIMIT = 1e6;
+const EVENTS_PER_STEP = 20000;
 
 /** Joins a logic net to the analog matrix: outputs become a 25 Ω source, inputs become a comparator with hysteresis. */
 class Bridge extends Element {
   private slots!: ReturnType<typeof reserveG>;
-  private conductance = 1e-9;
+  private conductance = INPUT_SIEMENS;
   private level = 0;
   adc: Level = L0;
   /** Index in the current vector that receives the output current, or -1. */
@@ -45,7 +70,7 @@ class Bridge extends Element {
   /** Copies the logic level to the analog side. Returns true when something changed. */
   pull(): boolean {
     const reading = this.logic.driven[this.net];
-    const conductance = reading === LZ ? 1e-9 : 1 / R_OUT;
+    const conductance = reading === LZ ? INPUT_SIEMENS : 1 / R_OUT;
     const level = reading === L1 ? this.vdd : reading === LX ? this.vdd / 2 : 0;
     const changed = conductance !== this.conductance || (level !== this.level && reading !== LZ);
 
@@ -60,7 +85,7 @@ class Bridge extends Element {
   }
 
   stampMatrix(context: Ctx): void {
-    addG(context.A, this.slots, this.conductance + 1e-9);
+    addG(context.A, this.slots, this.conductance + INPUT_SIEMENS);
   }
 
   stampRhs(context: Ctx): void {
@@ -70,7 +95,7 @@ class Bridge extends Element {
   private read(context: Ctx): Level {
     const voltage = context.x[this.pins[0]];
 
-    return voltage > 0.7 * this.vdd ? L1 : voltage < 0.3 * this.vdd ? L0 : this.adc;
+    return voltage > READS_HIGH * this.vdd ? L1 : voltage < READS_LOW * this.vdd ? L0 : this.adc;
   }
 
   crossing(context: Ctx): boolean {
@@ -128,7 +153,7 @@ export class Simulator {
   newton = 0;
 
   constructor(readonly net: Netlist, options: SimOptions = {}) {
-    this.vdd = options.logicVoltage || 5;
+    this.vdd = options.logicVoltage || LOGIC_VOLTS;
     this.logic = new DigitalSim(net.nodeCount);
     const analogNet = new Uint8Array(net.nodeCount);
     let pins = 0;
@@ -298,8 +323,8 @@ export class Simulator {
 
   /** With nothing oscillating, long watches (hours of discharge) may walk in larger steps; the error control still shortens them. */
   stride(ceiling: number): void {
-    if (this.pickStep() === 1e-3 && !this.elements.some((element) => element.frequency() > 0)) {
-      this.naturalStep = Math.max(ceiling, 1e-3);
+    if (this.pickStep() === LONGEST_STEP && !this.elements.some((element) => element.frequency() > 0)) {
+      this.naturalStep = Math.max(ceiling, LONGEST_STEP);
       this.hMax = this.naturalStep;
       this.baseKey = '';
     }
@@ -320,7 +345,7 @@ export class Simulator {
       }
     }
 
-    return highest > 0 ? Math.min(1 / (60 * highest), 1e-3) : 1e-3;
+    return highest > 0 ? Math.min(1 / (STEPS_PER_CYCLE * highest), LONGEST_STEP) : LONGEST_STEP;
   }
 
   private buildBase(step: Step): void {
@@ -328,7 +353,7 @@ export class Simulator {
     matrix.values.fill(0);
 
     for (const slot of this.gminSlots.slice(0, this.net.nodeCount)) {
-      put(matrix, slot, 1e-12);
+      put(matrix, slot, GMIN);
     }
 
     for (const slot of this.refSlots) {
@@ -413,7 +438,7 @@ export class Simulator {
         for (let index = 0; index < context.n; index += 1) {
           const change = Math.abs(this.next[index] - context.x[index]);
 
-          if (!(change <= REL * Math.max(Math.abs(this.next[index]), Math.abs(context.x[index])) + (index < this.net.nodeCount ? V_ABS : 1e-9))) {
+          if (!(change <= REL * Math.max(Math.abs(this.next[index]), Math.abs(context.x[index])) + (index < this.net.nodeCount ? V_ABS : AMP_TOLERANCE))) {
             context.converged = false;
 
             if (!Number.isFinite(this.next[index])) {
@@ -443,8 +468,8 @@ export class Simulator {
 
   /** DC operating point: capacitors open, inductors shorted, logic settled. */
   operatingPoint(): void {
-    for (let round = 0; round < 50; round += 1) {
-      this.logic.advance(this.logic.time + 1e-5, 1e6);
+    for (let round = 0; round < SETTLING_ROUNDS; round += 1) {
+      this.logic.advance(this.logic.time + SETTLING_TIME, EVENT_LIMIT);
       this.bridges.forEach((bridge) => bridge.pull());
 
       if (!this.solve({ t: 0, dt: 1, mode: 'dc', trap: false })) {
@@ -454,7 +479,7 @@ export class Simulator {
       const events = this.logic.events;
       const moved = this.elements.map((element) => (element instanceof Bridge || element.part.type === 'timer555' ? element.accept(this.ctx, { t: 0, dt: 1, mode: 'dc', trap: false }) : false));
 
-      if (!moved.includes(true) && this.logic.nextEvent > this.logic.time + 1e-5 && events === this.logic.events) {
+      if (!moved.includes(true) && this.logic.nextEvent > this.logic.time + SETTLING_TIME && events === this.logic.events) {
         return;
       }
     }
@@ -481,7 +506,7 @@ export class Simulator {
   step(): void {
     if (!this.hasAnalog) {
       const target = this.time + this.hMax;
-      this.time = this.logic.advance(target, 20000) ? target : this.logic.time;
+      this.time = this.logic.advance(target, EVENTS_PER_STEP) ? target : this.logic.time;
       this.steps += 1;
 
       return;
@@ -505,10 +530,10 @@ export class Simulator {
 
     for (;;) {
       let dt = this.hMax / 2 ** this.level;
-      const landing = this.time + dt * 1.0001 >= edge;
+      const landing = this.time + dt * (1 + LANDING_SLACK) >= edge;
 
       if (landing) {
-        dt = Math.max(edge - this.time, 1e-18);
+        dt = Math.max(edge - this.time, SHORTEST_LANDING);
       }
 
       const step: Step = { t: landing ? edge : this.time + dt, dt, mode: 'tran', trap: this.restart === 0 };
@@ -525,13 +550,13 @@ export class Simulator {
         error = Math.max(error, element.error(context, step, this.prevDt || dt));
       }
 
-      if (error > 1 && this.level < 22 && dt > 1e-15) {
+      if (error > 1 && this.level < ERROR_LEVELS && dt > SHORTEST_STEP) {
         context.x.set(this.xOld);
-        this.shrink(error > 30 ? 2 : 1);
+        this.shrink(error > HOPELESS_ERROR ? 2 : 1);
         continue;
       }
 
-      if (this.level < 10 && !landing && this.elements.some((element) => element.crossing(context, step))) {
+      if (this.level < CROSSING_LEVELS && !landing && this.elements.some((element) => element.crossing(context, step))) {
         context.x.set(this.xOld);
         this.shrink(2);
         continue;
@@ -548,13 +573,13 @@ export class Simulator {
       this.prevDt = dt;
       this.restart = Math.max(this.restart - 1, 0);
 
-      if (!this.logic.advance(this.time, 5e6)) {
+      if (!this.logic.advance(this.time, 5 * EVENT_LIMIT)) {
         throw new SimulationError(tr('The digital part oscillates too fast for this step. Increase the delay of the gates in the loop.'));
       }
 
       if (jump) {
         this.discontinuity();
-      } else if (error < 0.12) {
+      } else if (error < CALM_ERROR) {
         this.calm += 1;
 
         if (this.calm >= 2 && this.level > 0) {

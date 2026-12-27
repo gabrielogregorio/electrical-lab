@@ -1,5 +1,27 @@
 import { ANALOG, Diode, Element, GMIN, VT, addG, limitJunction, reserveG, type Ctx, type Step } from './analog';
+import { LARGEST_EXPONENT, TIME_SLACK, stillMoving } from './numerics';
 import { num, type NetPart, type Props } from './types';
+
+const PERCENT = 100;
+/** Datasheets give the varistor voltage at 1 mA. */
+const VARISTOR_TEST_AMPS = 1e-3;
+const LEAST_CLAMP = 0.5;
+/** Gives about 1 V across a conducting thyristor. */
+const THYRISTOR_SATURATION = 4e-9;
+const LATCH_VOLTS = 0.7;
+/** Stands for a saturation current of zero, which has no logarithm. */
+const NO_SATURATION = 1e-300;
+/** The infrared LED of an optocoupler takes 10 mA at 1.2 V. */
+const OPTO_TEST_AMPS = 0.01;
+const INFRARED_VOLTS = 1.2;
+/** Collector-emitter voltage where the phototransistor leaves saturation. */
+const KNEE_VOLTS = 0.15;
+const REVERSE_SHARE = 0.01;
+const DARK_SIEMENS = 1e-9;
+const SLOWEST_BLINK = 1e-3;
+const BLINK_SLACK = 1e-6;
+/** Between flashes the chip still draws a little. */
+const BLINK_OFF_SIEMENS = 1e-7;
 
 interface Child {
   type: string;
@@ -79,20 +101,20 @@ abstract class Curve extends Element {
 
   protected eval(voltage: number): [number, number] {
     const [vt, is, both] = this.shape();
-    const forward = Math.exp(Math.min(voltage / vt, 200));
-    const reverse = both ? Math.exp(Math.min(-voltage / vt, 200)) : 1;
+    const forward = Math.exp(Math.min(voltage / vt, LARGEST_EXPONENT));
+    const reverse = both ? Math.exp(Math.min(-voltage / vt, LARGEST_EXPONENT)) : 1;
 
     return [is * (forward - reverse) + GMIN * voltage, (is * (forward + (both ? reverse : 0))) / vt + GMIN];
   }
 
   stampNonlinear(context: Ctx, _s: Step): void {
     const [vt, is] = this.shape();
-    const vcrit = vt * Math.log(vt / (Math.SQRT2 * Math.max(is, 1e-300)));
+    const vcrit = vt * Math.log(vt / (Math.SQRT2 * Math.max(is, NO_SATURATION)));
     const wanted = this.across(context, 0, 1);
     const sign = wanted < 0 ? -1 : 1;
     const voltage = sign * limitJunction(sign * wanted, Math.max(sign * this.last, 0), vt, vcrit);
 
-    if (Math.abs(voltage - wanted) > 1e-6 + 1e-4 * Math.abs(wanted)) {
+    if (stillMoving(voltage, wanted)) {
       context.converged = false;
     }
 
@@ -114,9 +136,9 @@ abstract class Curve extends Element {
 /** Zinc oxide or TVS: 1 mA at the nominal voltage, both ways. */
 class Varistor extends Curve {
   protected shape(): [number, number, boolean] {
-    const vt = Math.max(num(this.props, 'vc', 24), 0.5) / Math.max(num(this.props, 'alpha', 25), 2);
+    const vt = Math.max(num(this.props, 'vc', 24), LEAST_CLAMP) / Math.max(num(this.props, 'alpha', 25), 2);
 
-    return [vt, 1e-3 / Math.exp(Math.max(num(this.props, 'alpha', 25), 2)), true];
+    return [vt, VARISTOR_TEST_AMPS / Math.exp(Math.max(num(this.props, 'alpha', 25), 2)), true];
   }
 }
 
@@ -137,7 +159,7 @@ class Thyristor extends Curve {
   }
 
   protected shape(): [number, number, boolean] {
-    return [2 * VT, this.state[0] ? 4e-9 : 0, this.both];
+    return [2 * VT, this.state[0] ? THYRISTOR_SATURATION : 0, this.both];
   }
 
   stampMatrix(context: Ctx): void {
@@ -150,7 +172,7 @@ class Thyristor extends Curve {
     const asked = (this.both ? Math.abs(ig) : ig) > num(this.props, 'igt', 5e-3);
     const current = this.eval(voltage)[0];
 
-    if (!this.state[0] && asked && (this.both ? Math.abs(voltage) : voltage) > 0.7) {
+    if (!this.state[0] && asked && (this.both ? Math.abs(voltage) : voltage) > LATCH_VOLTS) {
       this.state[0] = 1;
       this.last = 0;
       this.fresh = true;
@@ -202,18 +224,18 @@ class Photo extends Element {
   }
 
   private static diode(voltage: number): [number, number] {
-    const is = 0.01 / Math.exp(1.2 / (2 * VT));
-    const forward = Math.exp(Math.min(voltage / (2 * VT), 200));
+    const is = OPTO_TEST_AMPS / Math.exp(INFRARED_VOLTS / (2 * VT));
+    const forward = Math.exp(Math.min(voltage / (2 * VT), LARGEST_EXPONENT));
 
     return [is * (forward - 1) + GMIN * voltage, (is * forward) / (2 * VT) + GMIN];
   }
 
   private static output(light: number, vce: number): [i: number, g: number, share: number] {
-    const saturation = Math.tanh(vce / 0.15);
-    const share = vce > 0 ? saturation : 0.01 * saturation;
-    const slope = ((vce > 0 ? 1 : 0.01) * (1 - saturation * saturation)) / 0.15;
+    const saturation = Math.tanh(vce / KNEE_VOLTS);
+    const share = vce > 0 ? saturation : REVERSE_SHARE * saturation;
+    const slope = ((vce > 0 ? 1 : REVERSE_SHARE) * (1 - saturation * saturation)) / KNEE_VOLTS;
 
-    return [light * share + 1e-9 * vce, light * slope + 1e-9, share];
+    return [light * share + DARK_SIEMENS * vce, light * slope + DARK_SIEMENS, share];
   }
 
   stampNonlinear(context: Ctx): void {
@@ -227,7 +249,7 @@ class Photo extends Element {
       const wanted = this.across(context, 0, 1);
       vd = limitJunction(wanted, this.last, 2 * VT, 1);
 
-      if (Math.abs(vd - wanted) > 1e-6 + 1e-4 * Math.abs(wanted)) {
+      if (stillMoving(vd, wanted)) {
         context.converged = false;
       }
 
@@ -236,7 +258,7 @@ class Photo extends Element {
       addG(context.A, this.led, conductance);
       context.rhs[this.pins[0]] -= current - conductance * vd;
       context.rhs[this.pins[1]] += current - conductance * vd;
-      const ctr = num(this.props, 'ctr', 100) / 100;
+      const ctr = num(this.props, 'ctr', 100) / PERCENT;
       light = Math.max(current, 0) * ctr;
       gm = current > 0 ? conductance * ctr : 0;
     }
@@ -266,7 +288,7 @@ class Photo extends Element {
       const id = Photo.diode(this.across(context, 0, 1))[0];
       out[at] = id;
       out[at + 1] = -id;
-      light = (Math.max(id, 0) * num(this.props, 'ctr', 100)) / 100;
+      light = (Math.max(id, 0) * num(this.props, 'ctr', 100)) / PERCENT;
     }
 
     const current = Photo.output(light, this.across(context, length - 2, length - 1))[0];
@@ -288,8 +310,8 @@ class BlinkLed extends Diode {
   }
 
   nextBreakpoint(saturation: number): number {
-    const half = 0.5 / Math.max(num(this.props, 'freq', 2), 1e-3);
-    const halfCycle = Math.floor(saturation / half + 1e-6);
+    const half = 1 / 2 / Math.max(num(this.props, 'freq', 2), SLOWEST_BLINK);
+    const halfCycle = Math.floor(saturation / half + BLINK_SLACK);
     this.on = halfCycle % 2 === 0;
     this.edge = (halfCycle + 1) * half;
 
@@ -297,17 +319,25 @@ class BlinkLed extends Diode {
   }
 
   accept(_c: Ctx, step: Step): boolean {
-    return step.t >= this.edge * (1 - 1e-12);
+    return step.t >= this.edge * (1 - TIME_SLACK);
   }
 
   protected eval(voltage: number): [number, number] {
     const [current, conductance] = super.eval(voltage);
 
-    // Off, the chip still draws a little.
-    return this.on ? [current, conductance] : [1e-7 * voltage, 1e-7];
+    return this.on ? [current, conductance] : [BLINK_OFF_SIEMENS * voltage, BLINK_OFF_SIEMENS];
   }
 }
 
+const BAR_LEDS = 10;
+/** A 12 V strip has three LEDs in series, and its resistor takes the other quarter. */
+const STRIP_LED_SHARE = 0.75;
+const STRIP_VOLTS_PER_EMISSION = 1.5;
+/** Open-circuit voltage of one silicon cell. */
+const SILICON_CELL_VOLTS = 0.62;
+
+/** Each transistor of the pair takes the square root of the total gain. */
+const halfDarlington = (props: Props): Props => ({ beta: Math.sqrt(num(props, 'beta', 1000)), va: 100 });
 const led = (pins: number[], vf: string, fallback: number): Child => ({ type: 'led', pins, props: (props) => ({ vf: num(props, vf, fallback), inom: num(props, 'inom', 0.02) }) });
 const plain = (pins: number[]): Child => ({ type: 'diode', pins, props: () => ({ is: 1e-9, n: 1.8 }) });
 
@@ -315,20 +345,20 @@ Object.assign(ANALOG, {
   ledblink: (part: NetPart) => new BlinkLed(part),
   ledbi: (part: NetPart) => new Composite(part, [led([0, 1], 'vf', 2), led([1, 0], 'vf2', 2.1)]),
   ledrgb: (part: NetPart) => new Composite(part, [['vfr', 2], ['vfg', 3.1], ['vfb', 3.2]].map(([key, vf], index) => led(part.props.common === 'anode' ? [3, index] : [index, 3], String(key), Number(vf)))),
-  ledbar: (part: NetPart) => new Composite(part, Array.from({ length: 10 }, (_, index) => led([index, index + 10], 'vf', 2))),
+  ledbar: (part: NetPart) => new Composite(part, Array.from({ length: BAR_LEDS }, (_, index) => led([index, index + BAR_LEDS], 'vf', 2))),
   ledstrip: (part: NetPart) => new Composite(part, [
-    { type: 'resistor', pins: [0, 2], props: (props) => ({ r: (num(props, 'v', 12) * 0.25) / num(props, 'inom', 0.02) }) },
-    { type: 'led', pins: [2, 1], props: (props) => ({ rs: 0, vf: num(props, 'v', 12) * 0.75, n: (num(props, 'v', 12) * 0.75) / 1.5, inom: num(props, 'inom', 0.02) }) },
+    { type: 'resistor', pins: [0, 2], props: (props) => ({ r: (num(props, 'v', 12) * (1 - STRIP_LED_SHARE)) / num(props, 'inom', 0.02) }) },
+    { type: 'led', pins: [2, 1], props: (props) => ({ rs: 0, vf: num(props, 'v', 12) * STRIP_LED_SHARE, n: (num(props, 'v', 12) * STRIP_LED_SHARE) / STRIP_VOLTS_PER_EMISSION, inom: num(props, 'inom', 0.02) }) },
   ], 1),
   bridge: (part: NetPart) => new Composite(part, [plain([0, 2]), plain([1, 2]), plain([3, 0]), plain([3, 1])]),
   darlington: (part: NetPart) => new Composite(part, [
-    { type: 'npn', pins: [0, 1, 3], props: (props) => ({ beta: Math.sqrt(num(props, 'beta', 1000)), va: 100 }) },
-    { type: 'npn', pins: [3, 1, 2], props: (props) => ({ beta: Math.sqrt(num(props, 'beta', 1000)), va: 100 }) },
+    { type: 'npn', pins: [0, 1, 3], props: halfDarlington },
+    { type: 'npn', pins: [3, 1, 2], props: halfDarlington },
   ], 1),
   solar: (part: NetPart) => new Composite(part, [
     { type: 'idc', pins: [0, 1], props: (props) => ({ i: num(props, 'isc', 0.1) * num(props, 'sun', 1) }) },
     // The junction swallows the whole photocurrent at the open-circuit voltage.
-    { type: 'diode', pins: [0, 1], props: (props) => ({ n: num(props, 'voc', 6) / 0.62, is: num(props, 'isc', 0.1) / Math.exp(0.62 / VT) }) },
+    { type: 'diode', pins: [0, 1], props: (props) => ({ n: num(props, 'voc', 6) / SILICON_CELL_VOLTS, is: num(props, 'isc', 0.1) / Math.exp(SILICON_CELL_VOLTS / VT) }) },
   ]),
   varistor: (part: NetPart) => new Varistor(part),
   scr: (part: NetPart) => new Thyristor(part, false),

@@ -6,6 +6,66 @@ import { carries, connectionOf, devicePoint, inGround, offWall, onCeiling, volta
 import { WIRE_DIAMETER, cableDiameter, conduitFor, fillOf, judge, maxFill, type LoadCase, dedicatedDemand, earthSection, generalDemand, isWet, lightingLoad, maxPull, minimumOutlets, needsResidual, outletLoad, sizeCircuit, BREAKERS, type Section, type Sizing, longestProtected, type Curve } from './norm';
 import { detectRooms, inside, type Room } from './rooms';
 
+const PERCENT = 100;
+const CENTS = 100;
+const CM_PER_METRE = 100;
+const MM_PER_CM = 10;
+const CM3_PER_M3 = 1e6;
+const VA_PER_KVA = 1000;
+const ROUNDING = 1e-9;
+const SQRT3 = Math.sqrt(3);
+/** Between phases there are √3 times the volts of one phase. */
+const lineFactor = (poles: number): number => (poles === 3 ? SQRT3 : 1);
+
+const LOW_VOLTAGE = 127;
+const LINE_VOLTAGE = 220;
+/** VA above which 127 V asks for thick cable. */
+const HEAVY_VA = 3000;
+/** Share of the rated voltage a device stands before it burns or does not start. */
+const OVERVOLTAGE = 1.2;
+const UNDERVOLTAGE = 0.8;
+
+/** NBR 5410, table 47, mm². */
+const LIGHT_SECTION = 1.5;
+const OUTLET_SECTION = 2.5;
+const THICKEST = 50;
+/** A */
+const LIGHT_BREAKER = 10;
+const OUTLET_BREAKER = 16;
+const OUTLET_AMPS = 10;
+const BIG_OUTLET_AMPS = 20;
+const SMALLEST_MAIN = 40;
+const LEAST_LIGHT_VA = 60;
+const OUTDOOR_LIGHT_VA = 100;
+/** NBR 5410, 5.1.3.2: a light 2.5 m up or higher needs no RCD, cm. */
+const OUT_OF_REACH = 250;
+
+/** Maximum continuous voltage of the surge protector for 127 V and 220 V phases. */
+const SPD_VOLTS = { low: 175, high: 275 };
+/** Modules for the RCD and the surge protectors. */
+const PROTECTION_SLOTS = 5;
+const SPARE_SLOTS = 4;
+const PANEL_SIZES = [12, 16, 18, 24, 28, 36, 44, 56, 70];
+
+/** Distances on a wall, cm. */
+const CLEARANCE = 5;
+const SAME_HEIGHT = 5;
+const SAME_COLUMN = 15;
+const LONGEST_CHASE = 250;
+const BOX_DEPTH = 8;
+/** Mortar over the conduit. */
+const COVER = 1.5;
+const DEEPEST_CHASE = 1 / 3;
+const DETOUR_BENDS = 3;
+/** Broken masonry takes more room than it did in the wall. */
+const DEBRIS_SWELL = 1.5;
+
+/** Price of a path in equivalent metres: reusing a conduit is cheap, cutting a wall is not, and nobody goes through an appliance. */
+const SHARED_COST = 0.3;
+const CHASE_COST = 1.6;
+const THROUGH_BOX = 0.8;
+const THROUGH_APPLIANCE = 50;
+
 export type CircuitKind = 'lighting' | 'outlets' | 'wet' | 'dedicated';
 
 export interface Circuit {
@@ -134,7 +194,7 @@ function assignLoads(doc: HouseDoc, roomOf: Map<string, Room | undefined>): Map<
 
     if (otherDevice.kind === 'light' || otherDevice.kind === 'sconce') {
       const same = doc.devices.filter((device) => (device.kind === 'light' || device.kind === 'sconce') && roomOf.get(device.id) === room).length;
-      loads.set(otherDevice.id, room ? Math.max(lightingLoad(room.area) / same, 60) : 100);
+      loads.set(otherDevice.id, room ? Math.max(lightingLoad(room.area) / same, LEAST_LIGHT_VA) : OUTDOOR_LIGHT_VA);
     } else if (otherDevice.kind === 'outlet') {
       const order = count.get(key) ?? 0;
       count.set(key, order + 1);
@@ -212,14 +272,14 @@ export function divideCircuits(doc: HouseDoc, roomOf: Map<string, Room | undefin
         }
 
         const use = roomOf.get(device.id)?.use;
-        current.residual ||= use ? needsResidual(use) && !(kind === 'lighting' && use !== 'bathroom' && doc.settings.ceiling >= 250) : true;
+        current.residual ||= use ? needsResidual(use) && !(kind === 'lighting' && use !== 'bathroom' && doc.settings.ceiling >= OUT_OF_REACH) : true;
       }
     }
   };
-  pack('lighting', tr('Lighting'), own.filter((device) => device.kind === 'light' || device.kind === 'sconce'), 10);
+  pack('lighting', tr('Lighting'), own.filter((device) => device.kind === 'light' || device.kind === 'sconce'), LIGHT_BREAKER);
   const outlets = own.filter((device) => device.kind === 'outlet');
-  pack('outlets', tr('Outlets'), outlets.filter((device) => !isWet(roomOf.get(device.id)?.use ?? 'other')), 10);
-  pack('wet', tr('Outlets'), outlets.filter((device) => isWet(roomOf.get(device.id)?.use ?? 'other')), 16);
+  pack('outlets', tr('Outlets'), outlets.filter((device) => !isWet(roomOf.get(device.id)?.use ?? 'other')), OUTLET_AMPS);
+  pack('wet', tr('Outlets'), outlets.filter((device) => isWet(roomOf.get(device.id)?.use ?? 'other')), OUTLET_BREAKER);
 
   for (const otherDevice of own.filter((device) => device.kind === 'appliance')) {
     const room = roomOf.get(otherDevice.id);
@@ -260,21 +320,21 @@ const top = (opening: Opening): number => opening.sill + opening.height;
 export function dropPosition(doc: HouseDoc, device: Device): { at: number; detour: number; blocked: boolean } {
   const wall = doc.walls.find((otherWall) => otherWall.id === device.wall);
   const list = doc.openings.filter((opening) => opening.wall === device.wall && top(opening) > device.height);
-  const clash = (at: number): Opening | undefined => list.find((opening) => Math.abs(at - opening.at) < opening.width / 2 + 5);
+  const clash = (at: number): Opening | undefined => list.find((opening) => Math.abs(at - opening.at) < opening.width / 2 + CLEARANCE);
   const hit = clash(device.at);
 
   if (!hit || !wall) {
     return { at: device.at, detour: 0, blocked: false };
   }
 
-  const options = list.flatMap((opening) => [opening.at - opening.width / 2 - 10, opening.at + opening.width / 2 + 10]).filter((at) => at > 5 && at < wallLength(wall) - 5 && !clash(at) && clearPath(doc, device.wall, device.at, at, device.height));
+  const options = list.flatMap((opening) => [opening.at - opening.width / 2 - 2 * CLEARANCE, opening.at + opening.width / 2 + 2 * CLEARANCE]).filter((at) => at > CLEARANCE && at < wallLength(wall) - CLEARANCE && !clash(at) && clearPath(doc, device.wall, device.at, at, device.height));
   options.sort((left, right) => Math.abs(left - device.at) - Math.abs(right - device.at));
 
   return options.length > 0 ? { at: options[0], detour: Math.abs(options[0] - device.at), blocked: false } : { at: device.at, detour: 0, blocked: true };
 }
 
 function clearPath(doc: HouseDoc, wall: string, from: number, to: number, height: number): boolean {
-  return !doc.openings.some((opening) => opening.wall === wall && opening.sill < height + 5 && top(opening) > height - 5 && opening.at + opening.width / 2 > Math.min(from, to) && opening.at - opening.width / 2 < Math.max(from, to));
+  return !doc.openings.some((opening) => opening.wall === wall && opening.sill < height + CLEARANCE && top(opening) > height - CLEARANCE && opening.at + opening.width / 2 > Math.min(from, to) && opening.at - opening.width / 2 < Math.max(from, to));
 }
 
 interface Candidate {
@@ -286,7 +346,7 @@ interface Candidate {
 }
 
 /** A wall point can be fed from the slab below when nothing opens under it. */
-export const reachableFromBelow = (doc: HouseDoc, device: Device): boolean => !onCeiling(device) && !doc.openings.some((opening) => opening.wall === device.wall && Math.abs(opening.at - device.at) < opening.width / 2 + 5 && opening.sill < device.height);
+export const reachableFromBelow = (doc: HouseDoc, device: Device): boolean => !onCeiling(device) && !doc.openings.some((opening) => opening.wall === device.wall && Math.abs(opening.at - device.at) < opening.width / 2 + CLEARANCE && opening.sill < device.height);
 
 function candidates(doc: HouseDoc, boxes: Device[]): Candidate[][] {
   const pos = boxes.map((device) => devicePoint(doc, device));
@@ -297,7 +357,7 @@ function candidates(doc: HouseDoc, boxes: Device[]): Candidate[][] {
 
     const position = dropPosition(doc, device);
 
-    return { length: (doc.settings.ceiling - device.height + position.detour) / 100, bends: position.detour > 0 ? 3 : 1 };
+    return { length: (doc.settings.ceiling - device.height + position.detour) / CM_PER_METRE, bends: position.detour > 0 ? DETOUR_BENDS : 1 };
   });
   const below = boxes.map((device) => reachableFromBelow(doc, device));
   const list: Candidate[][] = boxes.map(() => []);
@@ -305,13 +365,13 @@ function candidates(doc: HouseDoc, boxes: Device[]): Candidate[][] {
   for (let index = 0; index < boxes.length; index += 1) {
     for (let other = index + 1; other < boxes.length; other += 1) {
       const [device, otherDevice] = [boxes[index], boxes[other]];
-      const plan = Math.hypot(pos[index][0] - pos[other][0], pos[index][1] - pos[other][1]) / 100;
+      const plan = Math.hypot(pos[index][0] - pos[other][0], pos[index][1] - pos[other][1]) / CM_PER_METRE;
 
       if (device.floor !== otherDevice.floor) {
         const [low, high] = device.floor < otherDevice.floor ? [index, other] : [other, index];
 
         if (boxes[high].floor - boxes[low].floor === 1 && below[high] && !inGround(boxes[low])) {
-          const edge = { key: `${index}-${other}-r`, via: 'riser' as const, length: plan + drops[low].length + (doc.settings.slab + boxes[high].height) / 100, bends: drops[low].bends + 1 };
+          const edge = { key: `${index}-${other}-r`, via: 'riser' as const, length: plan + drops[low].length + (doc.settings.slab + boxes[high].height) / CM_PER_METRE, bends: drops[low].bends + 1 };
           list[index].push({ ...edge, to: other });
           list[other].push({ ...edge, to: index });
         }
@@ -324,17 +384,17 @@ function candidates(doc: HouseDoc, boxes: Device[]): Candidate[][] {
       if (!inGround(device) && !inGround(otherDevice)) {
         options.push({ key: `${index}-${other}-c`, via: 'ceiling', length: plan + drops[index].length + drops[other].length, bends: drops[index].bends + drops[other].bends });
       } else if (below[index] && below[other]) {
-        options.push({ key: `${index}-${other}-f`, via: 'floor', length: plan + (device.height + otherDevice.height) / 100, bends: 2 });
+        options.push({ key: `${index}-${other}-f`, via: 'floor', length: plan + (device.height + otherDevice.height) / CM_PER_METRE, bends: 2 });
       }
 
       if (!offWall(device) && !offWall(otherDevice) && device.wall === otherDevice.wall) {
         const along = Math.abs(device.at - otherDevice.at);
         const rise = Math.abs(device.height - otherDevice.height);
-        const level = rise <= 5 && along <= 250 && clearPath(doc, device.wall, device.at, otherDevice.at, device.height);
-        const stacked = along <= 15 && !doc.openings.some((opening) => opening.wall === device.wall && Math.abs(opening.at - device.at) < opening.width / 2 && top(opening) > Math.min(device.height, otherDevice.height) && opening.sill < Math.max(device.height, otherDevice.height));
+        const level = rise <= SAME_HEIGHT && along <= LONGEST_CHASE && clearPath(doc, device.wall, device.at, otherDevice.at, device.height);
+        const stacked = along <= SAME_COLUMN && !doc.openings.some((opening) => opening.wall === device.wall && Math.abs(opening.at - device.at) < opening.width / 2 && top(opening) > Math.min(device.height, otherDevice.height) && opening.sill < Math.max(device.height, otherDevice.height));
 
         if (level || stacked) {
-          options.push({ key: `${index}-${other}-w`, via: 'wall', length: (along + rise) / 100, bends: 0 });
+          options.push({ key: `${index}-${other}-w`, via: 'wall', length: (along + rise) / CM_PER_METRE, bends: 0 });
         }
       }
 
@@ -366,7 +426,7 @@ function route(doc: HouseDoc, boxes: Device[], circuits: Circuit[], terminals: M
   const conduits: Conduit[] = [];
   const trees = new Map<string, Tree>();
   const limit = Math.max(doc.settings.maxCircuitsPerConduit, 1);
-  const pass = boxes.map((device) => (device.kind === 'light' ? 0 : device.kind === 'appliance' ? 50 : 0.8));
+  const pass = boxes.map((device) => (device.kind === 'light' ? 0 : device.kind === 'appliance' ? THROUGH_APPLIANCE : THROUGH_BOX));
 
   for (const circuit of circuits) {
     const tree: Tree = { up: new Map() };
@@ -410,7 +470,7 @@ function route(doc: HouseDoc, boxes: Device[], circuits: Circuit[], terminals: M
           }
 
           const open = lanes.get(candidate.key)?.some((conduit) => conduit.circuits.length < limit);
-          const price = open ? candidate.length * 0.3 : candidate.length * (candidate.via === 'wall' ? 1.6 : 1) + (candidate.via === 'riser' ? 2 : 1);
+          const price = open ? candidate.length * SHARED_COST : candidate.length * (candidate.via === 'wall' ? CHASE_COST : 1) + (candidate.via === 'riser' ? 2 : 1);
           const total = cost[node] + price + (reached.has(node) ? 0 : pass[node]);
 
           if (total < cost[candidate.to]) {
@@ -509,7 +569,7 @@ export function designProject(house: HouseDoc): Project {
   const doc = powered(house, feeds.dead);
   const rooms = doc.floors.flatMap((_, floor) => detectRooms(onFloor(doc, floor)).map((room) => ({ ...room, floor, id: room.tag ? room.id : `${room.id}-${floor}` })));
   const roomOf = new Map(house.devices.map((device) => {
-    const [x, y] = devicePoint(doc, device, 8);
+    const [x, y] = devicePoint(doc, device, BOX_DEPTH);
 
     return [device.id, rooms.find((room) => room.floor === device.floor && inside(room.polygon, x, y))] as const;
   }));
@@ -571,7 +631,7 @@ export function designProject(house: HouseDoc): Project {
       checks.push({ level: 'error', text: tr('{0}: needs {1} phases and the supply has {2}.', circuit.name, circuit.poles, voltages(doc.settings).phases), target: circuit.devices[0] });
     }
 
-    if (circuit.kind === 'dedicated' && circuit.poles === 1 && circuit.volts === 127 && circuit.va > 3000) {
+    if (circuit.kind === 'dedicated' && circuit.poles === 1 && circuit.volts === LOW_VOLTAGE && circuit.va > HEAVY_VA) {
       checks.push({ level: 'warning', text: tr('{0}: {1} W at 127 V needs thick cable. Prefer 220 V.', circuit.name, circuit.va), target: circuit.devices[0] });
     }
   }
@@ -582,7 +642,7 @@ export function designProject(house: HouseDoc): Project {
 
   for (const conduit of conduits) {
     if (!conduit.fits) {
-      checks.push({ level: 'error', text: tr('Conduit {0}: {1}% full at DN {2}, the limit is {3}%. {4}', conduit.id, Math.round(conduit.fill * 100), conduit.dn, Math.round(conduit.limit * 100), conduit.dn < conduit.suggested ? tr('Use DN {0}.', conduit.suggested) : tr('Split the circuits.')), ref: '6.2.11.1.6', target: conduit.a });
+      checks.push({ level: 'error', text: tr('Conduit {0}: {1}% full at DN {2}, the limit is {3}%. {4}', conduit.id, Math.round(conduit.fill * PERCENT), conduit.dn, Math.round(conduit.limit * PERCENT), conduit.dn < conduit.suggested ? tr('Use DN {0}.', conduit.suggested) : tr('Split the circuits.')), ref: '6.2.11.1.6', target: conduit.a });
     }
 
     if (conduit.length > maxPull(conduit.bends)) {
@@ -689,9 +749,9 @@ function checkFeeds(doc: HouseDoc, project: Project, feeds: Feeds): void {
       const use = project.roomOf.get(id)?.use;
       const light = device.kind === 'light' || device.kind === 'sconce';
 
-      if (circuit.given[id] > wanted.volts * 1.2) {
+      if (circuit.given[id] > wanted.volts * OVERVOLTAGE) {
         add('error', tr('gets {0} V and is made for {1} V. {2}.', circuit.given[id], wanted.volts, device.kind === 'outlet' ? tr('Whatever is plugged in there burns') : tr('It burns')));
-      } else if (circuit.given[id] < wanted.volts * 0.8) {
+      } else if (circuit.given[id] < wanted.volts * UNDERVOLTAGE) {
         add('error', tr('gets {0} V and is made for {1} V. It works weakly or doesn\'t turn on.', circuit.given[id], wanted.volts));
       }
 
@@ -699,7 +759,7 @@ function checkFeeds(doc: HouseDoc, project: Project, feeds: Feeds): void {
         add('error', tr('needs three phases and the circuit doesn\'t have them.'));
       }
 
-      if (device.kind === 'appliance' && device.watts / wanted.volts / (wanted.poles === 3 ? Math.sqrt(3) : 1) > 10) {
+      if (device.kind === 'appliance' && device.watts / wanted.volts / lineFactor(wanted.poles) > OUTLET_AMPS) {
         add('error', tr('equipment above 10 A needs a circuit of its own.'), '9.5.3.1');
       } else if (device.kind === 'outlet' && use && isWet(use) && circuit.kind !== 'wet') {
         add('warning', tr('an outlet in a kitchen, laundry or similar must have a circuit apart from the others.'), '9.5.3.2');
@@ -749,7 +809,7 @@ function sizeOne(doc: HouseDoc, circuit: Circuit, tree: Tree, index: Map<string,
   const amps = (id: string): number => {
     const three = circuit.poles === 3 && (!(id in circuit.given) || connectionOf(doc.settings, doc.devices.find((device) => device.id === id)).poles === 3);
 
-    return loads.get(id)! / (circuit.given[id] ?? circuit.volts) / (three ? Math.sqrt(3) : 1);
+    return loads.get(id)! / (circuit.given[id] ?? circuit.volts) / (three ? SQRT3 : 1);
   };
   const { worst, length } = farthest(circuit.devices);
   circuit.length = length;
@@ -759,7 +819,7 @@ function sizeOne(doc: HouseDoc, circuit: Circuit, tree: Tree, index: Map<string,
   }
 
   const lit = circuit.kind === 'lighting';
-  const caseOf = (va: number, ampMetres: number, light: boolean): LoadCase => ({ va, volts: circuit.volts, minSection: light ? 1.5 : 2.5, minBreaker: light ? 10 : 16, temperature: doc.settings.temperature, grouped: circuit.grouped, ampMetres, threePhase: circuit.poles === 3, sheathed: circuit.sheathed });
+  const caseOf = (va: number, ampMetres: number, light: boolean): LoadCase => ({ va, volts: circuit.volts, minSection: light ? LIGHT_SECTION : OUTLET_SECTION, minBreaker: light ? LIGHT_BREAKER : OUTLET_BREAKER, temperature: doc.settings.temperature, grouped: circuit.grouped, ampMetres, threePhase: circuit.poles === 3, sheathed: circuit.sheathed });
   let load = caseOf(circuit.va, worst, lit);
   circuit.suggested = sizeCircuit(load);
   circuit.sizing = circuit.suggested;
@@ -768,7 +828,7 @@ function sizeOne(doc: HouseDoc, circuit: Circuit, tree: Tree, index: Map<string,
   if (circuit.spliced.length > 0) {
     // Nobody changes the cable to hang one more thing on it: cable and breaker stay the ones chosen without it.
     const before = circuit.devices.filter((id) => !circuit.spliced.includes(id));
-    const pull = circuit.devices.reduce((total, id) => total + amps(id), 0) * circuit.volts * (circuit.poles === 3 ? Math.sqrt(3) : 1);
+    const pull = circuit.devices.reduce((total, id) => total + amps(id), 0) * circuit.volts * lineFactor(circuit.poles);
     circuit.suggested = sizeCircuit(caseOf(before.reduce((total, id) => total + loads.get(id)!, 0), farthest(before).worst, lit));
     load = caseOf(pull, worst, lit && circuit.spliced.every((id) => /light|sconce/.test(doc.devices.find((device) => device.id === id)!.kind)));
   }
@@ -776,7 +836,7 @@ function sizeOne(doc: HouseDoc, circuit: Circuit, tree: Tree, index: Map<string,
   circuit.needed = sizeCircuit(load);
 
   if (mine || circuit.spliced.length > 0) {
-    const chosen = judge(load, (mine?.section ?? circuit.suggested?.section ?? 50) as Section, mine?.breaker ?? circuit.suggested?.breaker ?? BREAKERS[BREAKERS.length - 1]);
+    const chosen = judge(load, (mine?.section ?? circuit.suggested?.section ?? THICKEST) as Section, mine?.breaker ?? circuit.suggested?.breaker ?? BREAKERS[BREAKERS.length - 1]);
     circuit.sizing = chosen.sizing;
     circuit.faults = chosen.faults;
 
@@ -818,7 +878,7 @@ function sizeOne(doc: HouseDoc, circuit: Circuit, tree: Tree, index: Map<string,
 function placeWires(doc: HouseDoc, circuits: Circuit[], conduits: Conduit[], trees: Map<string, Tree>, index: Map<string, number>): void {
   for (const circuit of circuits) {
     const tree = trees.get(circuit.id)!;
-    const section = circuit.sizing?.section ?? 2.5;
+    const section = circuit.sizing?.section ?? OUTLET_SECTION;
 
     for (const net of wiringNets(doc, circuit)) {
       const points = [...new Set(net.points)].map((id) => index.get(id)!).filter((node) => node === 0 || tree.up.has(node));
@@ -852,7 +912,7 @@ function placeWires(doc: HouseDoc, circuits: Circuit[], conduits: Conduit[], tre
     conduit.cables = conduit.circuits.filter((circuit) => sheathed.has(circuit)).map((circuit) => {
       const own = conduit.wires.filter((run) => run.circuit === circuit);
 
-      return { circuit, cores: own.reduce((total, run) => total + run.count, 0), section: own.find((run) => run.role === 'phase')?.section ?? 2.5 };
+      return { circuit, cores: own.reduce((total, run) => total + run.count, 0), section: own.find((run) => run.role === 'phase')?.section ?? OUTLET_SECTION };
     }).filter((cable) => cable.cores > 0);
     const diameters = [...conduit.cables.map((cable) => cableDiameter(cable.section, cable.cores)), ...conduit.wires.filter((run) => !sheathed.has(run.circuit)).flatMap((run) => new Array<number>(run.count).fill(WIRE_DIAMETER[run.section]))];
     const size = conduitFor(diameters);
@@ -860,7 +920,7 @@ function placeWires(doc: HouseDoc, circuits: Circuit[], conduits: Conduit[], tre
     conduit.dn = doc.overrides.conduits[conduit.key] ?? size.dn;
     conduit.fill = fillOf(diameters, conduit.dn);
     conduit.limit = maxFill(diameters.length);
-    conduit.fits = conduit.fill <= conduit.limit + 1e-9;
+    conduit.fits = conduit.fill <= conduit.limit + ROUNDING;
   }
 }
 
@@ -883,14 +943,14 @@ function cutWalls(doc: HouseDoc, project: Project): void {
     const down = mine.filter((conduit) => conduit.via === 'floor' || fromBelow(conduit));
 
     if (down.length > 0) {
-      const width = down.reduce((total, conduit) => total + conduit.dn / 10 + 1, 1);
-      add(wall, { kind: 'vertical', from: otherDevice.at - width / 2, to: otherDevice.at + width / 2, low: 0, high: otherDevice.height, width, depth: Math.max(...down.map((conduit) => conduit.dn)) / 10 + 1.5, side: otherDevice.side, device: otherDevice.id });
+      const width = down.reduce((total, conduit) => total + conduit.dn / MM_PER_CM + 1, 1);
+      add(wall, { kind: 'vertical', from: otherDevice.at - width / 2, to: otherDevice.at + width / 2, low: 0, high: otherDevice.height, width, depth: Math.max(...down.map((conduit) => conduit.dn)) / MM_PER_CM + COVER, side: otherDevice.side, device: otherDevice.id });
     }
 
     if (up.length > 0) {
       const drop = dropPosition(doc, otherDevice);
-      const width = up.reduce((total, conduit) => total + conduit.dn / 10 + 1, 1);
-      const depth = Math.max(...up.map((conduit) => conduit.dn)) / 10 + 1.5;
+      const width = up.reduce((total, conduit) => total + conduit.dn / MM_PER_CM + 1, 1);
+      const depth = Math.max(...up.map((conduit) => conduit.dn)) / MM_PER_CM + COVER;
       add(wall, { kind: 'vertical', from: drop.at - width / 2, to: drop.at + width / 2, low: otherDevice.height, high: doc.settings.ceiling, width, depth, side: otherDevice.side, device: otherDevice.id });
 
       if (drop.detour > 0) {
@@ -901,7 +961,7 @@ function cutWalls(doc: HouseDoc, project: Project): void {
         project.checks.push({ level: 'error', text: tr('{0}: there is no way up the wall to the ceiling. Move the point.', otherDevice.id), target: otherDevice.id });
       }
 
-      if (depth > wall.thick / 3) {
+      if (depth > wall.thick * DEEPEST_CHASE) {
         project.checks.push({ level: 'warning', text: tr('{0}: {1} cm groove in a {2} cm wall. That is more than a third of the thickness.', otherDevice.id, localMark(depth.toFixed(1)), wall.thick), target: otherDevice.id });
       }
     }
@@ -913,8 +973,8 @@ function cutWalls(doc: HouseDoc, project: Project): void {
   for (const otherConduit of project.conduits.filter((conduit) => conduit.via === 'wall')) {
     const otherDevice = doc.devices.find((device) => device.id === otherConduit.a)!;
     const target = doc.devices.find((device) => device.id === otherConduit.b)!;
-    const width = otherConduit.dn / 10 + 2;
-    const level = Math.abs(otherDevice.height - target.height) <= 5;
+    const width = otherConduit.dn / MM_PER_CM + 2;
+    const level = Math.abs(otherDevice.height - target.height) <= SAME_HEIGHT;
     add(walls.get(otherDevice.wall)!, {
       kind: level ? 'horizontal' : 'vertical',
       from: level ? Math.min(otherDevice.at, target.at) : otherDevice.at - width / 2,
@@ -922,7 +982,7 @@ function cutWalls(doc: HouseDoc, project: Project): void {
       low: level ? otherDevice.height - width / 2 : Math.min(otherDevice.height, target.height),
       high: level ? otherDevice.height + width / 2 : Math.max(otherDevice.height, target.height),
       width,
-      depth: otherConduit.dn / 10 + 1.5,
+      depth: otherConduit.dn / MM_PER_CM + COVER,
       side: otherDevice.side,
       device: otherDevice.id,
     });
@@ -931,19 +991,19 @@ function cutWalls(doc: HouseDoc, project: Project): void {
   const structural = new Set(project.cuts.filter((cut) => cut.structural).map((cut) => cut.wall));
   structural.forEach((wall) => project.checks.push({ level: 'error', text: tr('Wall {0} is structural and the project asks for a groove in it. Use surface trunking or move the points.', wall), target: wall }));
   // Broken masonry takes about 50% more room than it did in the wall.
-  project.debris = (project.cuts.reduce((total, cut) => total + (cut.to - cut.from) * (cut.high - cut.low) * cut.depth, 0) / 1e6) * 1.5;
+  project.debris = (project.cuts.reduce((total, cut) => total + (cut.to - cut.from) * (cut.high - cut.low) * cut.depth, 0) / CM3_PER_M3) * DEBRIS_SWELL;
 }
 
 function mainSupply(doc: HouseDoc, project: Project): void {
   const general = project.circuits.filter((circuit) => circuit.kind !== 'dedicated').reduce((total, circuit) => total + circuit.va, 0);
   const dedicated = project.circuits.filter((circuit) => circuit.kind === 'dedicated');
-  project.demand = general * generalDemand(general / 1000) + dedicated.reduce((total, circuit) => total + circuit.va, 0) * dedicatedDemand(dedicated.length);
+  project.demand = general * generalDemand(general / VA_PER_KVA) + dedicated.reduce((total, circuit) => total + circuit.va, 0) * dedicatedDemand(dedicated.length);
   const value = voltages(doc.settings);
   const amps = value.phases === 3 ? project.demand / (3 * value.phase) : value.phases === 2 ? project.demand / (2 * value.phase) : project.demand / value.phase;
   const biggest = Math.max(0, ...project.circuits.map((circuit) => circuit.sizing?.breaker ?? 0));
-  project.mainBreaker = BREAKERS.find((rating) => rating >= Math.max(amps, biggest, 40)) ?? BREAKERS[BREAKERS.length - 1];
+  project.mainBreaker = BREAKERS.find((rating) => rating >= Math.max(amps, biggest, SMALLEST_MAIN)) ?? BREAKERS[BREAKERS.length - 1];
   const sizing = sizeCircuit({ va: project.mainBreaker, volts: 1, minSection: 10, minBreaker: project.mainBreaker, temperature: doc.settings.temperature, grouped: 1, ampMetres: 0 });
-  project.mainSection = sizing?.section ?? 50;
+  project.mainSection = sizing?.section ?? THICKEST;
 }
 
 const COLOR: Record<Role, string> = { phase: tr('black (phase)'), neutral: tr('light blue (neutral)'), earth: tr('green (protective)'), switched: tr('white (switched)'), traveler: tr('yellow (traveler)') };
@@ -996,8 +1056,8 @@ function listMaterials(doc: HouseDoc, project: Project): Material[] {
       const three = otherDevice.controls.some((control) => doc.devices.filter((device) => device.kind === 'switch' && device.controls.includes(control)).length > 1);
       add(tr('Fittings'), tr('{0} switch, {1} {2}, with plate', three ? tr('three-way') : tr('single-pole'), keys, keys === 1 ? tr('gang') : tr('gangs')), 1);
     } else if (otherDevice.kind === 'appliance') {
-      const amps = otherDevice.watts / (otherDevice.volts === 'line' ? 220 : voltages(doc.settings).phase);
-      add(tr('Fittings'), amps > 20 ? tr('Porcelain connector or terminal with blank plate and cable hole') : amps > 10 ? tr('Outlet 2P+T 20 A with plate') : tr('Outlet 2P+T 10 A with plate'), 1);
+      const amps = otherDevice.watts / (otherDevice.volts === 'line' ? LINE_VOLTAGE : voltages(doc.settings).phase);
+      add(tr('Fittings'), amps > BIG_OUTLET_AMPS ? tr('Porcelain connector or terminal with blank plate and cable hole') : amps > OUTLET_AMPS ? tr('Outlet 2P+T 20 A with plate') : tr('Outlet 2P+T 10 A with plate'), 1);
     }
   }
 
@@ -1011,15 +1071,15 @@ function listMaterials(doc: HouseDoc, project: Project): Material[] {
   add(tr('Panel'), tr('{0} main breaker {1} A curve C', value.phases === 3 ? tr('three-pole') : value.phases === 2 ? tr('two-pole') : tr('one-pole'), project.mainBreaker), 1);
 
   if (project.circuits.some((circuit) => circuit.residual)) {
-    add(tr('Panel'), tr('RCD {0} {1} A 30 mA type A', value.phases === 1 ? tr('two-pole') : tr('four-pole'), Math.max(40, project.mainBreaker)), 1);
+    add(tr('Panel'), tr('RCD {0} {1} A 30 mA type A', value.phases === 1 ? tr('two-pole') : tr('four-pole'), Math.max(SMALLEST_MAIN, project.mainBreaker)), 1);
   }
 
-  add(tr('Panel'), tr('SPD class II {0} V', value.phase === 127 ? 175 : 275), value.phases + 1);
-  const slots = project.circuits.reduce((total, circuit) => total + circuit.poles, 0) + 2 * value.phases + 5;
-  const size = [12, 16, 18, 24, 28, 36, 44, 56, 70].find((standard) => standard >= slots + 4) ?? 70;
+  add(tr('Panel'), tr('SPD class II {0} V', value.phase === LOW_VOLTAGE ? SPD_VOLTS.low : SPD_VOLTS.high), value.phases + 1);
+  const slots = project.circuits.reduce((total, circuit) => total + circuit.poles, 0) + 2 * value.phases + PROTECTION_SLOTS;
+  const size = PANEL_SIZES.find((standard) => standard >= slots + SPARE_SLOTS) ?? PANEL_SIZES[PANEL_SIZES.length - 1];
   add(tr('Panel'), tr('Flush panel for {0} DIN breakers with busbars', size), 1);
   list.forEach((material) => {
-    material.quantity = Math.ceil(material.quantity - 1e-9);
+    material.quantity = Math.ceil(material.quantity - ROUNDING);
   });
 
   return list.sort((left, right) => natural(left.group, right.group) || natural(left.item, right.item));
@@ -1059,14 +1119,14 @@ export const VIA_NAMES: Record<Conduit['via'], string> = { ceiling: tr('ceiling'
 
 export const ROLE_NAMES: Record<Role, string> = { phase: tr('phase'), neutral: tr('neutral'), earth: tr('ground'), switched: tr('switched'), traveler: tr('traveler') };
 const CUT_KINDS: Record<Cut['kind'], string> = { vertical: tr('vertical'), horizontal: tr('horizontal'), box: tr('box'), board: tr('panel') };
-const round = (value: number): number => Math.round(value * 100) / 100;
+const round = (value: number): number => Math.round(value * CENTS) / CENTS;
 
 export function circuitsCsv(project: Project): string {
   return csv([[tr('Circuit'), tr('Name'), tr('Load (VA)'), tr('Voltage (V)'), tr('Phases'), tr('Current (A)'), tr('Cable (mm²)'), tr('Breaker (A)'), tr('Drop (%)'), tr('RCD'), tr('Farthest point (m)'), tr('Total wire (m)')], ...wireTotals(project).map(({ circuit: circuit, total }) => [circuit.id, circuit.name, circuit.va, circuit.volts, circuit.phases, circuit.sizing ? round(circuit.sizing.current) : '', circuit.sizing?.section ?? '', circuit.sizing?.breaker ?? '', round((circuit.sizing?.dropShare ?? 0) * 100), circuit.residual ? tr('yes') : tr('no'), round(circuit.length), round(total)])]);
 }
 
 export function conduitsCsv(project: Project): string {
-  return csv([[tr('Conduit run'), tr('From'), tr('To'), tr('Path'), tr('Length (m)'), tr('Diameter (mm)'), tr('Fill (%)'), tr('Circuit'), tr('Wire'), tr('Quantity'), tr('Section (mm²)'), tr('Metres of wire')], ...project.conduits.flatMap((conduit) => conduit.wires.map((run) => [conduit.id, conduit.a, conduit.b, VIA_NAMES[conduit.via], round(conduit.length), conduit.dn, round(conduit.fill * 100), run.circuit, ROLE_NAMES[run.role], run.count, run.section, round(run.count * (conduit.length + SLACK))]))]);
+  return csv([[tr('Conduit run'), tr('From'), tr('To'), tr('Path'), tr('Length (m)'), tr('Diameter (mm)'), tr('Fill (%)'), tr('Circuit'), tr('Wire'), tr('Quantity'), tr('Section (mm²)'), tr('Metres of wire')], ...project.conduits.flatMap((conduit) => conduit.wires.map((run) => [conduit.id, conduit.a, conduit.b, VIA_NAMES[conduit.via], round(conduit.length), conduit.dn, round(conduit.fill * PERCENT), run.circuit, ROLE_NAMES[run.role], run.count, run.section, round(run.count * (conduit.length + SLACK))]))]);
 }
 
 export function cutsCsv(project: Project): string {

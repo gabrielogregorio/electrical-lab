@@ -4,8 +4,16 @@ const numbers = builtinRules.get('no-magic-numbers');
 const words = (text) => text.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z]{3,}/g) ?? [];
 const FILLER = new Set(['the', 'this', 'that', 'and', 'for', 'with', 'from', 'returns', 'gets', 'sets', 'function', 'class', 'method', 'value']);
 
-/** In `num(props, 'gain', 1e5)` the key already names the number. */
-const namedByKey = ({ parent }) => parent.type === 'CallExpression' && parent.callee.name === 'num';
+/** In `num(props, 'gain', 1e5)` and `value('gain', 1e5)` the key already names the number. */
+const namedByKey = ({ parent }) => parent.type === 'CallExpression' && ['num', 'value'].includes(parent.callee.name);
+
+const TAKES_PINS = new Set(['across', 'fixed', 'in', 'out', 'outWord', 'rose', 'word']);
+
+/** Pins go by position: `this.across(context, 2, 3)`, `gate.word(4, 8)`, `out[at + 3]`, `this.slots[4 + index]`. */
+const isPosition = ({ value, parent }) => Number.isInteger(value) && (
+  (parent.type === 'CallExpression' && TAKES_PINS.has(parent.callee.property?.name ?? parent.callee.name)) ||
+  (parent.type === 'BinaryExpression' && parent.operator === '+' && parent.parent.type === 'MemberExpression' && parent.parent.property === parent)
+);
 
 export default {
   rules: {
@@ -13,7 +21,7 @@ export default {
       meta: numbers.meta,
       create(context) {
         const report = (problem) => {
-          if (!namedByKey(problem.node)) {
+          if (!namedByKey(problem.node) && !isPosition(problem.node)) {
             context.report(problem);
           }
         };

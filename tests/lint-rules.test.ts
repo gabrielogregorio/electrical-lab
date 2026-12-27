@@ -10,6 +10,8 @@ describe('rules written for this project', () => {
   it('asks for a name on a loose number, but not on the default of a named property', () => {
     expect(problems('no-magic-numbers', 'const limit = reading * 37;')).toHaveLength(1);
     expect(problems('no-magic-numbers', "const gain = num(props, 'gain', 1e5);")).toEqual([]);
+    expect(problems('no-magic-numbers', 'const current = this.across(context, 2, 3) + out[at + 3];')).toEqual([]);
+    expect(problems('no-magic-numbers', 'const current = out[index] + 3;')).toHaveLength(1);
   });
 
   it('refuses a comment that only repeats the next line', () => {

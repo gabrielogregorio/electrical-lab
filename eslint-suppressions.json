@@ -132,11 +132,6 @@
       "count": 3
     }
   },
-  "src/circuit/spice.ts": {
-    "local/no-magic-numbers": {
-      "count": 8
-    }
-  },
   "src/circuit/units.ts": {
     "local/no-magic-numbers": {
       "count": 10
@@ -144,7 +139,7 @@
   },
   "src/engine/analog.ts": {
     "local/no-magic-numbers": {
-      "count": 121
+      "count": 12
     },
     "max-lines": {
       "count": 1
@@ -153,16 +148,13 @@
       "count": 1
     },
     "no-nested-ternary": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/no-identical-functions": {
       "count": 1
     }
   },
   "src/engine/analysis.ts": {
-    "local/no-magic-numbers": {
-      "count": 12
-    },
     "max-params": {
       "count": 2
     },
@@ -174,9 +166,6 @@
     }
   },
   "src/engine/damage.ts": {
-    "local/no-magic-numbers": {
-      "count": 7
-    },
     "no-nested-ternary": {
       "count": 1
     },
@@ -186,7 +175,7 @@
   },
   "src/engine/digital.ts": {
     "local/no-magic-numbers": {
-      "count": 89
+      "count": 20
     },
     "max-lines": {
       "count": 1
@@ -200,7 +189,7 @@
   },
   "src/engine/ratings.ts": {
     "local/no-magic-numbers": {
-      "count": 23
+      "count": 21
     },
     "no-nested-ternary": {
       "count": 2
@@ -211,7 +200,7 @@
       "count": 4
     },
     "local/no-magic-numbers": {
-      "count": 27
+      "count": 2
     },
     "max-depth": {
       "count": 1
@@ -254,7 +243,7 @@
   },
   "src/engine/special.ts": {
     "local/no-magic-numbers": {
-      "count": 48
+      "count": 12
     },
     "no-param-reassign": {
       "count": 1
@@ -276,7 +265,7 @@
       "count": 9
     },
     "local/no-magic-numbers": {
-      "count": 98
+      "count": 23
     },
     "max-depth": {
       "count": 3
@@ -762,7 +751,7 @@
   },
   "src/ui/simClient.ts": {
     "local/no-magic-numbers": {
-      "count": 8
+      "count": 7
     },
     "no-param-reassign": {
       "count": 1

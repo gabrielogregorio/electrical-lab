@@ -1,4 +1,5 @@
-import { AMBIENT_KELVIN, THERMAL_VOLTAGE, filamentRadiation, filamentResistance, filamentTemperature, junctionVoltage, ledJunction } from './physics';
+import { AMBIENT_KELVIN, THERMAL_VOLTAGE, ZERO_CELSIUS, filamentRadiation, filamentResistance, filamentTemperature, junctionVoltage, ledJunction } from './physics';
+import { AMP_TOLERANCE, CYCLE_SLACK, LARGEST_EXPONENT, LEAST_OHMS, SMALLEST_SATURATION, TIME_SLACK, TINY, VANISHING, VOLT_TOLERANCE, stillMoving } from './numerics';
 import { SparseSystem } from './sparse';
 import { num, bool, type NetPart, type Props } from './types';
 
@@ -13,7 +14,6 @@ export interface Step {
 export const VT = THERMAL_VOLTAGE;
 export const GMIN = 1e-12;
 const R_CLOSED = 1e-3;
-const LEAST_OHMS = 1e-6;
 
 /** What elements see of the system being solved. Index `n` is ground: x[n] is always 0 and rhs[n] is discarded. */
 export interface Ctx {
@@ -136,7 +136,7 @@ class Resistive extends Element {
 
   configure(): void {
     if (this.ohms) {
-      this.conductance = 1 / Math.max(this.ohms(this.props), 1e-6);
+      this.conductance = 1 / Math.max(this.ohms(this.props), LEAST_OHMS);
     }
   }
 
@@ -161,6 +161,11 @@ class Resistive extends Element {
   }
 }
 
+const LEAST_FARADS = 1e-18;
+const LEAST_HENRIES = 1e-15;
+const LEAST_RATIO = 1e-6;
+/** Perfect coupling would make the matrix singular. */
+const CLOSEST_COUPLING = 0.999999;
 const LARGEST_HEATING = 0.05;
 
 /** Tungsten filament: cold it draws about 14 times the rated current. state: temperature, K (0 = room) */
@@ -222,6 +227,8 @@ class Filament extends Element {
   }
 }
 
+const WIPER_OHMS = 1e-2;
+
 class Potentiometer extends Element {
   private upper!: Slots4;
   private lower!: Slots4;
@@ -236,8 +243,8 @@ class Potentiometer extends Element {
   configure(): void {
     const ohms = num(this.props, 'r', 1e4);
     const position = Math.min(Math.max(num(this.props, 'pos', 0.5), 0), 1);
-    this.ga = 1 / Math.max(ohms * position, 1e-2);
-    this.gb = 1 / Math.max(ohms * (1 - position), 1e-2);
+    this.ga = 1 / Math.max(ohms * position, WIPER_OHMS);
+    this.gb = 1 / Math.max(ohms * (1 - position), WIPER_OHMS);
   }
 
   reserve(context: Ctx): void {
@@ -260,20 +267,22 @@ class Potentiometer extends Element {
 }
 
 const LTE_REL = 3e-4;
+const EULER_STEP = 0.02;
+const MILNE_DIVISOR = 3;
 
 /** Compares the trapezoidal result with an Adams-Bashforth predictor (Milne's device) to estimate the local error. */
 function milne(now: number, before: number, slope: number, slopePrev: number, dt: number, prevDt: number, scale: number, abs: number): number {
   const ratio = dt / prevDt;
   const predicted = before + (dt / 2) * ((2 + ratio) * slope - ratio * slopePrev);
 
-  return Math.abs(now - predicted) / (3 * (1 + 1 / ratio)) / (LTE_REL * scale + abs);
+  return Math.abs(now - predicted) / (MILNE_DIVISOR * (1 + 1 / ratio)) / (LTE_REL * scale + abs);
 }
 
 /**
  * Right after a jump there is no slope history to compare with. Backward Euler errs by about Δ²/2 relative to the full swing, so holding each step to 2% of the swing keeps the error near 2e-4.
  */
 function eulerError(now: number, before: number, scale: number, abs: number): number {
-  return Math.abs(now - before) / (0.02 * scale + abs);
+  return Math.abs(now - before) / (EULER_STEP * scale + abs);
 }
 
 /** state: v, i, previous i, peak |v| */
@@ -288,7 +297,7 @@ class Capacitor extends Element {
   }
 
   private get capacitance(): number {
-    return Math.max(num(this.props, 'c', 1e-6), 1e-18);
+    return Math.max(num(this.props, 'c', 1e-6), LEAST_FARADS);
   }
 
   reserve(context: Ctx): void {
@@ -314,10 +323,10 @@ class Capacitor extends Element {
     const voltage = this.across(context, 0, 1);
 
     if (!step.trap) {
-      return eulerError(voltage, this.state[0], Math.max(this.state[3], Math.abs(voltage)), 1e-6);
+      return eulerError(voltage, this.state[0], Math.max(this.state[3], Math.abs(voltage)), VOLT_TOLERANCE);
     }
 
-    return milne(voltage, this.state[0], this.state[1] / this.capacitance, this.state[2] / this.capacitance, step.dt, prevDt, Math.max(this.state[3], Math.abs(voltage)), 1e-6);
+    return milne(voltage, this.state[0], this.state[1] / this.capacitance, this.state[2] / this.capacitance, step.dt, prevDt, Math.max(this.state[3], Math.abs(voltage)), VOLT_TOLERANCE);
   }
 
   accept(context: Ctx, step: Step): boolean {
@@ -386,7 +395,7 @@ class Inductor extends Element {
   }
 
   protected get inductance(): number {
-    return Math.max(num(this.props, 'l', 1e-3), 1e-15);
+    return Math.max(num(this.props, 'l', 1e-3), LEAST_HENRIES);
   }
 
   reserve(context: Ctx): void {
@@ -398,7 +407,7 @@ class Inductor extends Element {
     this.branch.stampKcl(context.A);
     this.branch.stampV(context.A);
     const companion = step.mode === 'dc' ? 0 : ((step.trap ? 2 : 1) * this.inductance) / step.dt;
-    put(context.A, this.branch.rr, -(companion + Math.max(this.series(this.props), 1e-6)));
+    put(context.A, this.branch.rr, -(companion + Math.max(this.series(this.props), LEAST_OHMS)));
   }
 
   stampRhs(context: Ctx, step: Step): void {
@@ -411,17 +420,17 @@ class Inductor extends Element {
   }
 
   private coilVoltage(context: Ctx): number {
-    return this.across(context, 0, 1) - Math.max(this.series(this.props), 1e-6) * context.x[this.br];
+    return this.across(context, 0, 1) - Math.max(this.series(this.props), LEAST_OHMS) * context.x[this.br];
   }
 
   error(context: Ctx, step: Step, prevDt: number): number {
     const current = context.x[this.br];
 
     if (!step.trap) {
-      return eulerError(current, this.state[0], Math.max(this.state[3], Math.abs(current)), 1e-9);
+      return eulerError(current, this.state[0], Math.max(this.state[3], Math.abs(current)), AMP_TOLERANCE);
     }
 
-    return milne(current, this.state[0], this.state[1] / this.inductance, this.state[2] / this.inductance, step.dt, prevDt, Math.max(this.state[3], Math.abs(current)), 1e-9);
+    return milne(current, this.state[0], this.state[1] / this.inductance, this.state[2] / this.inductance, step.dt, prevDt, Math.max(this.state[3], Math.abs(current)), AMP_TOLERANCE);
   }
 
   accept(context: Ctx, _s: Step): boolean {
@@ -462,10 +471,10 @@ class Transformer extends Element {
 
   /** Inductances, mutual and the copper of each side: with the same window for both, the resistance goes with the square of the turns. */
   private coils(): [number, number, number, number, number] {
-    const l1 = Math.max(num(this.props, 'l', 1), 1e-12);
-    const ratio = Math.max(num(this.props, 'ratio', 0.1), 1e-6);
+    const l1 = Math.max(num(this.props, 'l', 1), VANISHING);
+    const ratio = Math.max(num(this.props, 'ratio', 0.1), LEAST_RATIO);
     const l2 = l1 * ratio * ratio;
-    const coupling = Math.min(Math.max(num(this.props, 'k', 0.999), 0), 0.999999);
+    const coupling = Math.min(Math.max(num(this.props, 'k', 0.999), 0), CLOSEST_COUPLING);
 
     const copper = num(this.props, 'rw', 0.01);
 
@@ -532,21 +541,39 @@ class Transformer extends Element {
   }
 }
 
+const FULL_TURN = 360;
+const PERCENT = 100;
+const SHORTEST_DUTY = 0.001;
+const QUARTER = 0.25;
+/** Wider than the slack of the waveform, so the next edge is always ahead of the current one. */
+const EDGE_SLACK = 1e-7;
+
+const dutyOf = (props: Props): number => Math.min(Math.max(num(props, 'duty', 50) / PERCENT, SHORTEST_DUTY), 1 - SHORTEST_DUTY);
+
+/** From 0 up to 1, down to -1 and back to 0 in one cycle. */
+function triangle(phase: number): number {
+  if (phase < QUARTER) {
+    return phase / QUARTER;
+  }
+
+  return phase < 1 - QUARTER ? 2 - phase / QUARTER : (phase - 1) / QUARTER;
+}
+
 /** Waveform value just before time t, so that a step that lands on an edge still sees the old level. */
 export function waveform(props: Props, time: number): number {
   const amp = num(props, 'amp', 5);
   const offset = num(props, 'offset', 0);
-  const frequency = Math.max(num(props, 'freq', 60), 1e-9);
+  const frequency = Math.max(num(props, 'freq', 60), TINY);
   const wave = String(props.wave ?? 'sine');
-  const shift = num(props, 'phase', 0) / 360;
+  const shift = num(props, 'phase', 0) / FULL_TURN;
 
   if (wave === 'sine') {
     return offset + amp * Math.sin(2 * Math.PI * (frequency * time + shift));
   }
 
-  const cycle = frequency * time + shift - 1e-9;
+  const cycle = frequency * time + shift - CYCLE_SLACK;
   const phase = cycle - Math.floor(cycle);
-  const duty = Math.min(Math.max(num(props, 'duty', 50) / 100, 0.001), 0.999);
+  const duty = dutyOf(props);
 
   if (wave === 'square') {
     return offset + (phase < duty ? amp : -amp);
@@ -560,7 +587,7 @@ export function waveform(props: Props, time: number): number {
     return offset + amp * (2 * phase - 1);
   }
 
-  return offset + amp * (phase < 0.25 ? 4 * phase : phase < 0.75 ? 2 - 4 * phase : 4 * phase - 4);
+  return offset + amp * triangle(phase);
 }
 
 export function waveBreakpoint(props: Props, time: number): number {
@@ -570,12 +597,12 @@ export function waveBreakpoint(props: Props, time: number): number {
     return Infinity;
   }
 
-  const frequency = Math.max(num(props, 'freq', 60), 1e-9);
-  const shift = num(props, 'phase', 0) / 360;
-  const duty = Math.min(Math.max(num(props, 'duty', 50) / 100, 0.001), 0.999);
-  const edges = wave === 'saw' ? [0, 1] : wave === 'triangle' ? [0.25, 0.75, 1.25] : [0, duty, 1];
+  const frequency = Math.max(num(props, 'freq', 60), TINY);
+  const shift = num(props, 'phase', 0) / FULL_TURN;
+  const duty = dutyOf(props);
+  const edges = wave === 'saw' ? [0, 1] : wave === 'triangle' ? [QUARTER, 1 - QUARTER, 1 + QUARTER] : [0, duty, 1];
   // The margin goes in before the floor: at t = edge, rounding may leave the cycle at 6.9999999 and return the same edge forever.
-  const cycle = frequency * time + shift + 1e-7;
+  const cycle = frequency * time + shift + EDGE_SLACK;
   const base = Math.floor(cycle);
 
   for (const edge of edges) {
@@ -619,7 +646,7 @@ class VoltageSource extends Element {
   }
 
   accept(_c: Ctx, step: Step): boolean {
-    return step.t >= this.nextEdge * (1 - 1e-12);
+    return step.t >= this.nextEdge * (1 - TIME_SLACK);
   }
 
   frequency(): number {
@@ -671,7 +698,7 @@ class Ammeter extends Element {
   stampMatrix(context: Ctx): void {
     this.branch.stampKcl(context.A);
     this.branch.stampV(context.A);
-    put(context.A, this.branch.rr, -1e-6);
+    put(context.A, this.branch.rr, -LEAST_OHMS);
   }
 
   currents(context: Ctx, out: Float64Array, at: number): void {
@@ -785,6 +812,12 @@ class Contacts extends Element {
 }
 
 /** state: heat, blown */
+const FUSE_OHMS = 1e-4;
+const LEAST_AMPS = 1e-6;
+const SHORTEST_MELT = 1e-6;
+/** Heat, relative to what the rated current gives, that melts the element. */
+const MELTS_AT = 1.05;
+
 class Fuse extends Element {
   private slots!: Slots4;
 
@@ -794,7 +827,7 @@ class Fuse extends Element {
   }
 
   private get conductance(): number {
-    return this.state[1] ? GMIN : 1 / Math.max(num(this.props, 'r', 0.01), 1e-4);
+    return this.state[1] ? GMIN : 1 / Math.max(num(this.props, 'r', 0.01), FUSE_OHMS);
   }
 
   update(props: Props): void {
@@ -815,11 +848,11 @@ class Fuse extends Element {
       return false;
     }
 
-    const load = (this.across(context, 0, 1) * this.conductance) / Math.max(num(this.props, 'imax', 1), 1e-6);
-    const tau = Math.max(num(this.props, 'tau', 0.02), 1e-6);
+    const load = (this.across(context, 0, 1) * this.conductance) / Math.max(num(this.props, 'imax', 1), LEAST_AMPS);
+    const tau = Math.max(num(this.props, 'tau', 0.02), SHORTEST_MELT);
     this.state[0] += (load * load - this.state[0]) * (1 - Math.exp(-step.dt / tau));
 
-    if (this.state[0] > 1.05) {
+    if (this.state[0] > MELTS_AT) {
       this.state[1] = 1;
       this.dirty = true;
 
@@ -849,20 +882,24 @@ export function limitJunction(next: number, last: number, vt: number, vcrit: num
       return arg > 0 ? last + vt * Math.log(arg) : vcrit;
     }
 
-    return vt * Math.log(Math.max(next / vt, 1e-9));
+    return vt * Math.log(Math.max(next / vt, TINY));
   }
 
   return next;
 }
 
-const SMALLEST_SATURATION = 1e-30;
-const LARGEST_EXPONENT = 200;
+
+const BODY_SATURATION = 1e-14;
+/** Current at which datasheets give the zener voltage, A. */
+const ZENER_TEST_AMPS = 5e-3;
+const LEAST_BETA = 0.1;
+const LEAST_EARLY = 0.05;
 
 export class Diode extends Element {
   private slots!: Slots4;
-  private is = 1e-14;
+  private is = BODY_SATURATION;
   private vt = VT;
-  private vcrit = 0.6;
+  private vcrit = 0;
   private zener = 0;
   private series = 0;
   private last = 0;
@@ -890,7 +927,7 @@ export class Diode extends Element {
 
     if (this.kind === 'zener') {
       // Shifts the breakdown exponential so that 5 mA flow at the nominal voltage.
-      this.zener = num(this.props, 'vz', 5.1) - this.vt * Math.log(1 + 5e-3 / this.is);
+      this.zener = num(this.props, 'vz', 5.1) - this.vt * Math.log(1 + ZENER_TEST_AMPS / this.is);
     }
   }
 
@@ -922,7 +959,7 @@ export class Diode extends Element {
       voltage = -limitJunction(-wanted - this.zener, -this.last - this.zener, this.vt, this.vcrit) - this.zener;
     }
 
-    if (Math.abs(voltage - wanted) > 1e-6 + 1e-4 * Math.abs(wanted)) {
+    if (stillMoving(voltage, wanted)) {
       context.converged = false;
     }
 
@@ -967,16 +1004,16 @@ class Bipolar extends Element {
   }
 
   private eval(vbe: number, vbc: number): { ic: number; ib: number; ce: number; cc: number; be: number; bc: number } {
-    const is = Math.max(num(this.props, 'is', 1e-14), 1e-30);
-    const bf = Math.max(num(this.props, 'beta', 100), 0.1);
+    const is = Math.max(num(this.props, 'is', 1e-14), SMALLEST_SATURATION);
+    const bf = Math.max(num(this.props, 'beta', 100), LEAST_BETA);
     const br = 1;
     const va = Math.max(num(this.props, 'va', 100), 1);
-    const e1 = Math.exp(Math.min(vbe / VT, 200));
-    const e2 = Math.exp(Math.min(vbc / VT, 200));
+    const e1 = Math.exp(Math.min(vbe / VT, LARGEST_EXPONENT));
+    const e2 = Math.exp(Math.min(vbc / VT, LARGEST_EXPONENT));
     const g1 = (is * e1) / VT;
     const g2 = (is * e2) / VT;
-    const early = Math.max(1 - vbc / va, 0.05);
-    const dq = early > 0.05 ? -1 / va : 0;
+    const early = Math.max(1 - vbc / va, LEAST_EARLY);
+    const dq = early > LEAST_EARLY ? -1 / va : 0;
     const it = is * (e1 - e2);
 
     return {
@@ -990,14 +1027,14 @@ class Bipolar extends Element {
   }
 
   stampNonlinear(context: Ctx): void {
-    const is = Math.max(num(this.props, 'is', 1e-14), 1e-30);
+    const is = Math.max(num(this.props, 'is', 1e-14), SMALLEST_SATURATION);
     const vcrit = VT * Math.log(VT / (Math.SQRT2 * is));
     const wantBe = this.sign * this.across(context, 0, 2);
     const wantBc = this.sign * this.across(context, 0, 1);
     const vbe = limitJunction(wantBe, this.lastBe, VT, vcrit);
     const vbc = limitJunction(wantBc, this.lastBc, VT, vcrit);
 
-    if (Math.abs(vbe - wantBe) > 1e-6 + 1e-4 * Math.abs(wantBe) || Math.abs(vbc - wantBc) > 1e-6 + 1e-4 * Math.abs(wantBc)) {
+    if (stillMoving(vbe, wantBe) || stillMoving(vbc, wantBc)) {
       context.converged = false;
     }
 
@@ -1031,6 +1068,12 @@ class Bipolar extends Element {
 }
 
 /** Shichman-Hodges (level 1) model with body diode. Pins: gate, drain, source. */
+/** Drain leakage with the channel off, S. */
+const CHANNEL_LEAK = 1e-9;
+/** The gate moves at most this many volts per Newton round, during the first ones. */
+const GATE_STRIDE = 3;
+const STRIDE_ROUNDS = 12;
+
 class Mosfet extends Element {
   private slots: number[] = [];
   private lastGs = 0;
@@ -1057,7 +1100,7 @@ class Mosfet extends Element {
 
   /** Channel current for vds >= 0 and its derivatives. */
   private channel(vgs: number, vds: number): [number, number, number] {
-    const factor = Math.max(num(this.props, 'k', 0.02), 1e-9);
+    const factor = Math.max(num(this.props, 'k', 0.02), TINY);
     const lambda = num(this.props, 'lambda', 0.01);
     const ov = vgs - num(this.props, 'vth', 2);
 
@@ -1093,19 +1136,19 @@ class Mosfet extends Element {
       gds = transconductance + slope;
     }
 
-    const exponential = Math.exp(Math.min(body / VT, 200));
+    const exponential = Math.exp(Math.min(body / VT, LARGEST_EXPONENT));
 
-    return [id + 1e-9 * vds, gm, gds + 1e-9, 1e-14 * (exponential - 1), (1e-14 * exponential) / VT + GMIN];
+    return [id + CHANNEL_LEAK * vds, gm, gds + CHANNEL_LEAK, BODY_SATURATION * (exponential - 1), (BODY_SATURATION * exponential) / VT + GMIN];
   }
 
   stampNonlinear(context: Ctx): void {
     const wantGs = this.sign * this.across(context, 0, 2);
     const vds = this.sign * this.across(context, 1, 2);
     const step = wantGs - this.lastGs;
-    const vgs = Math.abs(step) > 3 && context.iteration < 12 ? this.lastGs + Math.sign(step) * 3 : wantGs;
-    const body = limitJunction(-vds, this.lastBody, VT, VT * Math.log(VT / (Math.SQRT2 * 1e-14)));
+    const vgs = Math.abs(step) > GATE_STRIDE && context.iteration < STRIDE_ROUNDS ? this.lastGs + Math.sign(step) * GATE_STRIDE : wantGs;
+    const body = limitJunction(-vds, this.lastBody, VT, VT * Math.log(VT / (Math.SQRT2 * BODY_SATURATION)));
 
-    if (Math.abs(vgs - wantGs) > 1e-6 || Math.abs(body + vds) > 1e-6 + 1e-4 * Math.abs(vds)) {
+    if (Math.abs(vgs - wantGs) > VOLT_TOLERANCE || stillMoving(body, -vds)) {
       context.converged = false;
     }
 
@@ -1135,6 +1178,8 @@ class Mosfet extends Element {
   }
 }
 
+/** Output resistance of the regulator, Ω. */
+const REGULATOR_OHMS = 0.01;
 const MICROSECONDS = 1e6;
 const LEAST_SLEW = 1e-6;
 
@@ -1281,7 +1326,7 @@ class Regulator extends Element {
     context.rhs[this.pins[0]] -= quiescent;
     context.rhs[this.pins[1]] += quiescent;
     put(context.A, this.row[2], 1);
-    put(context.A, this.row[5], 0.01);
+    put(context.A, this.row[5], REGULATOR_OHMS);
 
     if (region === 0) {
       put(context.A, this.row[4], -1);
@@ -1300,7 +1345,15 @@ class Regulator extends Element {
   }
 }
 
-/** Behavioural 555. Pins: GND, TRIG, OUT, RESET, CTRL, THRES, DISCH, VCC. state: flip-flop */
+const [GND, TRIGGER, OUT, RESET, CTRL, THRESHOLD, DISCHARGE, VCC] = [0, 1, 2, 3, 4, 5, 6, 7];
+/** Three of these from supply to ground set the thresholds at 1/3 and 2/3, and give the chip its name. */
+const DIVIDER_OHMS = 5e3;
+const RESET_PULL_UP = 1e5;
+const RESET_VOLTS = 0.7;
+const OUTPUT_SIEMENS = 0.1;
+const INPUT_SIEMENS = 1e-9;
+
+/** Behavioural 555, pins in the order above. state: flip-flop */
 class Timer555 extends Element {
   private slots: Slots4[] = [];
 
@@ -1313,14 +1366,14 @@ class Timer555 extends Element {
     const high = this.state[0] === 1;
 
     return [
-      [7, 4, 1 / 5e3],
-      [4, 0, 1 / 1e4],
-      [7, 3, 1 / 1e5],
-      [2, 7, high ? 0.1 : GMIN],
-      [2, 0, high ? GMIN : 0.1],
-      [6, 0, high ? GMIN : 0.1],
-      [1, 0, 1e-9],
-      [5, 0, 1e-9],
+      [VCC, CTRL, 1 / DIVIDER_OHMS],
+      [CTRL, GND, 1 / (2 * DIVIDER_OHMS)],
+      [VCC, RESET, 1 / RESET_PULL_UP],
+      [OUT, VCC, high ? OUTPUT_SIEMENS : GMIN],
+      [OUT, GND, high ? GMIN : OUTPUT_SIEMENS],
+      [DISCHARGE, GND, high ? GMIN : OUTPUT_SIEMENS],
+      [TRIGGER, GND, INPUT_SIEMENS],
+      [THRESHOLD, GND, INPUT_SIEMENS],
     ];
   }
 
@@ -1333,17 +1386,17 @@ class Timer555 extends Element {
   }
 
   private next(context: Ctx): number {
-    const ctrl = this.across(context, 4, 0);
+    const ctrl = this.across(context, CTRL, GND);
 
-    if (this.across(context, 3, 0) < 0.7) {
+    if (this.across(context, RESET, GND) < RESET_VOLTS) {
       return 0;
     }
 
-    if (this.across(context, 1, 0) < ctrl / 2) {
+    if (this.across(context, TRIGGER, GND) < ctrl / 2) {
       return 1;
     }
 
-    return this.across(context, 5, 0) > ctrl ? 0 : this.state[0];
+    return this.across(context, THRESHOLD, GND) > ctrl ? 0 : this.state[0];
   }
 
   crossing(context: Ctx): boolean {
@@ -1364,7 +1417,7 @@ class Timer555 extends Element {
   }
 
   currents(context: Ctx, out: Float64Array, at: number): void {
-    out.fill(0, at, at + 8);
+    out.fill(0, at, at + this.pins.length);
 
     for (const [from, to, conductance] of this.pairs()) {
       const current = this.across(context, from, to) * conductance;
@@ -1388,7 +1441,7 @@ class Relay extends Inductor {
   }
 
   protected get inductance(): number {
-    return Math.max(num(this.props, 'l', 0.05), 1e-9);
+    return Math.max(num(this.props, 'l', 0.05), TINY);
   }
 
   groups(): (number | null)[][] {
@@ -1455,13 +1508,13 @@ class Motor extends Element {
   }
 
   private ratio(step: Step): number {
-    return step.mode === 'dc' ? 0 : Math.max(num(this.props, 'l', 1e-3), 1e-9) / step.dt;
+    return step.mode === 'dc' ? 0 : Math.max(num(this.props, 'l', 1e-3), TINY) / step.dt;
   }
 
   stampMatrix(context: Ctx, step: Step): void {
     this.branch.stampKcl(context.A);
     this.branch.stampV(context.A);
-    put(context.A, this.branch.rr, -(this.ratio(step) + Math.max(num(this.props, 'r', 5), 1e-6)));
+    put(context.A, this.branch.rr, -(this.ratio(step) + Math.max(num(this.props, 'r', 5), LEAST_OHMS)));
   }
 
   stampRhs(context: Ctx, step: Step): void {
@@ -1472,7 +1525,7 @@ class Motor extends Element {
     this.state[0] = context.x[this.br];
 
     if (step.mode === 'tran') {
-      const inertia = Math.max(num(this.props, 'j', 1e-5), 1e-12);
+      const inertia = Math.max(num(this.props, 'j', 1e-5), VANISHING);
       const damp = num(this.props, 'b', 1e-6);
       this.state[2] = (this.state[2] + (step.dt / inertia) * num(this.props, 'ke', 0.02) * this.state[0]) / (1 + (step.dt / inertia) * damp);
       this.state[3] = (this.state[3] + this.state[2] * step.dt) % (2 * Math.PI);
@@ -1491,21 +1544,27 @@ class Motor extends Element {
   }
 }
 
+/** Datasheets give the resistance of an LDR at 10 lux. */
+const LDR_REFERENCE_LUX = 10;
+const DARKEST_LUX = 0.01;
+const VOLTMETER_OHMS = 1e7;
+const CELL_OHMS = 0.05;
+
 export type Factory = (part: NetPart) => Element;
 
 export const ANALOG: Record<string, Factory> = {
   resistor: (part) => new Resistive(part, (props) => num(props, 'r', 1e3)),
-  ldr: (part) => new Resistive(part, (props) => num(props, 'r', 1e4) * Math.pow(Math.max(num(props, 'lux', 10), 0.01) / 10, -num(props, 'gamma', 0.7))),
-  ntc: (part) => new Resistive(part, (props) => num(props, 'r', 1e4) * Math.exp(num(props, 'beta', 3950) * (1 / (num(props, 'temp', 25) + 273.15) - 1 / 298.15))),
+  ldr: (part) => new Resistive(part, (props) => num(props, 'r', 1e4) * Math.pow(Math.max(num(props, 'lux', 10), DARKEST_LUX) / LDR_REFERENCE_LUX, -num(props, 'gamma', 0.7))),
+  ntc: (part) => new Resistive(part, (props) => num(props, 'r', 1e4) * Math.exp(num(props, 'beta', 3950) * (1 / (num(props, 'temp', 25) + ZERO_CELSIUS) - 1 / AMBIENT_KELVIN))),
   lamp: (part) => new Filament(part),
   buzzer: (part) => new Resistive(part, (props) => num(props, 'r', 100), (voltage) => Math.abs(voltage)),
-  voltmeter: (part) => new Resistive(part, () => 1e7, (voltage) => voltage),
+  voltmeter: (part) => new Resistive(part, () => VOLTMETER_OHMS, (voltage) => voltage),
   potentiometer: (part) => new Potentiometer(part),
   capacitor: (part) => new Capacitor(part),
   inductor: (part) => new Inductor(part),
   transformer: (part) => new Transformer(part),
   vdc: (part) => new VoltageSource(part, (props) => num(props, 'v', 5), false),
-  battery: (part) => new VoltageSource(part, (props) => num(props, 'v', 9), false, 0.05),
+  battery: (part) => new VoltageSource(part, (props) => num(props, 'v', 9), false, CELL_OHMS),
   vac: (part) => new VoltageSource(part, waveform, true),
   function: (part) => new VoltageSource(part, waveform, true),
   idc: (part) => new CurrentSource(part),
