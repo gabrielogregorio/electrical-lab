@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import * as THREE from 'three';
 import { CATALOG } from '../circuit/catalog';
 import type { Part } from '../circuit/document';
@@ -352,7 +353,7 @@ export function buildPart(part: Part): Model {
     }
 
     case 'relay': {
-      chip('#3e78b0', 'RELÉ');
+      chip('#3e78b0', tr('RELAY'));
       const lamp = b.mat('#6b2a24', { emissive: '#ff5a4d', emissiveIntensity: 0 });
       b.add(new THREE.SphereGeometry(0.16, 12, 8), lamp, x1 - 0.5, 1, y0 + 0.5);
       update = (live) => {

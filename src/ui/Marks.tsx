@@ -1,12 +1,13 @@
+import { tr } from '../i18n';
 import type { Problem, ProblemKind } from '../house/problems';
 import type { Point } from '../house/rooms';
 
 /** Color and sign, so it does not depend on telling colors apart. */
 export const PROBLEMS: Record<ProblemKind, { label: string; color: string; sign: string; tip: string }> = {
-  erro: { label: 'Erros', color: '#c8321f', sign: '!', tip: 'O que a conferência reprova.' },
-  aviso: { label: 'Avisos', color: '#b87400', sign: '?', tip: 'O que vale conferir, incluindo tomada e disjuntor acima do limite.' },
-  orfao: { label: 'Órfãos', color: '#6d3fc4', sign: '×', tip: 'Pontos sem energia, aparelhos fora da tomada e interruptores que não comandam nada.' },
-  emenda: { label: 'Emendas à mão', color: '#b8257c', sign: 'E', tip: 'Pontos que você ligou nos fios de outro.' },
+  error: { label: tr('Errors'), color: '#c8321f', sign: '!', tip: tr('What the check fails.') },
+  warning: { label: tr('Warnings'), color: '#b87400', sign: '?', tip: tr('What is worth checking, including outlets and breakers above the limit.') },
+  orphan: { label: tr('Orphans'), color: '#6d3fc4', sign: '×', tip: tr('Points without power, unplugged appliances and switches that control nothing.') },
+  splice: { label: tr('Spliced by hand'), color: '#b8257c', sign: 'E', tip: tr('Points you connected to the wires of another.') },
 };
 
 export interface Spot {

@@ -47,7 +47,7 @@ test('the house and its settings survive a reload', async ({ page }) => {
 
 test('every ready-made house opens in every view', async ({ page }) => {
   test.slow();
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await page.getByRole('button', { name: 'Exemplos', exact: true }).click();
   const titles = await page.locator('.examples button').allTextContents();
   await page.keyboard.press('Escape');

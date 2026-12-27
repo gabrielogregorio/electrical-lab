@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { HouseDoc, RoomTag, RoomUse, Wall } from './model';
 
 export type Point = [number, number];
@@ -214,7 +215,7 @@ function makeRoom(points: Point[], walls: Wall[], tags: RoomTag[], index: number
   const area = Math.max(signedArea(inner), 0) / 1e4;
   const perimeter = inner.reduce((s, p, k) => s + Math.hypot(inner[(k + 1) % n][0] - p[0], inner[(k + 1) % n][1] - p[1]), 0) / 100;
 
-  return { id: tag?.id ?? `sem-nome-${index + 1}`, name: tag?.name ?? 'Sem nome', use: tag?.use ?? 'outro', tag, floor: 0, polygon: inner, sides, area, perimeter, center: innerPoint(inner) };
+  return { id: tag?.id ?? `unnamed-${index + 1}`, name: tag?.name ?? tr('Unnamed'), use: tag?.use ?? 'other', tag, floor: 0, polygon: inner, sides, area, perimeter, center: innerPoint(inner) };
 }
 
 /** Centroid when it falls inside; otherwise the inner grid point farthest from the walls. */

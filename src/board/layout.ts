@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { CATALOG } from '../circuit/catalog';
 import { transform, type CircuitDoc, type Extraction, type Part } from '../circuit/document';
 import { num } from '../engine/types';
@@ -10,7 +11,7 @@ export const MOST_PARTS = 150;
 /** Nets that the drawing takes for granted when it has no ground or supply symbol. */
 export const VCC = -2;
 export const GND = -3;
-export const SUPPLY_ID = 'Alimentação';
+export const SUPPLY_ID = tr('Supply');
 
 export interface PlacedPad {
   x: number;
@@ -213,9 +214,9 @@ export function buildLayout(input: BoardInput, limitMs = 4000): Layout {
     y1: edge[3],
     holes: holes.map((h) => ({ ...h, r: 1.45 })),
     pads: items.flatMap((i) => i.pads),
-    step: input.kind === 'ilhada' || input.trace > 0.5 ? 1 : 0.5,
+    step: input.kind === 'perfboard' || input.trace > 0.5 ? 1 : 0.5,
     layers: input.kind === 'fr4' ? 2 : 1,
-    diagonal: input.kind !== 'ilhada',
+    diagonal: input.kind !== 'perfboard',
     limitMs,
   });
 

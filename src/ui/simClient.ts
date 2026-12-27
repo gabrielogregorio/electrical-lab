@@ -1,3 +1,4 @@
+import { language, tr } from '../i18n';
 import { applySolder } from '../board/solder';
 import { extract, pointKey, type CircuitDoc, type Extraction, type ScopeSpec } from '../circuit/document';
 import type { Frame, FromRunner, LoadMessage, ToRunner } from '../circuit/runner';
@@ -26,25 +27,25 @@ export interface Health {
 /** Why a part stopped working, in one sentence. */
 export function failureText(type: string, props: Props, h: Health): string {
   if (h.failure === LIFE_OVER) {
-    return 'chegou ao fim da vida útil';
+    return tr('reached the end of its life');
   }
 
   if (h.failure === FUSE_OPEN) {
-    return `abriu com ${formatValue(h.reading, 'A')}. Protegeu o circuito`;
+    return tr('opened at {0}. It protected the circuit', formatValue(h.reading, 'A'));
   }
 
   const l = RATINGS[type].limits(props)[h.failure - 1];
 
-  return l ? `queimou por ${l.label.toLowerCase()}: ${formatValue(h.reading, l.unit)}, o máximo é ${formatValue(l.max ?? 0, l.unit)}` : 'queimou';
+  return l ? tr('burned by {0}: {1}, the maximum is {2}', l.label.toLowerCase(), formatValue(h.reading, l.unit), formatValue(l.max ?? 0, l.unit)) : tr('burned');
 }
 
 export function scopeLabel(s: ScopeSpec): string {
-  return s.kind === 'point' ? `V em (${s.x}, ${s.y})` : `${s.kind === 'current' ? 'I' : 'V'}(${s.part})`;
+  return s.kind === 'point' ? tr('V at ({0}, {1})', s.x, s.y) : `${s.kind === 'current' ? 'I' : 'V'}(${s.part})`;
 }
 
 /** Talks to the simulation worker and keeps the last frame. */
 export class SimClient {
-  private worker = new Worker(new URL('../circuit/sim.worker.ts', import.meta.url), { type: 'module' });
+  private worker = new Worker(new URL('../circuit/sim.worker.ts', import.meta.url), { type: 'module', name: language() });
   private structure = '';
   private settings = '';
   private sent = new Map<string, string>();

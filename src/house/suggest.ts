@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { onFloor, withFloor } from './floors';
 import { newDevice, nextHouseId, wallLength, wallPoint, type Device, type HouseDoc, type Wall } from './model';
 import { minimumOutlets, isWet } from './norm';
@@ -124,7 +125,7 @@ function suggestFloor(source: HouseDoc, board: boolean): HouseDoc {
         return [1, -1].some((s) => inside(room.polygon, ...wallPoint(w, o.at, s * (w.thick / 2 + 8))));
       });
       // Rooms crossed from door to door get a pair of three-way switches.
-      const wanted = doors.length >= 2 && (room.use === 'sala' || room.use === 'corredor') && room.area > 8 ? 2 : 1;
+      const wanted = doors.length >= 2 && (room.use === 'living' || room.use === 'hallway') && room.area > 8 ? 2 : 1;
       let placed = 0;
 
       for (const o of doors) {
@@ -162,7 +163,7 @@ function suggestFloor(source: HouseDoc, board: boolean): HouseDoc {
       }
     }
 
-    const machines: Partial<Record<Room['use'], [string, number, 'phase' | 'line', number]>> = { banheiro: ['Chuveiro', 6500, 'line', 220], cozinha: ['Micro-ondas', 1400, 'phase', 130], servico: ['Lavadora', 1000, 'phase', 110], quarto: ['Ar-condicionado', 1500, 'line', 220] };
+    const machines: Partial<Record<Room['use'], [string, number, 'phase' | 'line', number]>> = { bathroom: [tr('Shower'), 6500, 'line', 220], kitchen: [tr('Microwave'), 1400, 'phase', 130], laundry: [tr('Washer'), 1000, 'phase', 110], bedroom: [tr('Air conditioner'), 1500, 'line', 220] };
     const m = machines[room.use];
 
     if (m && !here().some((d) => d.kind === 'appliance')) {
@@ -175,14 +176,14 @@ function suggestFloor(source: HouseDoc, board: boolean): HouseDoc {
   }
 
   if (board) {
-    const order = ['corredor', 'sala', 'servico', 'cozinha', 'quarto', 'garagem'];
+    const order = ['hallway', 'living', 'laundry', 'kitchen', 'bedroom', 'garage'];
     const dry = rooms.filter((r) => r.tag && order.includes(r.use)).sort((a, b) => order.indexOf(a.use) - order.indexOf(b.use));
 
     for (const r of dry) {
       const s = spot(r, 0.3, 150);
 
       if (s) {
-        add({ ...s, kind: 'board', name: 'Quadro' }, 'QD');
+        add({ ...s, kind: 'board', name: tr('Panel') }, 'QD');
         break;
       }
     }

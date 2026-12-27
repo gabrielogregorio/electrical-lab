@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useRef } from 'react';
 import type { CircuitDoc } from '../circuit/document';
 import { formatValue } from '../circuit/units';
@@ -165,7 +166,7 @@ function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, wind
     g.restore();
     g.font = '11px "IBM Plex Mono", monospace';
     g.fillStyle = '#a9bbb2';
-    const rows = [`máx ${formatValue(m.max, t.unit)}`, `mín ${formatValue(m.min, t.unit)}`, `rms ${formatValue(m.rms, t.unit)}`, `méd ${formatValue(m.mean, t.unit)}`, Number.isFinite(m.frequency) ? `${formatValue(m.frequency, 'Hz')}` : ''].filter(Boolean);
+    const rows = [tr('max {0}', formatValue(m.max, t.unit)), tr('min {0}', formatValue(m.min, t.unit)), `rms ${formatValue(m.rms, t.unit)}`, tr('avg {0}', formatValue(m.mean, t.unit)), Number.isFinite(m.frequency) ? `${formatValue(m.frequency, 'Hz')}` : ''].filter(Boolean);
     const perColumn = Math.max(Math.floor((lane - 24) / 14), 1);
     rows.slice(0, perColumn * 2).forEach((r, i) => g.fillText(r, right + 14 + Math.floor(i / perColumn) * 88, y0 + 18 + (i % perColumn) * 14));
 
@@ -243,17 +244,17 @@ export function Scope({ store, sim }: { store: DocStore<CircuitDoc>; sim: SimCli
   };
 
   return (
-    <section className="scope" aria-label="Osciloscópio">
+    <section className="scope" aria-label={tr('Oscilloscope')}>
       <header>
-        <strong>Osciloscópio</strong>
+        <strong>{tr('Oscilloscope')}</strong>
         <span className="group">
-          <button type="button" onClick={() => setWindow(-1)} title="Mostrar menos tempo">Janela −</button>
+          <button type="button" onClick={() => setWindow(-1)} title={tr('Show less time')}>{tr('Window −')}</button>
           <output>{formatValue(doc.window, 's')}</output>
-          <button type="button" onClick={() => setWindow(1)} title="Mostrar mais tempo">Janela +</button>
+          <button type="button" onClick={() => setWindow(1)} title={tr('Show more time')}>{tr('Window +')}</button>
         </span>
         <span className="chips">
           {doc.scopes.map((s, k) => (
-            <button key={s.id} type="button" title="Tirar este canal" onClick={() => store.commit({ ...doc, scopes: doc.scopes.filter((q) => q !== s) })}>
+            <button key={s.id} type="button" title={tr('Remove this channel')} onClick={() => store.commit({ ...doc, scopes: doc.scopes.filter((q) => q !== s) })}>
               <i style={{ background: TRACE_COLORS[k % 4] }} />
               {scopeLabel(s)} ×
             </button>
@@ -261,7 +262,7 @@ export function Scope({ store, sim }: { store: DocStore<CircuitDoc>; sim: SimCli
         </span>
       </header>
       {doc.scopes.length === 0 ? (
-        <p className="empty">Selecione um componente ou um fio e use “Ver tensão” ou “Ver corrente” no painel da direita. Cabem 4 canais.</p>
+        <p className="empty">{tr('Select a component or a wire and use “See voltage” or “See current” on the right panel. There is room for 4 channels.')}</p>
       ) : (
         <canvas
           ref={canvas}

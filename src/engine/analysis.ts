@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { Simulator, type SimOptions } from './simulator';
 import { SparseSystem } from './sparse';
 import { SimulationError, type Netlist } from './types';
@@ -15,7 +16,7 @@ export function acSweep(net: Netlist, node: number, from: number, to: number, pe
   const { n, entries, imag, source } = sim.smallSignal();
 
   if (!source.some((v) => v !== 0)) {
-    throw new SimulationError('Coloque uma fonte AC ou um gerador de funções para excitar o circuito.');
+    throw new SimulationError(tr('Place an AC source or a function generator to excite the circuit.'));
   }
 
   const A = new SparseSystem(2 * n);
@@ -70,7 +71,7 @@ export function dcSweep(net: Netlist, partId: string, prop: string, from: number
   const part = net.parts.find((p) => p.id === partId);
 
   if (!part) {
-    throw new SimulationError(`Componente ${partId} não encontrado.`);
+    throw new SimulationError(tr('Component {0} not found.', partId));
   }
 
   return Array.from({ length: count + 1 }, (_, k) => {
@@ -94,11 +95,11 @@ export function truthTable(net: Netlist, options: SimOptions = {}): TruthTable {
   const outputs = net.parts.filter((p) => p.type === 'probe');
 
   if (inputs.length === 0 || outputs.length === 0) {
-    throw new SimulationError('A tabela verdade precisa de entradas lógicas e de sondas lógicas no desenho.');
+    throw new SimulationError(tr('The truth table needs logic inputs and logic probes on the drawing.'));
   }
 
   if (inputs.length > 10) {
-    throw new SimulationError('A tabela verdade vai até 10 entradas.');
+    throw new SimulationError(tr('The truth table goes up to 10 inputs.'));
   }
 
   const sim = new Simulator(net, options);

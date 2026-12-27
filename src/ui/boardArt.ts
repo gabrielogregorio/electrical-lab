@@ -14,7 +14,7 @@ interface Paint {
   k: number;
 }
 
-const SUBSTRATE = { fr4: '#c9bd8a', fenolite: '#b98d58', ilhada: '#c39a63' };
+const SUBSTRATE = { fr4: '#c9bd8a', phenolic: '#b98d58', perfboard: '#c39a63' };
 
 /** What is printed next to a part: name and value. */
 export function silkText(part: Part | undefined, id: string): string[] {
@@ -141,14 +141,14 @@ export function faceArt(l: Layout, board: Board, side: 0 | 1, parts: Map<string,
   const masked = board.kind === 'fr4';
   const copper = masked || side === 1;
   const { mask, trace } = MASKS[board.color];
-  const plate = board.kind === 'fr4' ? (board.finish === 'enig' ? '#dcb052' : '#c9cdca') : board.kind === 'ilhada' ? '#c98352' : '#c9cdca';
-  const bare = board.kind === 'fenolite' ? '#c9cdca' : '#cfd2cf';
+  const plate = board.kind === 'fr4' ? (board.finish === 'enig' ? '#dcb052' : '#c9cdca') : board.kind === 'perfboard' ? '#c98352' : '#c9cdca';
+  const bare = board.kind === 'phenolic' ? '#c9cdca' : '#cfd2cf';
   const silk = board.color === 'white' && masked ? '#2b2f31' : '#f2f3ee';
   const w = board.trace * MM;
   const draw = (p: Paint, c: { body: string; pour: string; gap: string; trace: string; pad: string; silk: string; hole: string }): void => {
     const { g } = p;
 
-    if (copper && board.pour && board.kind !== 'ilhada' && l.items.some((i) => i.pads.some((q) => q.net === l.ground))) {
+    if (copper && board.pour && board.kind !== 'perfboard' && l.items.some((i) => i.pads.some((q) => q.net === l.ground))) {
       const inset = 0.35;
       g.fillStyle = c.pour;
       g.beginPath();
@@ -160,7 +160,7 @@ export function faceArt(l: Layout, board: Board, side: 0 | 1, parts: Map<string,
       l.vias.filter((v) => v.net !== l.ground).forEach((v) => dot(g, v.x, v.y, 0.5 * MM + 0.16, c.gap));
     }
 
-    if (board.kind === 'ilhada') {
+    if (board.kind === 'perfboard') {
       for (let y = Math.ceil(y0) + 1; y < y1; y += 1) {
         for (let x = Math.ceil(x0) + 1; x < x1; x += 1) {
           if (!l.holes.some((h) => Math.hypot(h.x - x, h.y - y) < 1.3)) {
@@ -196,7 +196,7 @@ export function faceArt(l: Layout, board: Board, side: 0 | 1, parts: Map<string,
 
     for (const i of l.items) {
       i.pads.forEach((q, n) => {
-        if (copper && board.kind !== 'ilhada') {
+        if (copper && board.kind !== 'perfboard') {
           pad(g, i, n, PAD, c.pad);
         }
 

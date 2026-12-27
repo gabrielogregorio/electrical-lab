@@ -74,7 +74,7 @@ type Cover = { xs: number[]; ys: number[]; has: (x: number, y: number) => boolea
 
 /** Area under a roof on one floor: rooms and the walls around them, without open-air areas. */
 export function footprint(doc: Pick<HouseDoc, 'walls'>, rooms: Room[], floor: number): Cover {
-  const polygons = rooms.filter((r) => r.floor === floor && r.use !== 'externo');
+  const polygons = rooms.filter((r) => r.floor === floor && r.use !== 'outdoor');
   const byId = new Map(doc.walls.map((w) => [w.id, w]));
   const rects: Rect[] = [];
 
@@ -236,11 +236,11 @@ export function roofHeight(rects: Rect[], roof: Roof, x: number, y: number): num
     const dx = Math.min(x - r[0], r[2] - x);
     const dy = Math.min(y - r[1], r[3] - y);
 
-    if (roof.kind === 'uma') {
+    if (roof.kind === 'shed') {
       return s * (roof.ridge === 'x' ? y - low[1] : x - low[0]);
     }
 
-    return s * (roof.kind === 'quatro' ? Math.min(dx, dy) : alongX(r, roof) ? dy : dx);
+    return s * (roof.kind === 'hip' ? Math.min(dx, dy) : alongX(r, roof) ? dy : dx);
   }));
 }
 
@@ -250,21 +250,21 @@ export function slopes(r: Rect, rects: Rect[], roof: Roof): Vertex[][] {
   const o = roof.eave;
   const [x0, y0, x1, y1] = [r[0] - o, r[1] - o, r[2] + o, r[3] + o];
 
-  if (roof.kind === 'uma') {
+  if (roof.kind === 'shed') {
     const low = [Math.min(...rects.map((q) => q[0])), Math.min(...rects.map((q) => q[1]))];
     const h = (x: number, y: number): Vertex => [x, y, s * (roof.ridge === 'x' ? y - low[1] : x - low[0])];
 
     return [[h(x0, y0), h(x1, y0), h(x1, y1), h(x0, y1)]];
   }
 
-  const flat = roof.kind === 'quatro' ? r[2] - r[0] >= r[3] - r[1] : alongX(r, roof);
+  const flat = roof.kind === 'hip' ? r[2] - r[0] >= r[3] - r[1] : alongX(r, roof);
   // Worked out with the ridge along the first axis, then swapped if needed.
   const [a0, b0, a1, b1] = flat ? [x0, y0, x1, y1] : [y0, x0, y1, x1];
   const put = (a: number, b: number, h: number): Vertex => (flat ? [a, b, h] : [b, a, h]);
   const half = (b1 - b0) / 2;
   const mid = (b0 + b1) / 2;
   const [eave, top] = [-s * o, s * (half - o)];
-  const cut = roof.kind === 'quatro' ? half : 0;
+  const cut = roof.kind === 'hip' ? half : 0;
   const [p, q] = [put(a0 + cut, mid, top), put(a1 - cut, mid, top)];
   const faces = [[put(a0, b0, eave), put(a1, b0, eave), q, p], [put(a1, b1, eave), put(a0, b1, eave), p, q]];
 

@@ -1,18 +1,20 @@
+import { tr } from '../i18n';
 import type { Props } from '../engine/types';
+import { BOARDS, current } from '../house/legacy';
 
 /** Board measures are in tenths of an inch (2.54 mm), the pitch of through-hole parts. */
 export const MM = 1 / 2.54;
 
-export type BoardKind = 'fr4' | 'fenolite' | 'ilhada';
+export type BoardKind = 'fr4' | 'phenolic' | 'perfboard';
 export type JointState = 'ok' | 'excess' | 'little' | 'cold' | 'open' | 'bridge';
 
 export const JOINTS: [JointState, string][] = [
-  ['ok', 'Boa'],
-  ['excess', 'Solda demais'],
-  ['little', 'Solda de menos'],
-  ['cold', 'Solda fria'],
-  ['open', 'Sem solda'],
-  ['bridge', 'Ponte com o vizinho'],
+  ['ok', tr('Good')],
+  ['excess', tr('Too much solder')],
+  ['little', tr('Too little solder')],
+  ['cold', tr('Cold joint')],
+  ['open', tr('No solder')],
+  ['bridge', tr('Bridged to the neighbour')],
 ];
 
 export interface Place {
@@ -52,13 +54,13 @@ export interface Board {
 }
 
 export const MASKS: Record<string, { label: string; mask: string; trace: string }> = {
-  green: { label: 'Verde', mask: '#12633d', trace: '#1f8354' },
-  blue: { label: 'Azul', mask: '#164a8c', trace: '#2a66b0' },
-  red: { label: 'Vermelho', mask: '#a3221f', trace: '#c43c34' },
-  black: { label: 'Preto', mask: '#2b2f31', trace: '#3f4548' },
-  white: { label: 'Branco', mask: '#e4e6e2', trace: '#d2d6d1' },
-  purple: { label: 'Roxo', mask: '#4d2a78', trace: '#683f9a' },
-  yellow: { label: 'Amarelo', mask: '#d0a21c', trace: '#e2ba42' },
+  green: { label: tr('Green'), mask: '#12633d', trace: '#1f8354' },
+  blue: { label: tr('Blue'), mask: '#164a8c', trace: '#2a66b0' },
+  red: { label: tr('Red'), mask: '#a3221f', trace: '#c43c34' },
+  black: { label: tr('Black'), mask: '#2b2f31', trace: '#3f4548' },
+  white: { label: tr('White'), mask: '#e4e6e2', trace: '#d2d6d1' },
+  purple: { label: tr('Purple'), mask: '#4d2a78', trace: '#683f9a' },
+  yellow: { label: tr('Yellow'), mask: '#d0a21c', trace: '#e2ba42' },
 };
 
 export const TRACES = [0.3, 0.5, 0.8, 1.2];
@@ -90,7 +92,7 @@ export function readBoard(data: unknown): Board {
 
   return {
     on: d.on === true,
-    kind: among(d.kind, ['fr4', 'fenolite', 'ilhada'] as const, base.kind),
+    kind: among(current(BOARDS, d.kind), ['fr4', 'phenolic', 'perfboard'] as const, base.kind),
     color: among(d.color, Object.keys(MASKS), base.color),
     finish: among(d.finish, ['hasl', 'enig'] as const, base.finish),
     copper: among(d.copper, [35, 70], base.copper),

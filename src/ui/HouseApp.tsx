@@ -1,6 +1,7 @@
+import { tr } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { duplicate, removeItems, reshapeWall, setPlace, splitWall } from '../house/edit';
-import { SLACK, VIA_NAMES, circuitsCsv, conduitsCsv, cutsCsv, designProject, materialsCsv, type Project } from '../house/electrical';
+import { ROLE_NAMES, SLACK, VIA_NAMES, circuitsCsv, conduitsCsv, cutsCsv, designProject, materialsCsv, type Project } from '../house/electrical';
 import { addFloor, onFloor, removeFloor, withFloor } from '../house/floors';
 import { detach } from '../house/feed';
 import { ITEMS, nearestPlug, newItem, usage } from '../house/items';
@@ -27,12 +28,12 @@ import { Wiring } from './Wiring';
 import { DocStore, download, pickFile, restore, slug, useStore } from './store';
 import { MenuFilter, matches, CheckField, Dialog, ExportDialog, KeyBar, SelectField, TextField, ValueField, typing, type ExportRow, type KeyRow } from './widgets';
 
-const KEY = 'bancada.casa';
+const KEY = 'house';
 const store = new DocStore<HouseDoc>(restore(KEY, readHouse, sampleHouse), KEY);
 
-type View = 'planta' | 'parede' | '3d' | 'arquitetura' | 'quadro' | 'normas';
-const VIEWS: [View, string, string][] = [['planta', 'Planta', 'Desenhe a casa e coloque os pontos.'], ['parede', 'Onde quebrar', 'Cada parede de frente, com as medidas dos rasgos.'], ['3d', '3D', 'A casa em pé, com tubos, fios e aparelhos.'], ['arquitetura', 'Arquitetura', 'A casa inteira com telhado, cores, móveis, sol e sombras.'], ['quadro', 'Quadro e materiais', 'Cargas, metragem dos fios, unifilar e lista de compra.'], ['normas', 'Dimensionar e normas', 'Escolha bitola, disjuntor e eletroduto, veja a ocupação e quais regras valem.']];
-const LAYERS: [Layer, string][] = [['dims', 'Medidas'], ['points', 'Pontos'], ['conduits', 'Eletrodutos'], ['wires', 'Circuitos no traço'], ['lengths', 'Metragem'], ['cuts', 'Onde quebrar'], ['items', 'Aparelhos e móveis']];
+type View = 'plan' | 'walls' | '3d' | 'architecture' | 'board' | 'standards';
+const VIEWS: [View, string, string][] = [['plan', tr('Plan'), tr('Draw the house and place the points.')], ['walls', tr('Where to cut'), tr('Each wall from the front, with the measures of the grooves.')], ['3d', '3D', tr('The house standing, with conduits, wires and appliances.')], ['architecture', tr('Architecture'), tr('The whole house with roof, colours, furniture, sun and shadows.')], ['board', tr('Panel and materials'), tr('Loads, wire lengths, single-line diagram and shopping list.')], ['standards', tr('Sizing and standards'), tr('Choose cable, breaker and conduit, see the fill and which rules apply.')]];
+const LAYERS: [Layer, string][] = [['dims', tr('Dimensions')], ['points', tr('Points')], ['conduits', tr('Conduits')], ['wires', tr('Circuits on the line')], ['lengths', tr('Lengths')], ['cuts', tr('Where to cut')], ['items', tr('Appliances and furniture')]];
 
 interface ToolItem {
   label: string;
@@ -45,34 +46,34 @@ interface ToolItem {
 }
 
 const STRUCTURE: ToolItem[] = [
-  { label: 'Selecionar', icon: 'select', tool: { kind: 'select' }, hot: 'V', tip: 'Clique seleciona, arrastar move.' },
-  { label: 'Parede', icon: 'wall', tool: { kind: 'wall' }, hot: 'P', tip: 'Clique em cada canto. Fechando o contorno, vira cômodo.' },
-  { label: 'Porta', icon: 'door', tool: { kind: 'opening', opening: 'door' }, hot: '1', tip: 'Clique na parede.' },
-  { label: 'Janela', icon: 'window', tool: { kind: 'opening', opening: 'window' }, hot: '2', tip: 'Clique na parede.' },
-  { label: 'Vão livre', icon: 'gap', tool: { kind: 'opening', opening: 'gap' }, hot: '3', tip: 'Passagem sem porta.' },
-  { label: 'Nome do cômodo', icon: 'room', tool: { kind: 'room' }, hot: 'C', tip: 'O uso do cômodo define os mínimos da norma.' },
-  { label: 'Trena', icon: 'measure', tool: { kind: 'measure' }, hot: 'M', tip: 'Clique em dois pontos para medir a distância em linha reta.' },
+  { label: tr('Select'), icon: 'select', tool: { kind: 'select' }, hot: 'V', tip: tr('Click selects, dragging moves.') },
+  { label: tr('Wall'), icon: 'wall', tool: { kind: 'wall' }, hot: 'P', tip: tr('Click each corner. Closing the outline makes a room.') },
+  { label: tr('Door'), icon: 'door', tool: { kind: 'opening', opening: 'door' }, hot: '1', tip: tr('Click the wall.') },
+  { label: tr('Window'), icon: 'window', tool: { kind: 'opening', opening: 'window' }, hot: '2', tip: tr('Click the wall.') },
+  { label: tr('Open gap'), icon: 'gap', tool: { kind: 'opening', opening: 'gap' }, hot: '3', tip: tr('Passage without a door.') },
+  { label: tr('Room name'), icon: 'room', tool: { kind: 'room' }, hot: 'C', tip: tr('The use of the room sets the minimums of the standard.') },
+  { label: tr('Tape measure'), icon: 'measure', tool: { kind: 'measure' }, hot: 'M', tip: tr('Click two points to measure the straight distance.') },
 ];
 const ELECTRIC: ToolItem[] = [
-  { label: 'Ligar pontos', icon: 'link', tool: { kind: 'link' }, hot: 'W', tip: 'Arraste de quem tem energia até quem vai receber: do quadro para a tomada, de uma tomada para outra, do interruptor para a lâmpada. Repetir a mesma ligação desfaz.' },
-  { label: 'Desligar', icon: 'unlink', tool: { kind: 'unlink' }, hot: 'X', tip: 'Clique numa linha para cortar o trecho, clique num ponto para soltar ele, ou arraste entre dois pontos ligados.' },
-  { label: 'Quadro', icon: 'board', tool: { kind: 'device', device: 'board', extra: {} }, hot: 'Q', tip: 'De onde saem todos os circuitos.' },
-  { label: 'Lâmpada no teto', icon: 'light', tool: { kind: 'device', device: 'light', extra: {} }, hot: 'L', tip: 'Ponto de luz no teto.' },
-  { label: 'Arandela', icon: 'sconce', tool: { kind: 'device', device: 'sconce', extra: {} } },
-  { label: 'Interruptor', icon: 'switch', tool: { kind: 'device', device: 'switch', extra: {} }, hot: 'I', tip: 'Para acender de dois lugares, ponha dois e ligue os dois na mesma lâmpada com Ligar pontos.' },
-  { label: 'Tomada baixa (30 cm)', icon: 'low', tool: { kind: 'device', device: 'outlet', extra: { height: 30 } }, hot: 'T', tip: 'Tomada de uso geral.' },
-  { label: 'Tomada média (110 cm)', icon: 'middle', tool: { kind: 'device', device: 'outlet', extra: { height: 110 } } },
-  { label: 'Tomada alta (220 cm)', icon: 'high', tool: { kind: 'device', device: 'outlet', extra: { height: 220 } } },
-  { label: 'Tomada no teto', icon: 'ceiling', tool: { kind: 'device', device: 'outlet', extra: { place: 'ceiling' } }, tip: 'Para projetor, luminária ou trilho.' },
-  { label: 'Tomada no piso', icon: 'floor', tool: { kind: 'device', device: 'outlet', extra: { place: 'floor' } }, tip: 'Caixa de piso, para ilha ou mesa no meio da sala.' },
+  { label: tr('Join points'), icon: 'link', tool: { kind: 'link' }, hot: 'W', tip: tr('Drag from whoever has power to whoever will get it: from the panel to an outlet, from one outlet to another, from a switch to a lamp. Repeating the same connection undoes it.') },
+  { label: tr('Disconnect'), icon: 'unlink', tool: { kind: 'unlink' }, hot: 'X', tip: tr('Click a line to cut that run, click a point to let it loose, or drag between two joined points.') },
+  { label: tr('Panel'), icon: 'board', tool: { kind: 'device', device: 'board', extra: {} }, hot: 'Q', tip: tr('Where every circuit starts.') },
+  { label: tr('Ceiling lamp'), icon: 'light', tool: { kind: 'device', device: 'light', extra: {} }, hot: 'L', tip: tr('Light point on the ceiling.') },
+  { label: tr('Wall light'), icon: 'sconce', tool: { kind: 'device', device: 'sconce', extra: {} } },
+  { label: tr('Light switch'), icon: 'switch', tool: { kind: 'device', device: 'switch', extra: {} }, hot: 'I', tip: tr('To switch from two places, put two and join both to the same lamp with Join points.') },
+  { label: tr('Low outlet (30 cm)'), icon: 'low', tool: { kind: 'device', device: 'outlet', extra: { height: 30 } }, hot: 'T', tip: tr('General-purpose outlet.') },
+  { label: tr('Middle outlet (110 cm)'), icon: 'middle', tool: { kind: 'device', device: 'outlet', extra: { height: 110 } } },
+  { label: tr('High outlet (220 cm)'), icon: 'high', tool: { kind: 'device', device: 'outlet', extra: { height: 220 } } },
+  { label: tr('Ceiling outlet'), icon: 'ceiling', tool: { kind: 'device', device: 'outlet', extra: { place: 'ceiling' } }, tip: tr('For a projector, a fixture or a track.') },
+  { label: tr('Floor outlet'), icon: 'floor', tool: { kind: 'device', device: 'outlet', extra: { place: 'floor' } }, tip: tr('Floor box, for an island or a table in the middle of the room.') },
 ];
 const MACHINES: ToolItem[] = APPLIANCES.map((a) => ({ label: a.name, model: a.name, tool: { kind: 'device', device: 'appliance', extra: a } }));
 
-const FIXED = [{ group: 'Construção', items: STRUCTURE }, { group: 'Elétrica', items: ELECTRIC }, { group: 'Uso exclusivo', items: MACHINES }];
-const GADGETS = [...new Set(Object.values(ITEMS).map((i) => i.group))].map((group) => ({ group, items: Object.entries(ITEMS).filter(([, i]) => i.group === group).map(([type, i]): ToolItem => ({ label: i.label, model: type, tip: i.watts ? `${i.watts} W, valor típico. Entra na tomada mais próxima do cômodo.` : `${i.w} por ${i.d} cm. Só marcação.`, tool: { kind: 'item', item: type, turn: 0 } })) }));
+const FIXED = [{ group: tr('Building'), items: STRUCTURE }, { group: tr('Electrical'), items: ELECTRIC }, { group: tr('Dedicated use'), items: MACHINES }];
+const GADGETS = [...new Set(Object.values(ITEMS).map((i) => i.group))].map((group) => ({ group, items: Object.entries(ITEMS).filter(([, i]) => i.group === group).map(([type, i]): ToolItem => ({ label: i.label, model: type, tip: i.watts ? tr('{0} W, typical value. Plugs into the nearest outlet of the room.', i.watts) : tr('{0} by {1} cm. Just a mark.', i.w, i.d), tool: { kind: 'item', item: type, turn: 0 } })) }));
 
-const SUPPLIES: [HouseSettings['supply'], string][] = [['127/220-2', 'Bifásico 127/220 V'], ['127/220-3', 'Trifásico 127/220 V'], ['220-1', 'Monofásico 220 V'], ['220/380-3', 'Trifásico 220/380 V']];
-const KIND_LABEL: Record<Device['kind'], string> = { light: 'Lâmpada no teto', sconce: 'Arandela', switch: 'Interruptor', outlet: 'Tomada', appliance: 'Equipamento', board: 'Quadro de distribuição' };
+const SUPPLIES: [HouseSettings['supply'], string][] = [['127/220-2', tr('Two-phase 127/220 V')], ['127/220-3', tr('Three-phase 127/220 V')], ['220-1', tr('Single-phase 220 V')], ['220/380-3', tr('Three-phase 220/380 V')]];
+const KIND_LABEL: Record<Device['kind'], string> = { light: tr('Ceiling lamp'), sconce: tr('Wall light'), switch: tr('Light switch'), outlet: tr('Outlet'), appliance: tr('Equipment'), board: tr('Distribution panel') };
 
 function Tools({ tool, onPick }: { tool: HouseTool; onPick: (t: HouseTool) => void }): React.ReactNode {
   const same = (t: HouseTool): boolean => JSON.stringify(t) === JSON.stringify(tool.kind === 'item' ? { ...tool, turn: 0 } : tool);
@@ -87,14 +88,14 @@ function Tools({ tool, onPick }: { tool: HouseTool; onPick: (t: HouseTool) => vo
   );
 
   return (
-    <aside className="palette plain" aria-label="Ferramentas">
-      <MenuFilter label="Buscar no menu" value={query} onChange={setQuery} />
+    <aside className="palette plain" aria-label={tr('Tools')}>
+      <MenuFilter label={tr('Search the menu')} value={query} onChange={setQuery} />
       <div className="list">
-        {!query.trim() && <p className="hint">Arraste para a planta, ou clique aqui e depois lá para colocar vários.</p>}
+        {!query.trim() && <p className="hint">{tr('Drag to the plan, or click here and then there to place several.')}</p>}
         {FIXED.map((g) => group(g.group, g.items))}
-        {!query.trim() && <p className="hint">Abaixo, marcações para testar a casa. Não mudam o dimensionamento.</p>}
+        {!query.trim() && <p className="hint">{tr('Below, marks for testing the house. They don\'t change the sizing.')}</p>}
         {GADGETS.map((g) => group(g.group, g.items))}
-        {none && <p className="empty">Nada com “{query}”.</p>}
+        {none && <p className="empty">{tr('Nothing matches “')}{query}”.</p>}
       </div>
     </aside>
   );
@@ -113,30 +114,30 @@ function DeviceForm({ doc, d, project }: { doc: HouseDoc; d: Device; project: Pr
     <>
       <h2>{KIND_LABEL[d.kind]} <code>{d.id}</code></h2>
       <dl className="stats">
-        <div><dt>Cômodo</dt><dd>{project.roomOf.get(d.id)?.name ?? 'fora'}</dd></div>
-        {load ? <div><dt>Carga</dt><dd>{Math.round(load)} VA</dd></div> : null}
-        {circuit && <div><dt>Circuito</dt><dd>{circuit.id}{circuit.sizing ? `, ${gauge(circuit.sizing.section)} mm², ${circuit.sizing.breaker} A` : ''}</dd></div>}
+        <div><dt>{tr('Room')}</dt><dd>{project.roomOf.get(d.id)?.name ?? tr('outside')}</dd></div>
+        {load ? <div><dt>{tr('Load')}</dt><dd>{Math.round(load)} VA</dd></div> : null}
+        {circuit && <div><dt>{tr('Circuit')}</dt><dd>{circuit.id}{circuit.sizing ? `, ${gauge(circuit.sizing.section)} mm², ${circuit.sizing.breaker} A` : ''}</dd></div>}
       </dl>
-      <TextField label="Nome" value={d.name} onChange={(name) => set({ name })} />
+      <TextField label={tr('Name')} value={d.name} onChange={(name) => set({ name })} />
       {(d.kind === 'light' || d.kind === 'sconce') && <LightSwitches doc={doc} d={d} project={project} commit={(next) => store.commit(next)} />}
       <Feeding doc={doc} d={d} project={project} circuit={circuit} set={set} commit={(next) => store.commit(next)} />
-      {d.kind === 'outlet' && <SelectField label="Posição" value={spot} options={[['30', 'Baixa, 30 cm'], ['110', 'Média, 110 cm'], ['220', 'Alta, 220 cm'], ['floor', 'No piso'], ['ceiling', 'No teto'], ...(spot === 'free' ? [['free', `Outra altura, ${d.height} cm`] as [string, string]] : [])]} onChange={(v) => v !== 'free' && set(v === 'floor' || v === 'ceiling' ? setPlace(doc, d, v) : setPlace(doc, d, 'wall', Number(v)))} />}
-      {!offWall(d) && <ValueField label="Altura do piso" unit="cm" value={d.height} min={5} max={doc.settings.ceiling - 10} onChange={(height) => set({ height })} />}
-      {!offWall(d) && <ValueField label="Distância do início da parede" unit="cm" value={d.at} min={5} max={wallLength(doc.walls.find((w) => w.id === d.wall)!) - 5} onChange={(at) => set({ at })} />}
+      {d.kind === 'outlet' && <SelectField label={tr('Position')} value={spot} options={[['30', tr('Low, 30 cm')], ['110', tr('Middle, 110 cm')], ['220', tr('High, 220 cm')], ['floor', tr('On the floor')], ['ceiling', tr('On the ceiling')], ...(spot === 'free' ? [['free', tr('Another height, {0} cm', d.height)] as [string, string]] : [])]} onChange={(v) => v !== 'free' && set(v === 'floor' || v === 'ceiling' ? setPlace(doc, d, v) : setPlace(doc, d, 'wall', Number(v)))} />}
+      {!offWall(d) && <ValueField label={tr('Height above the floor')} unit="cm" value={d.height} min={5} max={doc.settings.ceiling - 10} onChange={(height) => set({ height })} />}
+      {!offWall(d) && <ValueField label={tr('Distance from the start of the wall')} unit="cm" value={d.at} min={5} max={wallLength(doc.walls.find((w) => w.id === d.wall)!) - 5} onChange={(at) => set({ at })} />}
       {d.kind === 'appliance' && (
         <>
-          <ValueField label="Potência" unit="W" value={d.watts} min={1} max={30000} onChange={(watts) => set({ watts })} />
-          <SelectField label="Tensão" value={d.volts} options={[['phase', 'Fase e neutro'], ['line', '220 V']]} onChange={(v) => set({ volts: v as Device['volts'] })} />
-          <SelectField label="Ligação" tip="Quais condutores chegam no equipamento. Sem terra a conferência acusa erro." value={d.link} options={LINKS} onChange={(v) => set({ link: v as Link })} />
+          <ValueField label={tr('Power')} unit="W" value={d.watts} min={1} max={30000} onChange={(watts) => set({ watts })} />
+          <SelectField label={tr('Voltage')} value={d.volts} options={[['phase', tr('Phase and neutral')], ['line', '220 V']]} onChange={(v) => set({ volts: v as Device['volts'] })} />
+          <SelectField label={tr('Connection')} tip={tr('Which conductors reach the equipment. Without ground the check reports an error.')} value={d.link} options={LINKS} onChange={(v) => set({ link: v as Link })} />
         </>
       )}
-      {d.kind === 'outlet' && <SelectField label="Corrente da tomada" tip="A de 20 A tem furos mais largos e pede fio de 2,5 mm² ou mais." value={String(d.rating)} options={[['10', '10 A (pino de 4 mm)'], ['20', '20 A (pino de 4,8 mm)']]} onChange={(v) => set({ rating: v === '20' ? 20 : 10 })} />}
+      {d.kind === 'outlet' && <SelectField label={tr('Outlet current')} tip={tr('The 20 A one has wider holes and needs 2.5 mm² wire or more.')} value={String(d.rating)} options={[['10', tr('10 A (4 mm pin)')], ['20', tr('20 A (4.8 mm pin)')]]} onChange={(v) => set({ rating: v === '20' ? 20 : 10 })} />}
       {(d.kind === 'outlet' || d.kind === 'light') && (
         <fieldset>
-          <legend>{d.kind === 'outlet' ? 'Ligado nesta tomada' : 'Junto desta lâmpada'}</legend>
+          <legend>{d.kind === 'outlet' ? tr('Plugged into this outlet') : tr('At this lamp')}</legend>
           {use?.items.map((i) => <CheckField key={i.id} label={`${i.name || ITEMS[i.type].label}, ${i.watts} W`} value={i.on} onChange={(on) => store.commit({ ...doc, items: doc.items.map((q) => (q === i ? { ...q, on } : q)) })} />)}
-          {use && <p className={use.limit !== null && use.amps > use.limit ? 'alert' : 'hint'}>{Math.round(use.watts)} W, {decimal(use.amps)} A{use.limit === null ? '' : ` de ${use.limit} A`}{use.limit !== null && use.amps > use.limit ? '. Passou do limite: a tomada esquenta.' : ''}</p>}
-          <SelectField label="Ligar mais um" value="" options={[['', 'Escolha o aparelho'], ...fits.map(([type, i]): [string, string] => [type, `${i.label}, ${i.watts} W`])]} onChange={(type) => {
+          {use && <p className={use.limit !== null && use.amps > use.limit ? 'alert' : 'hint'}>{Math.round(use.watts)} W, {decimal(use.amps)} A{use.limit === null ? '' : tr(' of {0} A', use.limit)}{use.limit !== null && use.amps > use.limit ? tr('. Over the limit: the outlet heats up.') : ''}</p>}
+          <SelectField label={tr('Plug in one more')} value="" options={[['', tr('Choose the appliance')], ...fits.map(([type, i]): [string, string] => [type, `${i.label}, ${i.watts} W`])]} onChange={(type) => {
             if (type) {
               const [x, y] = devicePoint(doc, d, 30);
               const near = doc.items.filter((i) => i.plug === d.id).length;
@@ -149,9 +150,9 @@ function DeviceForm({ doc, d, project }: { doc: HouseDoc; d: Device; project: Pr
       <Wiring doc={doc} d={d} circuit={circuit} />
       {d.kind === 'switch' && (
         <fieldset>
-          <legend>Comanda</legend>
-          {doc.devices.filter((q) => letters.has(q.id)).map((q) => <CheckField key={q.id} label={`${letters.get(q.id)}: ${q.name || q.id}, ${project.roomOf.get(q.id)?.name ?? 'fora'}`} value={d.controls.includes(q.id)} onChange={(on) => set({ controls: on ? [...d.controls, q.id] : d.controls.filter((c) => c !== q.id) })} />)}
-          <p className="hint">Dois interruptores na mesma lâmpada viram paralelo (three-way), com os fios viajantes já contados.</p>
+          <legend>{tr('Controls')}</legend>
+          {doc.devices.filter((q) => letters.has(q.id)).map((q) => <CheckField key={q.id} label={`${letters.get(q.id)}: ${q.name || q.id}, ${project.roomOf.get(q.id)?.name ?? tr('outside')}`} value={d.controls.includes(q.id)} onChange={(on) => set({ controls: on ? [...d.controls, q.id] : d.controls.filter((c) => c !== q.id) })} />)}
+          <p className="hint">{tr('Two switches on the same lamp become three-way, with the traveler wires already counted.')}</p>
         </fieldset>
       )}
     </>
@@ -173,11 +174,11 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
   const held = placed.length > 0 && placed.every((q) => stuck.has(q.id));
   const erase = (
     <>
-      <SelectField label="Camada" value={sheets.size === 1 ? [...sheets][0] : '?'} options={[...(sheets.size > 1 ? [['?', 'Mais de uma'] as [string, string]] : []), ...doc.sheets.map((s): [string, string] => [s.id, s.name])]} onChange={(v) => v !== '?' && store.commit(assign(doc, store.selection, v))} />
-      {held && <p className="hint">A camada está travada. Destrave no painel da casa para mover ou apagar.</p>}
+      <SelectField label={tr('Layer')} value={sheets.size === 1 ? [...sheets][0] : '?'} options={[...(sheets.size > 1 ? [['?', tr('More than one')] as [string, string]] : []), ...doc.sheets.map((s): [string, string] => [s.id, s.name])]} onChange={(v) => v !== '?' && store.commit(assign(doc, store.selection, v))} />
+      {held && <p className="hint">{tr('The layer is locked. Unlock it on the house panel to move or delete.')}</p>}
       <div className="row">
-        <button type="button" disabled={placed.every((q) => 'kind' in q && q.kind === 'board')} onClick={() => duplicateSelection()}>Duplicar <kbd>Ctrl+D</kbd></button>
-        <button type="button" className="danger" disabled={held} onClick={() => eraseSelection()}>Apagar</button>
+        <button type="button" disabled={placed.every((q) => 'kind' in q && q.kind === 'board')} onClick={() => duplicateSelection()}>{tr('Duplicate ')}<kbd>Ctrl+D</kbd></button>
+        <button type="button" className="danger" disabled={held} onClick={() => eraseSelection()}>{tr('Delete')}</button>
       </div>
     </>
   );
@@ -187,11 +188,11 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
     const own = (list: { id: string }[]): number => list.filter((q) => store.selection.has(q.id)).length;
 
     return (
-      <aside className="inspector" aria-label="Propriedades">
-        <h2>{placed.length} itens selecionados</h2>
-        <p>{[count(own(doc.walls), 'parede', 'paredes'), count(own(doc.openings), 'abertura', 'aberturas'), count(own(doc.rooms), 'cômodo', 'cômodos'), count(own(doc.devices), 'ponto elétrico', 'pontos elétricos'), count(own(doc.items), 'móvel ou aparelho', 'móveis e aparelhos')].filter(Boolean).join(', ')}</p>
-        {own(doc.devices) > 0 && <SelectField label="Ligação dos pontos" value="" options={[['', 'Mudar todos para'], ['auto', 'O app escolhe'], ['off', 'Soltos, sem ligação']]} onChange={(v) => v && store.commit({ ...doc, devices: doc.devices.map((d) => (store.selection.has(d.id) && d.kind !== 'board' ? { ...d, feed: v as 'auto' | 'off', from: '' } : d)) })} />}
-        {own(doc.devices) > 0 && <SelectField label="Terra nos pontos" value="" options={[['', 'Mudar todos para'], ['yes', 'Com terra'], ['no', 'Sem terra'], ['house', 'Seguir a regra da casa']]} onChange={(v) => v && store.commit({ ...doc, devices: doc.devices.map((d) => {
+      <aside className="inspector" aria-label={tr('Properties')}>
+        <h2>{placed.length}{tr(' selected items')}</h2>
+        <p>{[count(own(doc.walls), 'walls', tr('walls')), count(own(doc.openings), tr('opening'), tr('openings')), count(own(doc.rooms), tr('room'), tr('rooms')), count(own(doc.devices), tr('electrical point'), tr('electrical points')), count(own(doc.items), tr('piece of furniture or appliance'), tr('furniture and appliances'))].filter(Boolean).join(', ')}</p>
+        {own(doc.devices) > 0 && <SelectField label={tr('Connection of the points')} value="" options={[['', tr('Change all to')], ['auto', tr('The app chooses')], ['off', tr('Loose, not connected')]]} onChange={(v) => v && store.commit({ ...doc, devices: doc.devices.map((d) => (store.selection.has(d.id) && d.kind !== 'board' ? { ...d, feed: v as 'auto' | 'off', from: '' } : d)) })} />}
+        {own(doc.devices) > 0 && <SelectField label={tr('Ground at the points')} value="" options={[['', tr('Change all to')], ['yes', tr('With ground')], ['no', tr('Without ground')], ['house', tr('Follow the rule of the house')]]} onChange={(v) => v && store.commit({ ...doc, devices: doc.devices.map((d) => {
           if (!store.selection.has(d.id) || d.kind === 'board' || d.kind === 'switch') {
             return d;
           }
@@ -203,11 +204,11 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
             return { ...d, link: v === 'house' ? 'auto' : LINKS.some(([l]) => l === link) ? link : d.link };
           }
 
-          const { terra: _, ...others } = d.wires ?? {};
+          const { earth: _, ...others } = d.wires ?? {};
 
-          return { ...d, wires: v === 'house' ? others : { ...others, terra: v === 'yes' } };
+          return { ...d, wires: v === 'house' ? others : { ...others, earth: v === 'yes' } };
         }) })} />}
-        <p className="hint">Arraste qualquer um para mover todos juntos.</p>
+        <p className="hint">{tr('Drag any of them to move them all together.')}</p>
         {erase}
       </aside>
     );
@@ -220,15 +221,15 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
     const reshape = (length: number, angle: number): void => store.commit(withFloor(doc, wall.floor, reshapeWall(onFloor(doc, wall.floor), wall.id, length, angle)));
 
     return (
-      <aside className="inspector" aria-label="Propriedades">
-        <h2>Parede <code>{wall.id}</code></h2>
-        <dl className="stats"><div><dt>Cortes</dt><dd>{cuts}</dd></div></dl>
-        <ValueField label="Comprimento no eixo" tip="O começo da parede fica parado e o fim anda. As paredes do canto acompanham." unit="cm" value={Math.round(wallLength(wall) * 10) / 10} min={5} max={10000} onChange={(v) => reshape(v, degrees)} />
-        <ValueField label="Direção" tip="0 aponta para a direita e 90 para baixo." unit="°" value={degrees} min={-360} max={360} onChange={(v) => reshape(wallLength(wall), v)} />
-        <ValueField label="Espessura" unit="cm" value={wall.thick} min={5} max={60} onChange={(thick) => set({ thick })} />
-        <CheckField label="Estrutural (não pode rasgar)" value={wall.structural} onChange={(structural) => set({ structural })} />
-        <button type="button" onClick={() => openWall(wall.id)}>Ver onde quebrar</button>
-        <button type="button" data-tip="Vira duas paredes, para mover ou apagar só um pedaço." onClick={() => store.commit(withFloor(doc, wall.floor, splitWall(onFloor(doc, wall.floor), wall.id)))}>Dividir em duas</button>
+      <aside className="inspector" aria-label={tr('Properties')}>
+        <h2>{tr('Wall ')}<code>{wall.id}</code></h2>
+        <dl className="stats"><div><dt>{tr('Cuts')}</dt><dd>{cuts}</dd></div></dl>
+        <ValueField label={tr('Length along the axis')} tip={tr('The start of the wall stays still and the end moves. The walls at the corner follow.')} unit="cm" value={Math.round(wallLength(wall) * 10) / 10} min={5} max={10000} onChange={(v) => reshape(v, degrees)} />
+        <ValueField label={tr('Direction')} tip={tr('0 points right and 90 points down.')} unit="°" value={degrees} min={-360} max={360} onChange={(v) => reshape(wallLength(wall), v)} />
+        <ValueField label={tr('Thickness')} unit="cm" value={wall.thick} min={5} max={60} onChange={(thick) => set({ thick })} />
+        <CheckField label={tr('Structural (must not be cut)')} value={wall.structural} onChange={(structural) => set({ structural })} />
+        <button type="button" onClick={() => openWall(wall.id)}>{tr('See where to cut')}</button>
+        <button type="button" data-tip={tr('Becomes two walls, to move or delete just a piece.')} onClick={() => store.commit(withFloor(doc, wall.floor, splitWall(onFloor(doc, wall.floor), wall.id)))}>{tr('Split in two')}</button>
         {erase}
       </aside>
     );
@@ -239,11 +240,11 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
     const len = wallLength(doc.walls.find((w) => w.id === opening.wall)!);
 
     return (
-      <aside className="inspector" aria-label="Propriedades">
-        <h2>{{ door: 'Porta', window: 'Janela', gap: 'Vão livre' }[opening.kind]} <code>{opening.id}</code></h2>
-        <ValueField label="Largura" unit="cm" value={opening.width} min={20} max={len - 10} onChange={(width) => set({ width })} />
-        <ValueField label="Altura" unit="cm" value={opening.height} min={20} max={doc.settings.ceiling - opening.sill} onChange={(height) => set({ height })} />
-        {opening.kind === 'window' && <ValueField label="Peitoril" unit="cm" value={opening.sill} min={0} max={doc.settings.ceiling - opening.height} onChange={(sill) => set({ sill })} />}
+      <aside className="inspector" aria-label={tr('Properties')}>
+        <h2>{{ door: tr('Door'), window: tr('Window'), gap: tr('Open gap') }[opening.kind]} <code>{opening.id}</code></h2>
+        <ValueField label={tr('Width')} unit="cm" value={opening.width} min={20} max={len - 10} onChange={(width) => set({ width })} />
+        <ValueField label={tr('Height')} unit="cm" value={opening.height} min={20} max={doc.settings.ceiling - opening.sill} onChange={(height) => set({ height })} />
+        {opening.kind === 'window' && <ValueField label={tr('Sill')} unit="cm" value={opening.sill} min={0} max={doc.settings.ceiling - opening.height} onChange={(sill) => set({ sill })} />}
         {erase}
       </aside>
     );
@@ -254,11 +255,11 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
     const room = project.rooms.find((r) => r.tag?.id === tag.id);
 
     return (
-      <aside className="inspector" aria-label="Propriedades">
-        <h2>Cômodo</h2>
-        <TextField label="Nome" value={tag.name} onChange={(name) => set({ name })} />
-        <SelectField label="Uso (define os mínimos da norma)" value={tag.use} options={ROOM_USES} onChange={(use) => set({ use: use as RoomUse })} />
-        {room && <dl className="stats"><div><dt>Área</dt><dd>{decimal(room.area, 2)} m²</dd></div><div><dt>Perímetro</dt><dd>{decimal(room.perimeter, 2)} m</dd></div></dl>}
+      <aside className="inspector" aria-label={tr('Properties')}>
+        <h2>{tr('Room')}</h2>
+        <TextField label={tr('Name')} value={tag.name} onChange={(name) => set({ name })} />
+        <SelectField label={tr('Use (sets the minimums of the standard)')} value={tag.use} options={ROOM_USES} onChange={(use) => set({ use: use as RoomUse })} />
+        {room && <dl className="stats"><div><dt>{tr('Area')}</dt><dd>{decimal(room.area, 2)} m²</dd></div><div><dt>{tr('Perimeter')}</dt><dd>{decimal(room.perimeter, 2)} m</dd></div></dl>}
         {erase}
       </aside>
     );
@@ -269,48 +270,48 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
     const kind = ITEMS[item.type];
 
     return (
-      <aside className="inspector" aria-label="Propriedades">
+      <aside className="inspector" aria-label={tr('Properties')}>
         <h2>{kind.label} <code>{item.id}</code></h2>
-        <TextField label="Nome" value={item.name} onChange={(name) => set({ name })} />
-        <ValueField label="Giro" unit="°" value={item.turn} min={-360} max={360} onChange={(turn) => set({ turn })} />
-        <button type="button" onClick={() => set({ turn: (item.turn + 90) % 360 })}>Girar 90° <kbd>R</kbd></button>
-        <ColorField label="Cor" value={item.color ?? kind.color} onChange={(color, quiet) => store.commit({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, color } : i)) }, quiet)} />
+        <TextField label={tr('Name')} value={item.name} onChange={(name) => set({ name })} />
+        <ValueField label={tr('Rotation')} unit="°" value={item.turn} min={-360} max={360} onChange={(turn) => set({ turn })} />
+        <button type="button" onClick={() => set({ turn: (item.turn + 90) % 360 })}>{tr('Turn 90° ')}<kbd>R</kbd></button>
+        <ColorField label={tr('Colour')} value={item.color ?? kind.color} onChange={(color, quiet) => store.commit({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, color } : i)) }, quiet)} />
         {kind.watts > 0 && (
           <>
-            <ValueField label="Potência" tip="Valor típico. Use o da etiqueta do seu aparelho." unit="W" value={item.watts} min={1} max={10000} onChange={(watts) => set({ watts })} />
-            <SelectField label="Ligado em" value={item.plug} options={[['', 'Fora da tomada'], ...doc.devices.filter((d) => d.kind === (kind.ceiling ? 'light' : 'outlet') && d.floor === item.floor).map((d): [string, string] => [d.id, `${d.name || d.id}, ${project.roomOf.get(d.id)?.name ?? 'fora'}`])]} onChange={(plug) => set({ plug })} />
-            {item.plug ? <button type="button" className="danger" onClick={() => store.commit(detach(doc, item.id))}>Tirar da tomada</button> : <button type="button" onClick={() => set({ plug: nearestPlug(onFloor(doc, item.floor), project.rooms.filter((r) => r.floor === item.floor), item.type, item.x, item.y) })}>Ligar na tomada mais próxima</button>}
-            <CheckField label="Ligado agora" value={item.on} onChange={(on) => set({ on })} />
-            <p className="hint">Com ele selecionado, Shift + clique numa tomada também liga. Vários aparelhos podem dividir a mesma.</p>
+            <ValueField label={tr('Power')} tip={tr('Typical value. Use the one on the label of your appliance.')} unit="W" value={item.watts} min={1} max={10000} onChange={(watts) => set({ watts })} />
+            <SelectField label={tr('Plugged into')} value={item.plug} options={[['', tr('Unplugged')], ...doc.devices.filter((d) => d.kind === (kind.ceiling ? 'light' : 'outlet') && d.floor === item.floor).map((d): [string, string] => [d.id, `${d.name || d.id}, ${project.roomOf.get(d.id)?.name ?? tr('outside')}`])]} onChange={(plug) => set({ plug })} />
+            {item.plug ? <button type="button" className="danger" onClick={() => store.commit(detach(doc, item.id))}>{tr('Unplug')}</button> : <button type="button" onClick={() => set({ plug: nearestPlug(onFloor(doc, item.floor), project.rooms.filter((r) => r.floor === item.floor), item.type, item.x, item.y) })}>{tr('Plug into the nearest outlet')}</button>}
+            <CheckField label={tr('On now')} value={item.on} onChange={(on) => set({ on })} />
+            <p className="hint">{tr('With it selected, Shift + click on an outlet also plugs it in. Several appliances can share the same one.')}</p>
           </>
         )}
-        <p className="hint">Marcação para testar. Não entra no dimensionamento.</p>
+        <p className="hint">{tr('Mark for testing. It is left out of the sizing.')}</p>
         {erase}
       </aside>
     );
   }
 
   if (device) {
-    return <aside className="inspector" aria-label="Propriedades"><DeviceForm doc={doc} d={device} project={project} />{erase}</aside>;
+    return <aside className="inspector" aria-label={tr('Properties')}><DeviceForm doc={doc} d={device} project={project} />{erase}</aside>;
   }
 
   if (conduit) {
     return (
-      <aside className="inspector" aria-label="Propriedades">
-        <h2>Eletroduto <code>{conduit.id}</code></h2>
+      <aside className="inspector" aria-label={tr('Properties')}>
+        <h2>{tr('Conduit ')}<code>{conduit.id}</code></h2>
         <dl className="stats">
-          <div><dt>Liga</dt><dd>{conduit.a} a {conduit.b}</dd></div>
-          <div><dt>Caminho</dt><dd>{VIA_NAMES[conduit.via]}</dd></div>
-          <div><dt>Comprimento</dt><dd>{decimal(conduit.length)} m</dd></div>
-          <div><dt>Diâmetro</dt><dd>{conduit.dn} mm</dd></div>
-          <div data-tip="Parte do furo tomada pelos fios. O limite é 53% com um cabo, 31% com dois e 40% com três ou mais."><dt>Ocupação</dt><dd>{Math.round(conduit.fill * 100)}% de {Math.round(conduit.limit * 100)}%</dd></div>
-          <div><dt>Curvas</dt><dd>{conduit.bends}, até {maxPull(conduit.bends)} m</dd></div>
-          <div data-tip="Soma de todos os condutores, com 30 cm de sobra em cada caixa."><dt>Fio neste trecho</dt><dd>{decimal(wireMetres(conduit))} m</dd></div>
+          <div><dt>{tr('Joins')}</dt><dd>{tr('{0} to {1}', conduit.a, conduit.b)}</dd></div>
+          <div><dt>{tr('Path')}</dt><dd>{VIA_NAMES[conduit.via]}</dd></div>
+          <div><dt>{tr('Length')}</dt><dd>{decimal(conduit.length)} m</dd></div>
+          <div><dt>{tr('Diameter')}</dt><dd>{conduit.dn} mm</dd></div>
+          <div data-tip={tr('Part of the bore taken by the wires. The limit is 53% with one cable, 31% with two and 40% with three or more.')}><dt>{tr('Fill')}</dt><dd>{Math.round(conduit.fill * 100)}{tr('% of ')}{Math.round(conduit.limit * 100)}%</dd></div>
+          <div><dt>{tr('Bends')}</dt><dd>{conduit.bends}{tr(', up to ')}{maxPull(conduit.bends)} m</dd></div>
+          <div data-tip={tr('Sum of all conductors, with 30 cm of slack in each box.')}><dt>{tr('Wire in this run')}</dt><dd>{decimal(wireMetres(conduit))} m</dd></div>
         </dl>
-        <table><thead><tr><th>Circuito</th><th>Fio</th><th className="n">mm²</th><th className="n">m</th></tr></thead><tbody>{conduit.wires.map((w) => <tr key={w.circuit + w.role}><td>{w.circuit}</td><td>{w.count} {w.role}</td><td className="n">{gauge(w.section)}</td><td className="n">{decimal(w.count * (conduit.length + SLACK))}</td></tr>)}</tbody></table>
-        {conduit.cables.map((c) => <p key={c.circuit} className="hint">Circuito {c.circuit}: um cabo PP de {c.cores} vias, {gauge(c.section)} mm².</p>)}
-        <button type="button" className="danger" data-tip={`Solta ${conduit.b}. O que vinha depois dele procura outro caminho.`} onClick={() => cutConduit(conduit)}>Cortar este trecho</button>
-        <p className="hint">O traçado é calculado. Para mudar, corte e ligue de outro jeito, ou mova os pontos. O diâmetro se escolhe em Dimensionar e normas.</p>
+        <table><thead><tr><th>{tr('Circuit')}</th><th>{tr('Wire')}</th><th className="n">mm²</th><th className="n">m</th></tr></thead><tbody>{conduit.wires.map((w) => <tr key={w.circuit + w.role}><td>{w.circuit}</td><td>{w.count} {ROLE_NAMES[w.role]}</td><td className="n">{gauge(w.section)}</td><td className="n">{decimal(w.count * (conduit.length + SLACK))}</td></tr>)}</tbody></table>
+        {conduit.cables.map((c) => <p key={c.circuit} className="hint">{tr('Circuit ')}{c.circuit}{tr(': one sheathed cable with ')}{c.cores}{tr(' cores, ')}{gauge(c.section)} mm².</p>)}
+        <button type="button" className="danger" data-tip={tr('Lets {0} loose. Whatever came after it looks for another way.', conduit.b)} onClick={() => cutConduit(conduit)}>{tr('Cut this run')}</button>
+        <p className="hint">{tr('The route is calculated. To change it, cut and join in another way, or move the points. The diameter is chosen under Sizing and standards.')}</p>
       </aside>
     );
   }
@@ -319,45 +320,45 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
   const use = usage(doc, project);
 
   return (
-    <aside className="inspector" aria-label="Propriedades">
-      <h2>Casa</h2>
-      <TextField label="Nome" value={doc.name} onChange={(name) => store.commit({ ...doc, name })} />
-      <SelectField label="Entrada de energia" value={doc.settings.supply} options={SUPPLIES} onChange={(v) => settings({ supply: v as HouseSettings['supply'] })} />
-      <SelectField label="Tipo de cabo" tip="Fios soltos: um condutor de cada cor. Cabo PP: todos dentro de uma capa só, um cabo por circuito. A iluminação usa sempre fios soltos." value={doc.settings.cabling} options={[['single', 'Fios soltos, um por condutor'], ['multi', 'Um cabo PP por circuito']]} onChange={(v) => settings({ cabling: v as HouseSettings['cabling'] })} />
-      <SelectField label="Fio terra" tip="Regra da casa. Em cada ponto dá para pôr ou tirar o terra só dele." value={doc.settings.earth} options={[['all', 'Em todos os pontos'], ['power', 'Só em tomadas e equipamentos'], ['none', 'Em nenhum, a não ser onde eu marcar']]} onChange={(v) => settings({ earth: v as HouseSettings['earth'] })} />
-      <SelectField label="Ponto novo entra" tip="Vale para lâmpada, interruptor, tomada e equipamento que você colocar na planta." value={doc.settings.newPoints} options={[['auto', 'Já ligado, no automático'], ['off', 'Sem ligação, para eu escolher']]} onChange={(v) => settings({ newPoints: v as HouseSettings['newPoints'] })} />
+    <aside className="inspector" aria-label={tr('Properties')}>
+      <h2>{tr('House')}</h2>
+      <TextField label={tr('Name')} value={doc.name} onChange={(name) => store.commit({ ...doc, name })} />
+      <SelectField label={tr('Power supply')} value={doc.settings.supply} options={SUPPLIES} onChange={(v) => settings({ supply: v as HouseSettings['supply'] })} />
+      <SelectField label={tr('Cable type')} tip={tr('Loose wires: one conductor of each colour. Sheathed cable: all inside a single jacket, one cable per circuit. Lighting always uses loose wires.')} value={doc.settings.cabling} options={[['single', tr('Loose wires, one per conductor')], ['multi', tr('One sheathed cable per circuit')]]} onChange={(v) => settings({ cabling: v as HouseSettings['cabling'] })} />
+      <SelectField label={tr('Ground wire')} tip={tr('Rule of the house. Each point can still take or drop its own ground.')} value={doc.settings.earth} options={[['all', tr('At every point')], ['power', tr('Only at outlets and equipment')], ['none', tr('At none, except where I mark it')]]} onChange={(v) => settings({ earth: v as HouseSettings['earth'] })} />
+      <SelectField label={tr('A new point comes')} tip={tr('Applies to the lamps, switches, outlets and equipment you place on the plan.')} value={doc.settings.newPoints} options={[['auto', tr('Already connected, automatically')], ['off', tr('Not connected, for me to choose')]]} onChange={(v) => settings({ newPoints: v as HouseSettings['newPoints'] })} />
       <SheetList doc={doc} active={sheet} onActive={onSheet} commit={(d) => store.commit(d)} />
-      <h3>Andares</h3>
+      <h3>{tr('Floors')}</h3>
       {doc.floors.map((f, k) => (
         <div key={k} className="floor">
-          <TextField label={k === 0 ? 'Embaixo' : `Andar ${k}`} value={f} onChange={(name) => store.commit({ ...doc, floors: doc.floors.map((q, n) => (n === k ? name.trim() || q : q)) })} />
-          {doc.floors.length > 1 && <button type="button" className="danger" data-tip="Apaga o andar com tudo que há nele. Desfazer traz de volta." onClick={() => store.load(removeFloor(doc, k))}>Remover</button>}
+          <TextField label={k === 0 ? tr('Below') : tr('Level {0}', k)} value={f} onChange={(name) => store.commit({ ...doc, floors: doc.floors.map((q, n) => (n === k ? name.trim() || q : q)) })} />
+          {doc.floors.length > 1 && <button type="button" className="danger" data-tip={tr('Deletes the floor with everything on it. Undo brings it back.')} onClick={() => store.load(removeFloor(doc, k))}>{tr('Remove')}</button>}
         </div>
       ))}
       <div className="row">
-        <button type="button" data-tip="Copia paredes, portas, janelas e nomes do último andar." onClick={() => store.commit(addFloor(doc, true))}>Novo andar igual</button>
-        <button type="button" onClick={() => store.commit(addFloor(doc, false))}>Novo andar vazio</button>
+        <button type="button" data-tip={tr('Copies walls, doors, windows and names from the top floor.')} onClick={() => store.commit(addFloor(doc, true))}>{tr('New identical floor')}</button>
+        <button type="button" onClick={() => store.commit(addFloor(doc, false))}>{tr('New empty floor')}</button>
       </div>
-      {doc.floors.length > 1 && <ValueField label="Espessura da laje" unit="cm" value={doc.settings.slab} min={5} max={60} onChange={(slab) => settings({ slab })} />}
-      <ValueField label="Pé-direito" unit="cm" value={doc.settings.ceiling} min={210} max={600} onChange={(ceiling) => store.commit({ ...doc, settings: { ...doc.settings, ceiling }, devices: doc.devices.map((d) => (inGround(d) ? d : onCeiling(d) ? { ...d, height: ceiling } : { ...d, height: Math.min(d.height, ceiling - 10) })) })} />
-      <ValueField label="Temperatura ambiente" unit="°C" value={doc.settings.temperature} min={10} max={60} onChange={(temperature) => settings({ temperature })} />
-      <ValueField label="Circuitos por eletroduto, no máximo" value={doc.settings.maxCircuitsPerConduit} min={1} max={9} onChange={(n) => settings({ maxCircuitsPerConduit: Math.round(n) })} />
+      {doc.floors.length > 1 && <ValueField label={tr('Slab thickness')} unit="cm" value={doc.settings.slab} min={5} max={60} onChange={(slab) => settings({ slab })} />}
+      <ValueField label={tr('Ceiling height')} unit="cm" value={doc.settings.ceiling} min={210} max={600} onChange={(ceiling) => store.commit({ ...doc, settings: { ...doc.settings, ceiling }, devices: doc.devices.map((d) => (inGround(d) ? d : onCeiling(d) ? { ...d, height: ceiling } : { ...d, height: Math.min(d.height, ceiling - 10) })) })} />
+      <ValueField label={tr('Ambient temperature')} unit="°C" value={doc.settings.temperature} min={10} max={60} onChange={(temperature) => settings({ temperature })} />
+      <ValueField label={tr('Circuits per conduit, at most')} value={doc.settings.maxCircuitsPerConduit} min={1} max={9} onChange={(n) => settings({ maxCircuitsPerConduit: Math.round(n) })} />
       <dl className="stats">
-        <div><dt>Área interna</dt><dd>{decimal(area)} m²</dd></div>
-        <div><dt>Circuitos</dt><dd>{project.circuits.length}</dd></div>
-        <div><dt>Demanda</dt><dd>{decimal(project.demand / 1000)} kVA</dd></div>
-        <div><dt>Disjuntor geral</dt><dd>{project.mainBreaker} A</dd></div>
+        <div><dt>{tr('Inner area')}</dt><dd>{decimal(area)} m²</dd></div>
+        <div><dt>{tr('Circuits')}</dt><dd>{project.circuits.length}</dd></div>
+        <div><dt>{tr('Demand')}</dt><dd>{decimal(project.demand / 1000)} kVA</dd></div>
+        <div><dt>{tr('Main breaker')}</dt><dd>{project.mainBreaker} A</dd></div>
       </dl>
       {use.points.length > 0 && (
         <>
-          <h3 data-tip="Soma dos aparelhos marcados como ligados e dos equipamentos de uso exclusivo.">Ligado agora: {decimal(use.watts / 1000)} kW</h3>
-          {use.alerts.length === 0 ? <p className="ok">Nenhuma tomada ou disjuntor acima do limite.</p> : <ul className="checks">{use.alerts.map((a) => <li key={a.text} className="aviso"><button type="button" onClick={() => store.select([a.target])}><strong>Uso</strong> {a.text}</button></li>)}</ul>}
+          <h3 data-tip={tr('Sum of the appliances marked as on and of the dedicated equipment.')}>{tr('On now: ')}{decimal(use.watts / 1000)} kW</h3>
+          {use.alerts.length === 0 ? <p className="ok">{tr('No outlet or breaker above the limit.')}</p> : <ul className="checks">{use.alerts.map((a) => <li key={a.text} className="aviso"><button type="button" onClick={() => store.select([a.target])}><strong>{tr('Use')}</strong> {a.text}</button></li>)}</ul>}
         </>
       )}
-      <h3>Conferência pela NBR 5410</h3>
-      {project.checks.length === 0 ? <p className="ok">Nenhuma pendência encontrada.</p> : (
+      <h3>{tr('Check against NBR 5410')}</h3>
+      {project.checks.length === 0 ? <p className="ok">{tr('Nothing pending.')}</p> : (
         <ul className="checks">
-          {project.checks.map((c, k) => <li key={k} className={c.level}><button type="button" disabled={!c.target} onClick={() => c.target && store.select([c.target])}><strong>{c.level === 'erro' ? 'Erro' : 'Aviso'}</strong> {c.text}{c.ref && <small> Item {c.ref}</small>}</button></li>)}
+          {project.checks.map((c, k) => <li key={k} className={c.level}><button type="button" disabled={!c.target} onClick={() => c.target && store.select([c.target])}><strong>{c.level === 'error' ? tr('Error') : tr('Warning')}</strong> {c.text}{c.ref && <small> Item {c.ref}</small>}</button></li>)}
         </ul>
       )}
     </aside>
@@ -428,7 +429,7 @@ async function rasterize(svg: string): Promise<Blob> {
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.drawImage(image, 0, 0);
 
-    return await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('o navegador não gerou a imagem.'))), 'image/png'));
+    return await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(tr('the browser did not produce the image.')))), 'image/png'));
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -438,7 +439,7 @@ const settle = (ms = 60): Promise<void> => new Promise((done) => window.setTimeo
 
 export function HouseApp(): React.ReactNode {
   const doc = useStore(store);
-  const [view, setView] = useState<View>('planta');
+  const [view, setView] = useState<View>('plan');
   const [tool, setTool] = useState<HouseTool>({ kind: 'select' });
   const [layers, setLayers] = useState<Set<Layer>>(new Set(['dims', 'points', 'conduits', 'items']));
   const [preview, setPreview] = useState<HouseDoc | null>(null);
@@ -518,17 +519,17 @@ export function HouseApp(): React.ReactNode {
   const openWall = (wall: string): void => {
     const cuts = project.cuts.filter((c) => c.wall === wall);
     setFace({ wall, side: cuts.filter((c) => c.side === 1).length >= cuts.length / 2 ? 1 : -1 });
-    setView('parede');
+    setView('walls');
   };
   const load = (next: HouseDoc): void => {
     store.load(next);
     setTool({ kind: 'select' });
-    setView('planta');
+    setView('plan');
     setFloor(0);
     setPanel(null);
     setFit((n) => n + 1);
   };
-  const save = (): void => download(`${slug(doc.name)}.casa.json`, JSON.stringify(store.doc, null, 1));
+  const save = (): void => download(`${slug(doc.name)}.house.json`, JSON.stringify(store.doc, null, 1));
 
   const open = async (): Promise<void> => {
     const text = await pickFile();
@@ -538,14 +539,14 @@ export function HouseApp(): React.ReactNode {
         load(readHouse(JSON.parse(text)));
         setNotice('');
       } catch (e) {
-        setNotice(e instanceof SyntaxError ? 'O arquivo não é um JSON válido.' : (e as Error).message);
+        setNotice(e instanceof SyntaxError ? tr('The file is not valid JSON.') : (e as Error).message);
       }
     }
   };
 
   const suggest = (): void => {
     if (project.rooms.length === 0) {
-      setNotice('Feche pelo menos um cômodo com paredes antes de sugerir os pontos.');
+      setNotice(tr('Close at least one room with walls before suggesting the points.'));
 
       return;
     }
@@ -553,11 +554,11 @@ export function HouseApp(): React.ReactNode {
     const next = suggestDevices(doc);
     const added = next.devices.length - doc.devices.length;
     store.commit(next);
-    setNotice(added > 0 ? `${added} pontos colocados. Os que já existiam ficaram onde estavam.` : 'Os pontos mínimos da norma já estão no lugar.');
+    setNotice(added > 0 ? tr('{0} points placed. The ones already there stayed where they were.', added) : tr('The minimum points of the standard are already in place.'));
   };
 
   const turn = (): void => {
-    if (view === 'arquitetura' && arch.kind === 'item') {
+    if (view === 'architecture' && arch.kind === 'item') {
       setArch({ ...arch, turn: (arch.turn + 90) % 360 });
 
       return;
@@ -571,13 +572,13 @@ export function HouseApp(): React.ReactNode {
   };
   const name = slug(doc.name);
   const inPlan = async (): Promise<string> => {
-    setView('planta');
+    setView('plan');
     store.select([]);
     await settle(200);
 
     return planSvg(onFloor(store.doc, floor));
   };
-  const in3d = async (which: '3d' | 'arquitetura' = '3d'): Promise<House3DHandle> => {
+  const in3d = async (which: '3d' | 'architecture' = '3d'): Promise<House3DHandle> => {
     setView(which);
     await settle();
 
@@ -588,26 +589,26 @@ export function HouseApp(): React.ReactNode {
     await settle(300);
 
     if (!three.current) {
-      throw new Error('a vista 3D não abriu.');
+      throw new Error(tr('the 3D view didn\'t open.'));
     }
 
     return three.current;
   };
-  const sheet = (suffix: string, text: string) => (): void => download(`${name}-${suffix}.csv`, `\ufeff${text}`, 'text/csv');
+  const sheet = (suffix: string, text: string) => (): void => download(`${name}-${suffix}.csv`, text, 'text/csv');
   const suffix = doc.floors.length > 1 ? `-${slug(doc.floors[floor])}` : '';
   const exports: ExportRow[] = [
-    { label: 'Projeto (JSON)', text: 'A casa completa, para abrir de novo aqui.', run: save },
-    { label: 'Planta (SVG)', text: 'Desenho vetorial do andar atual, com as camadas ligadas agora.', run: async () => download(`${name}${suffix}-planta.svg`, await inPlan(), 'image/svg+xml') },
-    { label: 'Planta (PNG)', text: 'O mesmo desenho em imagem.', run: async () => download(`${name}${suffix}-planta.png`, await rasterize(await inPlan())) },
-    { label: 'Imagem 3D (PNG)', text: 'A vista 3D.', run: async () => download(`${name}-3d.png`, await (await in3d()).png()) },
-    { label: 'Modelo 3D (GLB)', text: 'A casa em três dimensões, para Blender e outros visualizadores.', run: async () => download(`${name}.glb`, await (await in3d()).glb()) },
-    { label: 'Arquitetura (PNG)', text: 'A casa com cores, telhado e sol, como está na aba Arquitetura.', run: async () => download(`${name}-arquitetura.png`, await (await in3d('arquitetura')).png()) },
-    { label: 'Arquitetura (GLB)', text: 'O mesmo modelo com móveis e texturas, para Blender e outros.', run: async () => download(`${name}-arquitetura.glb`, await (await in3d('arquitetura')).glb()) },
-    { label: 'Circuitos (CSV)', text: 'Quadro de cargas com cabo, disjuntor, queda e metros de fio.', run: sheet('circuitos', circuitsCsv(project)) },
-    { label: 'Eletrodutos e fios (CSV)', text: 'Cada trecho com comprimento, ocupação e fios.', run: sheet('eletrodutos', conduitsCsv(project)) },
-    { label: 'Onde quebrar (CSV)', text: 'Cada rasgo e caixa, com medidas.', run: sheet('cortes', cutsCsv(project)) },
-    { label: 'Materiais (CSV)', text: 'A lista de compra.', run: sheet('materiais', materialsCsv(project)) },
-    { label: 'Imprimir ou PDF', text: 'A aba aberta, pelo diálogo do navegador. Lá dá para salvar em PDF.', run: async () => {
+    { label: tr('Project (JSON)'), text: tr('The complete house, to open here again.'), run: save },
+    { label: tr('Plan (SVG)'), text: tr('Vector drawing of the current floor, with the layers shown now.'), run: async () => download(`${name}${suffix}-${tr('plan')}.svg`, await inPlan(), 'image/svg+xml') },
+    { label: tr('Plan (PNG)'), text: tr('The same drawing as an image.'), run: async () => download(`${name}${suffix}-${tr('plan')}.png`, await rasterize(await inPlan())) },
+    { label: tr('3D image (PNG)'), text: tr('The 3D view.'), run: async () => download(`${name}-3d.png`, await (await in3d()).png()) },
+    { label: tr('3D model (GLB)'), text: tr('The house in three dimensions, for Blender and other viewers.'), run: async () => download(`${name}.glb`, await (await in3d()).glb()) },
+    { label: tr('Architecture (PNG)'), text: tr('The house with colours, roof and sun, as on the Architecture tab.'), run: async () => download(`${name}-${tr('architecture')}.png`, await (await in3d('architecture')).png()) },
+    { label: tr('Architecture (GLB)'), text: tr('The same model with furniture and textures, for Blender and others.'), run: async () => download(`${name}-${tr('architecture')}.glb`, await (await in3d('architecture')).glb()) },
+    { label: tr('Circuits (CSV)'), text: tr('Load table with cable, breaker, drop and metres of wire.'), run: sheet('circuits', circuitsCsv(project)) },
+    { label: tr('Conduits and wires (CSV)'), text: tr('Each run with length, fill and wires.'), run: sheet(tr('conduits'), conduitsCsv(project)) },
+    { label: tr('Where to cut (CSV)'), text: tr('Each groove and box, with measures.'), run: sheet(tr('cuts'), cutsCsv(project)) },
+    { label: tr('Materials (CSV)'), text: tr('The shopping list.'), run: sheet(tr('materials'), materialsCsv(project)) },
+    { label: tr('Print or PDF'), text: tr('The open tab, through the browser dialog. You can save it as PDF there.'), run: async () => {
       setPanel(null);
       await settle(200);
       window.print();
@@ -628,43 +629,43 @@ export function HouseApp(): React.ReactNode {
     }
   };
   const archRows: KeyRow[] = [
-    ['Clique', arch.kind === 'paint' ? 'pinta' : arch.kind === 'item' ? 'coloca o móvel' : 'seleciona o móvel'],
-    ['Arrastar do menu', 'solta na casa e já coloca'],
-    ['Arrastar móvel', 'muda de lugar e encosta na parede'],
-    ['Arrastar no vazio', 'gira a vista'],
-    ['Botão direito', 'desloca a vista'],
-    ['Roda', 'aproxima e afasta'],
-    ['V', 'selecionar', () => setArch({ kind: 'select' })],
-    ['R', 'gira o móvel', turn],
-    ['Delete', 'apaga o móvel', eraseSelection],
-    ['Ctrl+Z', 'desfaz', () => store.undo()],
-    ['Ctrl+Y', 'refaz', () => store.redo()],
-    ['Ctrl+S', 'salva em arquivo', save],
-    ['Esc', 'larga a ferramenta', () => (arch.kind === 'select' ? store.select([]) : setArch({ kind: 'select' }))],
+    [tr('Click'), arch.kind === 'paint' ? tr('paints') : arch.kind === 'item' ? tr('places the furniture') : tr('selects the furniture')],
+    [tr('Drag from the menu'), tr('drops it in the house, already placed')],
+    [tr('Drag furniture'), tr('moves it and leans it on the wall')],
+    [tr('Drag an empty spot'), tr('turns the view')],
+    [tr('Right button'), tr('pans the view')],
+    [tr('Wheel'), tr('zooms in and out')],
+    ['V', tr('select'), () => setArch({ kind: 'select' })],
+    ['R', tr('turns the furniture'), turn],
+    ['Delete', tr('deletes the furniture'), eraseSelection],
+    ['Ctrl+Z', tr('undoes'), () => store.undo()],
+    ['Ctrl+Y', tr('redoes'), () => store.redo()],
+    ['Ctrl+S', tr('saves to a file'), save],
+    ['Esc', tr('drops the tool'), () => (arch.kind === 'select' ? store.select([]) : setArch({ kind: 'select' }))],
   ];
   const rows: KeyRow[] = [
-    ['Clique', 'seleciona'],
-    ['Arrastar do menu', 'solta na planta e já coloca'],
-    ['Arrastar', 'move ponto, aparelho, porta, janela ou parede; no vazio, move a vista'],
-    ['Bolinha na ponta da parede', 'muda o canto'],
-    ['Shift + clique na lâmpada', 'liga ou desliga do interruptor selecionado'],
-    ['Shift + clique na tomada', 'liga o aparelho selecionado nela'],
-    ['Shift + clique em outro ponto', 'puxa a energia dele para o ponto selecionado'],
-    ['Shift + arrastar no vazio', 'seleciona tudo que estiver dentro'],
-    ['Ctrl + clique', 'soma ou tira da seleção'],
-    ['Ctrl+A', 'seleciona o andar inteiro', selectAll],
-    ['Ctrl+D', 'duplica', duplicateSelection],
-    ['D', 'destaca problemas', highlight],
-    ['Roda', 'zoom'],
-    ['R', 'gira o aparelho', turn],
-    ['0', 'enquadra tudo', () => setFit((n) => n + 1)],
-    ['W', 'liga um ponto no outro; de novo, desliga', () => setTool({ kind: 'link' })],
-    ['X', 'desliga: clique na linha ou no ponto', () => setTool({ kind: 'unlink' })],
-    ['Delete', 'apaga; num eletroduto, corta o trecho', erase],
-    ['Ctrl+Z', 'desfaz', () => store.undo()],
-    ['Ctrl+Y', 'refaz', () => store.redo()],
-    ['Ctrl+S', 'salva em arquivo', save],
-    ['Esc', 'cancela', () => (tool.kind === 'select' ? store.select([]) : setTool({ kind: 'select' }))],
+    [tr('Click'), tr('selects')],
+    [tr('Drag from the menu'), tr('drops it on the plan, already placed')],
+    [tr('Drag'), tr('moves a point, appliance, door, window or wall; on an empty spot, moves the view')],
+    [tr('Dot at the end of the wall'), tr('moves the corner')],
+    [tr('Shift + click on a lamp'), tr('connects or disconnects it from the selected switch')],
+    [tr('Shift + click on an outlet'), tr('plugs the selected appliance into it')],
+    [tr('Shift + click on another point'), tr('feeds the selected point from it')],
+    [tr('Shift + drag an empty spot'), tr('selects everything inside')],
+    [tr('Ctrl + click'), tr('adds to or removes from the selection')],
+    ['Ctrl+A', tr('selects the whole floor'), selectAll],
+    ['Ctrl+D', tr('duplicates'), duplicateSelection],
+    ['D', tr('highlights problems'), highlight],
+    [tr('Wheel'), 'zoom'],
+    ['R', tr('turns the appliance'), turn],
+    ['0', tr('fits everything'), () => setFit((n) => n + 1)],
+    ['W', tr('joins one point to another; again, separates them'), () => setTool({ kind: 'link' })],
+    ['X', tr('disconnects: click the line or the point'), () => setTool({ kind: 'unlink' })],
+    ['Delete', tr('deletes; on a conduit, cuts the run'), erase],
+    ['Ctrl+Z', tr('undoes'), () => store.undo()],
+    ['Ctrl+Y', tr('redoes'), () => store.redo()],
+    ['Ctrl+S', tr('saves to a file'), save],
+    ['Esc', tr('cancels'), () => (tool.kind === 'select' ? store.select([]) : setTool({ kind: 'select' }))],
   ];
 
   useEffect(() => {
@@ -675,10 +676,10 @@ export function HouseApp(): React.ReactNode {
 
       const device = (kind: Device['kind'], extra: Partial<Device> = {}) => (): void => setTool({ kind: 'device', device: kind, extra });
       const table: Record<string, () => void> = e.ctrlKey || e.metaKey
-        ? { z: () => (e.shiftKey ? store.redo() : store.undo()), y: () => store.redo(), s: save, ...(view === 'planta' ? { a: selectAll, d: duplicateSelection } : {}) }
+        ? { z: () => (e.shiftKey ? store.redo() : store.undo()), y: () => store.redo(), s: save, ...(view === 'plan' ? { a: selectAll, d: duplicateSelection } : {}) }
         : { v: () => setTool({ kind: 'select' }), d: highlight, w: () => setTool({ kind: 'link' }), x: () => setTool({ kind: 'unlink' }), m: () => setTool({ kind: 'measure' }), c: () => setTool({ kind: 'room' }), r: turn, p: () => setTool({ kind: 'wall' }), 1: () => setTool({ kind: 'opening', opening: 'door' }), 2: () => setTool({ kind: 'opening', opening: 'window' }), 3: () => setTool({ kind: 'opening', opening: 'gap' }), l: device('light'), i: device('switch'), t: device('outlet', { height: 30 }), q: device('board'), delete: erase, backspace: erase, 0: () => setFit((n) => n + 1), h: () => setKeys((k) => !k), escape: () => (tool.kind === 'select' ? store.select([]) : setTool({ kind: 'select' })) };
       const own: Record<string, () => void> = { v: () => setArch({ kind: 'select' }), r: turn, delete: eraseSelection, backspace: eraseSelection, h: () => setKeys((k) => !k), escape: () => (arch.kind === 'select' ? store.select([]) : setArch({ kind: 'select' })) };
-      const run = (view === 'arquitetura' && !e.ctrlKey && !e.metaKey ? own : table)[e.key.toLowerCase()];
+      const run = (view === 'architecture' && !e.ctrlKey && !e.metaKey ? own : table)[e.key.toLowerCase()];
 
       if (run) {
         e.preventDefault();
@@ -693,75 +694,75 @@ export function HouseApp(): React.ReactNode {
   return (
     <div className={`app house view-${view}`}>
       <header className="top">
-        <h1>Bancada</h1>
-        <ModuleTabs current="casa" />
-        <div className="views" role="tablist" aria-label="Vistas da casa">
+        <h1>{tr('Electrical Lab')}</h1>
+        <ModuleTabs current="house" />
+        <div className="views" role="tablist" aria-label={tr('House views')}>
           {VIEWS.map(([v, label, tip]) => <button key={v} type="button" role="tab" data-tip={tip} aria-selected={view === v} onClick={() => setView(v)}>{label}</button>)}
         </div>
         <div className="menu">
-          <button type="button" data-tip="Começa uma casa vazia. Desfazer traz a atual de volta." onClick={() => load(emptyHouse())}>Novo</button>
-          <button type="button" data-tip="Abre uma casa salva em arquivo .casa.json." onClick={() => void open()}>Abrir</button>
-          <button type="button" data-tip="Baixa a casa em arquivo (Ctrl+S). O navegador também guarda sozinho o último estado." onClick={save}>Salvar</button>
-          <button type="button" data-tip="Planta, 3D, planilhas e impressão." onClick={() => setPanel('export')}>Exportar</button>
-          <button type="button" onClick={() => setPanel('examples')}>Exemplos</button>
+          <button type="button" data-tip={tr('Starts an empty house. Undo brings the current one back.')} onClick={() => load(emptyHouse())}>{tr('New')}</button>
+          <button type="button" data-tip={tr('Opens a house saved as a .house.json file.')} onClick={() => void open()}>{tr('Open')}</button>
+          <button type="button" data-tip={tr('Downloads the house as a file (Ctrl+S). The browser also keeps the last state by itself.')} onClick={save}>{tr('Save')}</button>
+          <button type="button" data-tip={tr('Plan, 3D, spreadsheets and printing.')} onClick={() => setPanel('export')}>{tr('Export')}</button>
+          <button type="button" onClick={() => setPanel('examples')}>{tr('Examples')}</button>
           <span className="gap" />
-          <button type="button" disabled={!store.canUndo} onClick={() => store.undo()}>Desfazer</button>
-          <button type="button" disabled={!store.canRedo} onClick={() => store.redo()}>Refazer</button>
+          <button type="button" disabled={!store.canUndo} onClick={() => store.undo()}>{tr('Undo')}</button>
+          <button type="button" disabled={!store.canRedo} onClick={() => store.redo()}>{tr('Redo')}</button>
         </div>
       </header>
-      {notice && <p className="notice info" role="status">{notice} <button type="button" onClick={() => setNotice('')}>Entendi</button></p>}
-      {view === 'planta' && <Tools tool={tool} onPick={setTool} />}
-      {view === 'arquitetura' && <ArchTools tool={arch} onPick={setArch} />}
+      {notice && <p className="notice info" role="status">{notice} <button type="button" onClick={() => setNotice('')}>{tr('Got it')}</button></p>}
+      {view === 'plan' && <Tools tool={tool} onPick={setTool} />}
+      {view === 'architecture' && <ArchTools tool={arch} onPick={setArch} />}
       <main>
-        {view === 'planta' && (
+        {view === 'plan' && (
           <>
             <div className="run">
-              <div className="switch" role="tablist" aria-label="Andar">{doc.floors.map((f, k) => <button key={k} type="button" role="tab" aria-selected={k === floor} onClick={() => goTo(k)}>{f}</button>)}</div>
-              <button type="button" data-tip="Copia as paredes do último andar para um novo em cima dele. Há mais opções no painel da casa." onClick={() => {
+              <div className="switch" role="tablist" aria-label={tr('Storey')}>{doc.floors.map((f, k) => <button key={k} type="button" role="tab" aria-selected={k === floor} onClick={() => goTo(k)}>{f}</button>)}</div>
+              <button type="button" data-tip={tr('Copies the walls of the top floor to a new one above it. There are more options on the house panel.')} onClick={() => {
                 store.commit(addFloor(doc, true));
                 goTo(doc.floors.length);
-              }}>+ Andar</button>
-              <button type="button" className="primary" data-tip="Coloca o mínimo de luz, interruptores, tomadas e quadro que a norma pede, sem mexer no que já existe." onClick={suggest}>Sugerir pontos</button>
-              <button type="button" className="withicon" aria-pressed={tool.kind === 'link'} data-tip="Arraste de quem tem energia até quem vai receber (W). Clique de novo aqui para largar." onClick={() => setTool({ kind: tool.kind === 'link' ? 'select' : 'link' })}><Icon name="link" />Ligar</button>
-              <button type="button" className="withicon" aria-pressed={tool.kind === 'unlink'} data-tip="Clique na linha ou no ponto que quer desligar (X). Clique de novo aqui para largar." onClick={() => setTool({ kind: tool.kind === 'unlink' ? 'select' : 'unlink' })}><Icon name="unlink" />Desligar</button>
+              }}>{tr('+ Floor')}</button>
+              <button type="button" className="primary" data-tip={tr('Places the minimum of lights, switches, outlets and panel the standard asks for, without touching what is already there.')} onClick={suggest}>{tr('Suggest points')}</button>
+              <button type="button" className="withicon" aria-pressed={tool.kind === 'link'} data-tip={tr('Drag from whoever has power to whoever will get it (W). Click here again to stop.')} onClick={() => setTool({ kind: tool.kind === 'link' ? 'select' : 'link' })}><Icon name="link" />{tr('Join')}</button>
+              <button type="button" className="withicon" aria-pressed={tool.kind === 'unlink'} data-tip={tr('Click the line or the point you want to disconnect (X). Click here again to stop.')} onClick={() => setTool({ kind: tool.kind === 'unlink' ? 'select' : 'unlink' })}><Icon name="unlink" />{tr('Disconnect')}</button>
               {LAYERS.map(([l, label]) => <CheckField key={l} label={label} value={layers.has(l)} onChange={(on) => setLayers(new Set(on ? [...layers, l] : [...layers].filter((q) => q !== l)))} />)}
-              <button type="button" onClick={() => setFit((n) => n + 1)}>Enquadrar</button>
-              <button type="button" aria-pressed={marks !== null} data-tip="Apaga o resto e marca o que tem erro, aviso, está órfão ou foi emendado à mão (D)." onClick={highlight}>Destacar problemas ({new Set(problems.map((q) => q.target)).size})</button>
+              <button type="button" onClick={() => setFit((n) => n + 1)}>{tr('Fit')}</button>
+              <button type="button" aria-pressed={marks !== null} data-tip={tr('Dims the rest and marks whatever has an error, a warning, is orphan or was spliced by hand (D).')} onClick={highlight}>{tr('Highlight problems (')}{new Set(problems.map((q) => q.target)).size})</button>
             </div>
             {marks && (
-              <div className="run marks" aria-label="Problemas destacados">
+              <div className="run marks" aria-label={tr('Highlighted problems')}>
                 {(Object.keys(PROBLEMS) as ProblemKind[]).map((k) => <span key={k} className="mark" style={{ '--mark': PROBLEMS[k].color } as React.CSSProperties}><b aria-hidden="true">{PROBLEMS[k].sign}</b><CheckField label={`${PROBLEMS[k].label} (${problems.filter((q) => q.kind === k).length})`} tip={PROBLEMS[k].tip} value={marks.has(k)} onChange={(on) => setMarks(new Set(on ? [...marks, k] : [...marks].filter((q) => q !== k)))} /></span>)}
-                <button type="button" disabled={!marked?.length} onClick={() => nextProblem(-1)}>Anterior</button>
-                <button type="button" disabled={!marked?.length} onClick={() => nextProblem(1)}>Próximo</button>
-                <output>{marked?.length === 0 ? 'Nada para destacar.' : marked?.filter((q) => q.target === first).map((q) => q.text.replace(/\.?$/, '.')).join(' ') || 'Clique em Próximo para ir de um em um.'}</output>
+                <button type="button" disabled={!marked?.length} onClick={() => nextProblem(-1)}>{tr('Previous')}</button>
+                <button type="button" disabled={!marked?.length} onClick={() => nextProblem(1)}>{tr('Next')}</button>
+                <output>{marked?.length === 0 ? tr('Nothing to highlight.') : marked?.filter((q) => q.target === first).map((q) => q.text.replace(/\.?$/, '.')).join(' ') || tr('Click Next to go one by one.')}</output>
               </div>
             )}
             <Plan onCut={cutConduit} problems={marked} focus={focus} store={plan} floor={floor} under={under} project={project} preview={preview && slice} setPreview={setPreview} tool={tool} setTool={setTool} layers={layers} fit={fit} />
-            <p className="legend">{(Object.keys(KIND_COLORS) as (keyof typeof KIND_COLORS)[]).map((k) => <span key={k}><i style={{ background: KIND_COLORS[k] }} />{KIND_NAMES[k]}</span>)}<span><i style={{ background: '#3a4a42' }} />Mais de um uso</span><span><i className="dash" />Pela parede</span><span><i className="dash dots" />Pelo piso</span></p>
+            <p className="legend">{(Object.keys(KIND_COLORS) as (keyof typeof KIND_COLORS)[]).map((k) => <span key={k}><i style={{ background: KIND_COLORS[k] }} />{KIND_NAMES[k]}</span>)}<span><i style={{ background: '#3a4a42' }} />{tr('More than one use')}</span><span><i className="dash" />{tr('Through the wall')}</span><span><i className="dash dots" />{tr('Through the floor')}</span></p>
           </>
         )}
-        {view === 'parede' && <Elevation doc={doc} project={project} wall={busiest.current} side={face.side} onWall={openWall} onSide={(side) => setFace({ wall: busiest.current, side })} />}
+        {view === 'walls' && <Elevation doc={doc} project={project} wall={busiest.current} side={face.side} onWall={openWall} onSide={(side) => setFace({ wall: busiest.current, side })} />}
         {view === '3d' && <House3D ref={three} doc={doc} project={project} picked={first} select={pick3d} />}
-        {view === 'arquitetura' && <Architecture ref={three} doc={doc} rooms={project.rooms} tool={arch} picked={first} select={pick3d} commit={commit} />}
-        {view === 'normas' && <SizingSheet doc={doc} project={project} commit={(d) => store.commit(d)} show={(id) => {
+        {view === 'architecture' && <Architecture ref={three} doc={doc} rooms={project.rooms} tool={arch} picked={first} select={pick3d} commit={commit} />}
+        {view === 'standards' && <SizingSheet doc={doc} project={project} commit={(d) => store.commit(d)} show={(id) => {
           store.select([id]);
-          setView('planta');
+          setView('plan');
         }} />}
-        {view === 'quadro' && <Board doc={doc} project={project} />}
+        {view === 'board' && <Board doc={doc} project={project} />}
       </main>
-      {view === 'arquitetura' && !doc.items.some((i) => i.id === first) && <ArchPanel doc={doc} commit={commit} />}
-      {(view === 'planta' || view === '3d' || (view === 'arquitetura' && doc.items.some((i) => i.id === first))) && <Inspector doc={doc} project={project} openWall={openWall} sheet={sheetId} onSheet={setSheet} />}
-      {(view === 'planta' || view === 'arquitetura') && <KeyBar rows={view === 'planta' ? rows : archRows} open={keys} onToggle={() => setKeys(!keys)} />}
+      {view === 'architecture' && !doc.items.some((i) => i.id === first) && <ArchPanel doc={doc} commit={commit} />}
+      {(view === 'plan' || view === '3d' || (view === 'architecture' && doc.items.some((i) => i.id === first))) && <Inspector doc={doc} project={project} openWall={openWall} sheet={sheetId} onSheet={setSheet} />}
+      {(view === 'plan' || view === 'architecture') && <KeyBar rows={view === 'plan' ? rows : archRows} open={keys} onToggle={() => setKeys(!keys)} />}
       {panel === 'export' && <ExportDialog rows={exports} onClose={() => setPanel(null)} />}
       {panel === 'examples' && (
-        <Dialog title="Exemplos" onClose={() => setPanel(null)}>
+        <Dialog title={tr('Examples')} onClose={() => setPanel(null)}>
           <section className="examples">
-            <button type="button" onClick={() => load(sampleHouse())}>Casa térrea de 63 m²</button>
-            <button type="button" onClick={() => load(sampleTwoFloors())}>Sobrado com móveis e aparelhos</button>
-            <button type="button" onClick={() => load(sampleStudio())}>Kitnet com tomada sobrecarregada</button>
-            <button type="button" onClick={() => load(sampleThreeFloors())}>Casa de três andares com garagem</button>
+            <button type="button" onClick={() => load(sampleHouse())}>{tr('63 m² single-storey house')}</button>
+            <button type="button" onClick={() => load(sampleTwoFloors())}>{tr('Two-storey house with furniture and appliances')}</button>
+            <button type="button" onClick={() => load(sampleStudio())}>{tr('Studio with an overloaded outlet')}</button>
+            <button type="button" onClick={() => load(sampleThreeFloors())}>{tr('Three-storey house with garage')}</button>
           </section>
-          <p className="hint">Abrir um exemplo troca a casa atual. Dá para voltar com Desfazer.</p>
+          <p className="hint">{tr('Opening an example replaces the current house. Undo brings it back.')}</p>
         </Dialog>
       )}
     </div>

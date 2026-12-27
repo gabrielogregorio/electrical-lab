@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { example, expect, test } from './support';
+import { example, expect, stored, test } from './support';
 
 const panel = (page: Page): ReturnType<Page['locator']> => page.locator('.inspector');
 
@@ -83,10 +83,12 @@ for (const [what, content, message] of [
 }
 
 test('a damaged save in the browser does not stop the app from opening', async ({ page }) => {
-  await page.evaluate(() => Object.keys(localStorage).forEach((k) => localStorage.setItem(k, '{"kind":')));
+  await stored(page, 'circuit', { kind: 'circuit', parts: 7 });
+  await stored(page, 'house', 'half a file');
+  await stored(page, 'language', 42);
   await page.reload();
   await expect(panel(page)).toContainText('componentes');
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await expect(page.locator('.plan')).toBeVisible();
 });
 

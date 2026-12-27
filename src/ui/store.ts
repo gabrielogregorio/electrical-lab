@@ -1,4 +1,18 @@
+import { tr } from '../i18n';
 import { useSyncExternalStore } from 'react';
+import { record, saveRecord } from '../storage';
+
+const pending = new Set<() => Promise<void>>();
+
+/** Writes at once whatever is still waiting for its turn. */
+export const saveNow = (): Promise<unknown> => Promise.all([...pending].map((write) => write()));
+
+// Leaving the page does not lose the last change.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    void saveNow();
+  }
+});
 
 /** Document with undo, autosave and subscribers. */
 export class DocStore<T> {
@@ -79,21 +93,23 @@ export class DocStore<T> {
 
   private save(): void {
     window.clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(this.key, JSON.stringify(this.doc));
-      } catch {
-        // Storage full or blocked: the file on disk is still the safe copy.
-      }
-    }, 400);
+    pending.add(this.write);
+    this.timer = window.setTimeout(() => void this.write(), 400);
   }
+
+  private write = (): Promise<void> => {
+    window.clearTimeout(this.timer);
+    pending.delete(this.write);
+
+    return saveRecord(this.key, this.doc);
+  };
 }
 
 export function restore<T>(key: string, read: (data: unknown) => T, fallback: () => T): T {
   try {
-    const text = localStorage.getItem(key);
+    const data = record(key);
 
-    return text ? read(JSON.parse(text)) : fallback();
+    return data ? read(data) : fallback();
   } catch {
     return fallback();
   }
@@ -128,4 +144,4 @@ export function pickFile(): Promise<string | null> {
   });
 }
 
-export const slug = (name: string): string => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'projeto';
+export const slug = (name: string): string => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || tr('project');

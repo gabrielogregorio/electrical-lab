@@ -85,7 +85,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       s.box(12, 1, 1, 0, 43, 12.5, s.mat('#3987e5', on ? 1.2 : 0));
       s.box(15, 4, 9, 12, 47, 2, pale);
       break;
-    case 'ventilador': {
+    case 'fan': {
       s.rod(20, 4, 0, 0, 0, body);
       s.rod(2.5, h - 25, 0, 4, 0, body);
       s.add(new THREE.TorusGeometry(0.21, 0.012, 8, 36), 0, h - 21, 6, body);
@@ -96,7 +96,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       break;
     }
 
-    case 'ventiladorteto':
+    case 'ceilingfan':
       s.rod(2, 20, 0, ceiling - 20, 0, pale);
       s.rod(11, 12, 0, ceiling - 32, 0, pale);
       [0, 1, 2, 3].forEach((n) => {
@@ -104,63 +104,63 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       });
       s.rod(9, 7, 0, ceiling - 39, 0, s.mat('#fff1cf', on ? 0.7 : 0), 10);
       break;
-    case 'aquecedor':
+    case 'heater':
       s.box(w, h, d * 0.6, 0, 0, 0, body);
       [12, 22, 32].forEach((y) => s.box(w - 10, 4, 1, 0, y, d * 0.31, s.mat('#ef6a34', on ? 1.2 : 0)));
       break;
-    case 'geladeira':
+    case 'fridge':
       s.box(w, h, d, 0, 0, 0, body);
       s.box(w - 1, 1, 1, 0, 120, d / 2, s.mat('#8a938f'));
       s.box(3, 40, 4, -w / 2 + 8, 70, d / 2 + 2, s.mat('#8a938f'));
       s.box(3, 25, 4, -w / 2 + 8, 130, d / 2 + 2, s.mat('#8a938f'));
       break;
-    case 'fogao':
+    case 'stove':
       s.box(w, h - 3, d, 0, 0, 0, body);
       s.box(w - 12, 35, 1, 0, 25, d / 2 + 0.6, s.mat('#59646a'));
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => s.rod(9, 3, a * 15, h - 3, b * 15, s.mat('#59646a')));
       break;
-    case 'ferro':
+    case 'iron':
       s.box(w, 4, d, 0, h - 8, 0, s.mat('#b8c4cc'));
       s.add(new THREE.BoxGeometry(0.04, 0.95, 0.04), 0, (h - 8) / 2, 0, body).rotation.z = 0.6;
       s.add(new THREE.BoxGeometry(0.04, 0.95, 0.04), 0, (h - 8) / 2, 0, body).rotation.z = -0.6;
       s.box(22, 11, 11, 20, h - 4, 0, body);
       break;
-    case 'abajur':
+    case 'lamp':
       s.rod(9, 3, 0, 0, 0, wood);
       s.rod(1.5, 72, 0, 3, 0, wood);
       s.rod(15, 25, 0, 75, 0, s.mat(tint, on ? 0.8 : 0), 10);
       break;
-    case 'cama':
-    case 'camasolteiro':
+    case 'doublebed':
+    case 'singlebed':
       s.box(w, 28, d, 0, 0, 0, wood);
       s.box(w - 4, 20, d - 6, 0, 28, 1, pale);
       s.box(w - 2, 4, d * 0.62, 0, 47, d * 0.17, body);
       s.box(w, 95, 5, 0, 0, -d / 2 + 2.5, wood);
-      (item.type === 'cama' ? [-w / 4, w / 4] : [0]).forEach((x) => s.box(50, 10, 32, x, 48, -d / 2 + 26, pale));
+      (item.type === 'doublebed' ? [-w / 4, w / 4] : [0]).forEach((x) => s.box(50, 10, 32, x, 48, -d / 2 + 26, pale));
       break;
     case 'sofa':
       s.box(w, 40, d, 0, 0, 0, body);
       s.box(w, 40, 22, 0, 40, -d / 2 + 11, body);
       [-1, 1].forEach((n) => s.box(18, 20, d, n * (w / 2 - 9), 40, 0, body));
       break;
-    case 'mesa':
+    case 'table':
       s.table(w, d, h, body);
       break;
-    case 'armario':
+    case 'cabinet':
       s.box(w, h, d, 0, 0, 0, body);
       [-1, 0, 1].forEach((n) => s.box(1, h - 12, 1, (n * w) / 3 - w / 6 + w / 6, 6, d / 2 + 0.4, s.mat('#6f5a45')));
       break;
-    case 'pia':
+    case 'sink':
       s.box(w, h - 5, d, 0, 0, 0, wood);
       s.box(w, 5, d, 0, h - 5, 0, body);
       s.box(45, 1, 34, 0, h, 2, s.mat('#8a938f'));
       s.rod(1.5, 25, 0, h, -d / 2 + 8, s.mat('#8a938f'));
       break;
-    case 'vaso':
+    case 'toilet':
       s.rod(13, 38, 0, 0, 10, body, 19);
       s.box(36, 36, 17, 0, 39, -d / 2 + 9, body);
       break;
-    case 'box': {
+    case 'showerbox': {
       const glass = new THREE.MeshStandardMaterial({ color: tint, transparent: true, opacity: 0.35, roughness: 0.2 });
       s.box(w, 4, d, 0, 0, 0, pale);
       s.box(w, h, 1, 0, 4, d / 2, glass);
@@ -168,7 +168,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       break;
     }
 
-    case 'escada': {
+    case 'stairs': {
       const steps = 16;
 
       for (let n = 0; n < steps; n += 1) {
@@ -178,7 +178,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       break;
     }
 
-    case 'fliperama': {
+    case 'arcade': {
       const trim = s.mat('#e0b13a', on ? 0.5 : 0);
       s.box(w, 95, d - 10, 0, 0, -5, body);
       s.box(w, 80, d - 38, 0, 95, -19, body);
@@ -224,7 +224,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       s.box(10, 2, 3, 30, 51, 2, s.mat('#6b6f74'));
       s.box(12, 2.5, 5, 30, 45, 20, s.mat('#6b6f74'));
       break;
-    case 'guardaroupa':
+    case 'wardrobe':
       s.box(w, h, d, 0, 0, 0, body);
       [0, 1, 2, 3].forEach((n) => {
         const x = -w / 2 + ((n + 0.5) * w) / 4;
@@ -232,7 +232,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
         s.box(1.6, 26, 2.4, x + (n % 2 ? -1 : 1) * (w / 8 - 5), 95, d / 2 + 2.6, s.mat('#8a938f'));
       });
       break;
-    case 'criado':
+    case 'nightstand':
       s.box(w, h - 10, d, 0, 10, 0, body);
       [0, 1].forEach((n) => {
         s.box(w - 5, 16, 1.4, 0, 13 + n * 18, d / 2 + 0.7, body);
@@ -240,25 +240,25 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       });
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => s.box(3, 10, 3, a * (w / 2 - 3), 0, b * (d / 2 - 3), body));
       break;
-    case 'cadeira':
+    case 'chair':
       s.box(w - 3, 4, d - 6, 0, 42, 2, body);
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => s.box(3.5, 42, 3.5, a * (w / 2 - 4), 0, b * (d / 2 - 5), body));
       [-1, 1].forEach((n) => s.box(3.5, 44, 3.5, n * (w / 2 - 4), 46, -d / 2 + 5, body));
       [58, 70, 82].forEach((y) => s.box(w - 8, 6, 2, 0, y, -d / 2 + 5, body));
       break;
-    case 'poltrona':
+    case 'armchair':
       s.box(w, 26, d - 6, 0, 10, 3, body);
       s.box(w - 36, 12, d - 28, 0, 36, 10, body);
       s.box(w - 8, 56, 20, 0, 34, -d / 2 + 13, body).rotation.x = -0.12;
       [-1, 1].forEach((n) => s.box(17, 28, d - 10, n * (w / 2 - 8.5), 34, 3, body));
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => s.rod(2, 10, a * (w / 2 - 8), 0, b * (d / 2 - 12), wood, 2.6));
       break;
-    case 'mesacentro':
+    case 'coffeetable':
       s.table(w, d, h, body);
       s.box(24, 3, 17, -20, h, 4, s.mat('#6f93b5'));
       s.box(21, 2.5, 15, -20, h + 3, 4, s.mat('#e3b04b')).rotation.y = 0.2;
       break;
-    case 'estante': {
+    case 'bookshelf': {
       const books = ['#b34a3c', '#3e5c76', '#e3b04b', '#6f8a5e', '#d9d2c2', '#7a5c86', '#cf7a4a'];
       [-1, 1].forEach((n) => s.box(3, h, d, n * (w / 2 - 1.5), 0, 0, body));
       s.box(w, h, 1.5, 0, 0, -d / 2 + 0.8, body);
@@ -277,12 +277,12 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       break;
     }
 
-    case 'tapete':
+    case 'rug':
       s.box(w, 1.2, d, 0, 0, 0, body);
       s.box(w - 24, 0.4, d - 24, 0, 1.2, 0, pale);
       s.box(w - 34, 0.4, d - 34, 0, 1.6, 0, body);
       break;
-    case 'planta': {
+    case 'plant': {
       const leaf = s.mat('#5f8a4c');
       leaf.side = THREE.DoubleSide;
       s.rod(12, 34, 0, 0, 0, body, 18);
@@ -305,7 +305,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       break;
     }
 
-    case 'quadro': {
+    case 'picture': {
       const y = k.lift!;
       s.box(w, h - y, 3, 0, y, -0.5, wood);
       s.box(w - 7, h - y - 7, 1, 0, y + 3.5, 1.4, pale);
@@ -314,14 +314,14 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       break;
     }
 
-    case 'espelho': {
+    case 'mirror': {
       const y = k.lift!;
       s.box(w, h - y, 3, 0, y, -0.5, wood);
       s.box(w - 6, h - y - 6, 1, 0, y + 3, 1.3, new THREE.MeshStandardMaterial({ color: tint, metalness: 0.9, roughness: 0.08 }));
       break;
     }
 
-    case 'sinuca':
+    case 'pooltable':
       s.box(w, 18, d, 0, 62, 0, wood);
       s.box(w - 20, 1, d - 20, 0, 80, 0, body);
       [[-1, 0, 6, d], [1, 0, 6, d], [0, -1, w, 6], [0, 1, w, 6]].forEach(([a, b, q, r]) => s.box(q, 4, r, a * (w / 2 - 3), 80, b * (d / 2 - 3), wood));
@@ -335,7 +335,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
 
       s.add(new THREE.SphereGeometry(0.028, 16, 12), -55, 83.8, 0, pale);
       break;
-    case 'piscina': {
+    case 'pool': {
       const water = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.08, metalness: 0.1 });
       const stone = s.mat('#d9d2c2');
       s.box(w - 40, 5, d - 40, 0, 0, 0, water);
@@ -346,7 +346,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       break;
     }
 
-    case 'churrasqueira':
+    case 'grill':
       s.box(w, 85, d, 0, 0, 0, body);
       s.box(w + 6, 5, d + 6, 0, 85, 0, s.mat('#7d8482'));
       [-1, 1].forEach((n) => s.box(12, 50, d - 8, n * (w / 2 - 6), 90, -3, body));
@@ -356,7 +356,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       s.add(new THREE.CylinderGeometry(0.3, 0.68, 0.34, 4).rotateY(Math.PI / 4), 0, 157, -4, body);
       s.box(38, h - 172, 34, 0, 172, -4, body);
       break;
-    case 'banco':
+    case 'bench':
       [0, 1, 2, 3].forEach((n) => s.box(w, 3, 9, 0, 42, -12 + n * 11, body));
       [0, 1, 2].forEach((n) => s.box(w, 8, 3, 0, 50 + n * 11, -d / 2 + 5, body));
       [-1, 1].forEach((n) => {
@@ -364,9 +364,9 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
         s.box(5, 42, 4, n * (w / 2 - 14), 40, -d / 2 + 2.5, s.mat('#59646a'));
       });
       break;
-    case 'arvore':
-    case 'arbusto': {
-      const tree = item.type === 'arvore';
+    case 'tree':
+    case 'bush': {
+      const tree = item.type === 'tree';
 
       if (tree) {
         s.rod(16, 330, 0, 0, 0, s.mat('#7a5f48'), 8);
@@ -394,7 +394,7 @@ export function itemModel(item: Item, ceiling: number): THREE.Group {
       break;
     }
 
-    case 'carro':
+    case 'car':
       s.box(w, 55, d, 0, 25, 0, body);
       s.box(w - 25, 48, d * 0.5, 0, 80, 15, s.mat('#a9bcc4'));
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => {
@@ -425,21 +425,21 @@ export function applianceModel(d: Device, color: string): THREE.Group {
   const mark = s.mat(color);
   const name = d.name.toLowerCase();
 
-  if (name.includes('chuveiro')) {
+  if (/chuveiro|shower/.test(name)) {
     s.add(new THREE.CylinderGeometry(0.015, 0.015, 0.35, 12).rotateX(Math.PI / 2), 0, -8, 17, s.mat('#aeb6b3'));
     s.rod(11, 9, 0, -20, 36, white, 7);
     s.box(9, 9, 3, 0, -4, 1.5, mark);
-  } else if (name.includes('ar-cond')) {
+  } else if (/ar-cond|air cond/.test(name)) {
     s.box(82, 28, 20, 0, -14, 10, white);
     s.box(70, 3, 1, 0, -11, 20.4, mark);
-  } else if (name.includes('lavadora') || name.includes('secadora') || name.includes('lava-lou')) {
+  } else if (/lavadora|secadora|lava-lou|washer|dryer/.test(name)) {
     s.box(60, Math.min(d.height, 85), 60, 0, -d.height, 32, white);
     s.add(new THREE.TorusGeometry(0.17, 0.02, 8, 32), 0, -d.height + 45, 62, s.mat('#7d888c'));
     s.box(9, 13, 3, 0, -6, 1.5, mark);
-  } else if (name.includes('banheira')) {
+  } else if (/banheira|bathtub/.test(name)) {
     s.box(160, 50, 75, 0, -d.height, 38, white);
     s.box(140, 1, 56, 0, -d.height + 50, 38, s.mat('#a8c8d2'));
-  } else if (name.includes('cooktop')) {
+  } else if (/cooktop/.test(name)) {
     s.box(60, 4, 52, 0, 90 - d.height, 30, s.mat('#4a5357'));
     s.box(70, 88, 56, 0, -d.height, 29, white);
   } else {

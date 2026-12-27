@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -84,7 +85,7 @@ export function createStage(el: HTMLElement, o: { background: string; center: [n
     png: () => {
       render();
 
-      return new Promise((resolve, reject) => renderer.domElement.toBlob((b) => (b ? resolve(b) : reject(new Error('O navegador não gerou a imagem.'))), 'image/png'));
+      return new Promise((resolve, reject) => renderer.domElement.toBlob((b) => (b ? resolve(b) : reject(new Error(tr('The browser did not produce the image.')))), 'image/png'));
     },
     dispose: () => {
       observer.disconnect();

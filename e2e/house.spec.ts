@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
-import { example, expect, test } from './support';
+import { example, expect, stored, test } from './support';
 
 test('house: walls by hand, suggested points, cuts, 3D and tables', async ({ page }) => {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await page.getByRole('button', { name: 'Novo', exact: true }).click();
   await page.getByRole('button', { name: 'Parede', exact: true }).click();
   const b = (await page.locator('.plan').boundingBox())!;
@@ -14,7 +14,7 @@ test('house: walls by hand, suggested points, cuts, 3D and tables', async ({ pag
 
   await page.getByRole('button', { name: 'Nome do cômodo' }).click();
   await page.mouse.click(...at(0, 0));
-  await page.getByLabel('Uso (define os mínimos da norma)').selectOption('cozinha');
+  await page.getByLabel('Uso (define os mínimos da norma)').selectOption('kitchen');
   await page.getByRole('button', { name: 'Porta', exact: true }).click();
   await page.mouse.click(...at(0, 150));
   await page.keyboard.press('Escape');
@@ -31,13 +31,13 @@ test('house: walls by hand, suggested points, cuts, 3D and tables', async ({ pag
 });
 
 test('house: two floors, gadgets sharing an outlet, manual sizing and rules', async ({ page }) => {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await example(page, 'Sobrado com móveis e aparelhos');
   await page.getByRole('tab', { name: '1º andar' }).click();
   await expect(page.locator('.plan')).toContainText('Quarto gamer');
   await page.locator('.plan [data-id="T16"]').click();
   await expect(page.locator('.inspector')).toContainText('Ligado nesta tomada');
-  await page.getByLabel('Ligar mais um').selectOption('aquecedor');
+  await page.getByLabel('Ligar mais um').selectOption('heater');
   await expect(page.locator('.inspector .alert')).toContainText('Passou do limite');
   await page.getByRole('tab', { name: 'Dimensionar e normas' }).click();
   await page.getByLabel('Cabo do circuito 13').selectOption('2.5');
@@ -53,10 +53,10 @@ test('house: two floors, gadgets sharing an outlet, manual sizing and rules', as
 });
 
 test('house: feed by hand, splice, loose points, highlight, floor outlet, layers and group editing', async ({ page }) => {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await example(page, 'Casa térrea de 63 m²');
   type Saved = { devices: { id: string; kind: string; feed: string; from: string; place: string; sheet?: string }[]; walls: { id: string; x1: number }[]; sheets: { id: string }[] };
-  const saved = (): Promise<Saved> => page.evaluate(() => JSON.parse(localStorage.getItem('bancada.casa')!));
+  const saved = (): Promise<Saved> => stored(page, 'house');
   const mark = (id: string): ReturnType<Page['locator']> => page.locator(`.plan [data-id="${id}"]`);
   const spot = async (id: string): Promise<[number, number]> => {
     const b = (await mark(id).boundingBox())!;
@@ -149,8 +149,8 @@ test('dragging from the menu places one thing and lets go of the tool', async ({
     return [b.x + b.width / 2, b.y + b.height / 2];
   };
   type Saved = { devices: { kind: string }[]; items: { type: string; x: number; y: number }[] };
-  const saved = (): Promise<Saved> => page.evaluate(() => JSON.parse(localStorage.getItem('bancada.casa') ?? '{"devices":[],"items":[]}'));
-  await page.goto('/#casa');
+  const saved = (): Promise<Saved> => stored<Saved | undefined>(page, 'house').then((d) => d ?? { devices: [], items: [] } as unknown as Saved);
+  await page.goto('/#house');
   await example(page, 'Casa térrea de 63 m²');
   await expect.poll(async () => (await saved()).devices.length).toBeGreaterThan(20);
   const first = await saved();
@@ -173,17 +173,17 @@ test('dragging from the menu places one thing and lets go of the tool', async ({
   const [a, b] = await middle('.stage canvas');
   await page.waitForTimeout(500);
   await drag('Árvore', a - 300, b + 200);
-  await expect.poll(async () => (await saved()).items.some((i) => i.type === 'arvore')).toBe(true);
+  await expect.poll(async () => (await saved()).items.some((i) => i.type === 'tree')).toBe(true);
   await page.goto('/');
   await page.getByRole('button', { name: 'Novo', exact: true }).click();
   await expect(page.locator('.inspector')).toContainText('0 componentes');
   const [cx, cy] = await middle('canvas.board');
   await drag('Resistor', cx, cy);
-  await expect.poll(() => page.evaluate(() => (localStorage.getItem('bancada.circuito') ?? '').match(/resistor/gi)?.length ?? 0)).toBeGreaterThan(0);
+  await expect.poll(() => stored(page, 'circuit').then((d) => JSON.stringify(d ?? '').match(/resistor/gi)?.length ?? 0)).toBeGreaterThan(0);
 });
 
 test('menus are filtered by what is typed, with or without accents', async ({ page }) => {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   const rows = page.locator('.palette details button');
   await expect(rows.first()).toBeVisible();
   const all = await rows.count();

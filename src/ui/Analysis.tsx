@@ -1,3 +1,4 @@
+import { localMark, tr } from '../i18n';
 import { useMemo, useState } from 'react';
 import { CATALOG } from '../circuit/catalog';
 import { extract, pointKey, type CircuitDoc } from '../circuit/document';
@@ -17,8 +18,8 @@ function outputs(doc: CircuitDoc): { key: string; label: string; node: number }[
       list.push({ key: String(node), label, node });
     }
   };
-  doc.scopes.filter((s) => s.kind === 'point').forEach((s) => add(`Ponto do osciloscópio (${s.x}, ${s.y})`, ex.pointNet.get(pointKey(s.x!, s.y!))));
-  doc.parts.filter((p) => p.type === 'label').forEach((p) => add(`Rótulo ${String(p.props.name)}`, ex.pins.get(p.id)![0]));
+  doc.scopes.filter((s) => s.kind === 'point').forEach((s) => add(tr('Oscilloscope point ({0}, {1})', s.x, s.y), ex.pointNet.get(pointKey(s.x!, s.y!))));
+  doc.parts.filter((p) => p.type === 'label').forEach((p) => add(tr('Label {0}', String(p.props.name)), ex.pins.get(p.id)![0]));
   doc.scopes.filter((s) => s.kind === 'voltage').reverse().forEach((s) => add(`${s.part}, terminal 1`, ex.pins.get(s.part!)?.[0]));
   doc.parts.filter((p) => !['ground', 'label', 'text', 'rail'].includes(p.type)).slice(0, 300).forEach((p) => {
     const pins = CATALOG[p.type].pins(p.props);
@@ -99,7 +100,7 @@ export function Bode({ doc }: { doc: CircuitDoc }): React.ReactNode {
   const [to, setTo] = useState(1e6);
   const result = useMemo(() => attempt(() => {
     if (from <= 0 || to <= from) {
-      throw new Error('A frequência final precisa ser maior que a inicial.');
+      throw new Error(tr('The end frequency must be higher than the start one.'));
     }
 
     return acSweep(extract(doc).net, Number(node), from, to, 40, doc);
@@ -110,24 +111,24 @@ export function Bode({ doc }: { doc: CircuitDoc }): React.ReactNode {
 
   return (
     <>
-      <p>Resposta em pequenos sinais, com a fonte AC valendo 1 V. O ganho é lido direto em dB.</p>
+      <p>{tr('Small-signal response, with the AC source worth 1 V. The gain reads directly in dB.')}</p>
       <div className="row">
-        <SelectField label="Saída" value={node} options={nodes.map((n) => [n.key, n.label])} onChange={setNode} />
-        <ValueField label="De" unit="Hz" value={from} onChange={setFrom} />
-        <ValueField label="Até" unit="Hz" value={to} onChange={setTo} />
+        <SelectField label={tr('Output')} value={node} options={nodes.map((n) => [n.key, n.label])} onChange={setNode} />
+        <ValueField label={tr('From')} unit="Hz" value={from} onChange={setFrom} />
+        <ValueField label={tr('To')} unit="Hz" value={to} onChange={setTo} />
       </div>
       {result.error && <p className="alert">{result.error}</p>}
       {p.length > 0 && (
         <>
           <dl className="stats">
-            <div><dt>Ganho máximo</dt><dd>{formatValue(peak.db, 'dB')} em {formatValue(peak.f, 'Hz')}</dd></div>
-            <div><dt>Faixa a −3 dB</dt><dd>{cut[0].f <= from * 1.001 ? 'abaixo do início' : formatValue(cut[0].f, 'Hz')} até {cut[cut.length - 1].f >= to * 0.999 ? 'acima do fim' : formatValue(cut[cut.length - 1].f, 'Hz')}</dd></div>
+            <div><dt>{tr('Maximum gain')}</dt><dd>{formatValue(peak.db, 'dB')}{tr(' at ')}{formatValue(peak.f, 'Hz')}</dd></div>
+            <div><dt>{tr('Band at −3 dB')}</dt><dd>{cut[0].f <= from * 1.001 ? tr('below the start') : formatValue(cut[0].f, 'Hz')}{tr(' to ')}{cut[cut.length - 1].f >= to * 0.999 ? tr('above the end') : formatValue(cut[cut.length - 1].f, 'Hz')}</dd></div>
           </dl>
-          <Plot log xUnit="Hz" series={{ label: 'Ganho', unit: 'dB', color: TRACE_COLORS[0], points: p.map((q) => [q.f, q.db]) }} />
-          <Plot log xUnit="Hz" height={160} series={{ label: 'Fase', unit: '°', color: TRACE_COLORS[1], points: p.map((q) => [q.f, q.phase]) }} />
+          <Plot log xUnit="Hz" series={{ label: tr('Gain'), unit: 'dB', color: TRACE_COLORS[0], points: p.map((q) => [q.f, q.db]) }} />
+          <Plot log xUnit="Hz" height={160} series={{ label: tr('Phase'), unit: '°', color: TRACE_COLORS[1], points: p.map((q) => [q.f, q.phase]) }} />
           <details>
-            <summary>Ver em tabela</summary>
-            <table><thead><tr><th>Frequência</th><th>Ganho</th><th>Fase</th></tr></thead><tbody>{p.filter((_, k) => k % 10 === 0).map((q) => <tr key={q.f}><td>{formatValue(q.f, 'Hz')}</td><td>{formatValue(q.db, 'dB')}</td><td>{q.phase.toFixed(1).replace('.', ',')}°</td></tr>)}</tbody></table>
+            <summary>{tr('See as a table')}</summary>
+            <table><thead><tr><th>{tr('Frequency')}</th><th>{tr('Gain')}</th><th>{tr('Phase')}</th></tr></thead><tbody>{p.filter((_, k) => k % 10 === 0).map((q) => <tr key={q.f}><td>{formatValue(q.f, 'Hz')}</td><td>{formatValue(q.db, 'dB')}</td><td>{localMark(q.phase.toFixed(1))}°</td></tr>)}</tbody></table>
           </details>
         </>
       )}
@@ -158,16 +159,16 @@ export function Sweep({ doc }: { doc: CircuitDoc }): React.ReactNode {
 
   return (
     <>
-      <p>Repete o ponto de operação enquanto um valor varia. Serve para curva de diodo, transistor e regulador.</p>
+      <p>{tr('Repeats the operating point while a value changes. Good for diode, transistor and regulator curves.')}</p>
       <div className="row">
-        <SelectField label="Variar" value={source} options={parts.map((p) => [p.id, `${p.id} (${CATALOG[p.type].label})`])} onChange={setSource} />
-        <ValueField label="De" unit={def?.unit} value={from} onChange={setFrom} />
-        <ValueField label="Até" unit={def?.unit} value={to} onChange={setTo} />
-        <SelectField label="Ler" value={kind} options={[['current', 'Corrente'], ['voltage', 'Tensão']]} onChange={setKind} />
-        <SelectField label="Em" value={target} options={two.map((p) => [p.id, `${p.id} (${CATALOG[p.type].label})`])} onChange={setTarget} />
+        <SelectField label={tr('Vary')} value={source} options={parts.map((p) => [p.id, `${p.id} (${CATALOG[p.type].label})`])} onChange={setSource} />
+        <ValueField label={tr('From')} unit={def?.unit} value={from} onChange={setFrom} />
+        <ValueField label={tr('To')} unit={def?.unit} value={to} onChange={setTo} />
+        <SelectField label={tr('Read')} value={kind} options={[['current', tr('Current')], ['voltage', tr('Voltage')]]} onChange={setKind} />
+        <SelectField label={tr('At')} value={target} options={two.map((p) => [p.id, `${p.id} (${CATALOG[p.type].label})`])} onChange={setTarget} />
       </div>
       {result.error && <p className="alert">{result.error}</p>}
-      {result.value && result.value.length > 1 && <Plot log={false} xUnit={def?.unit ?? ''} height={300} series={{ label: `${kind === 'current' ? 'I' : 'V'}(${target}) em função de ${def?.label.toLowerCase()} de ${source}`, unit: kind === 'current' ? 'A' : 'V', color: TRACE_COLORS[0], points: result.value.map((q) => [q.x, q.y]) }} />}
+      {result.value && result.value.length > 1 && <Plot log={false} xUnit={def?.unit ?? ''} height={300} series={{ label: tr('{0}({1}) against {2} of {3}', kind === 'current' ? 'I' : 'V', target, def?.label.toLowerCase(), source), unit: kind === 'current' ? 'A' : 'V', color: TRACE_COLORS[0], points: result.value.map((q) => [q.x, q.y]) }} />}
     </>
   );
 }
@@ -178,7 +179,7 @@ export function Truth({ doc }: { doc: CircuitDoc }): React.ReactNode {
 
   return (
     <>
-      <p>Aplica todas as combinações das entradas lógicas e lê as sondas. Em circuito com memória, a ordem das linhas influi no resultado.</p>
+      <p>{tr('Applies every combination of the logic inputs and reads the probes. In a circuit with memory, the order of the rows affects the result.')}</p>
       {result.error && <p className="alert">{result.error}</p>}
       {t && (
         <div className="scroll">

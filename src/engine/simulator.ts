@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { ANALOG, addG, put, reserveG, Element, type Ctx, type Step } from './analog';
 import { Rated, type Pace } from './damage';
 import { RATINGS } from './ratings';
@@ -153,7 +154,7 @@ export class Simulator {
       } else if (DIGITAL[part.type]) {
         this.logic.add(part, DIGITAL[part.type]);
       } else {
-        throw new SimulationError(`Componente desconhecido: ${part.type}`, part.id);
+        throw new SimulationError(tr('Unknown component: {0}', part.type), part.id);
       }
     }
 
@@ -348,12 +349,12 @@ export class Simulator {
     const owner = this.elements.find((e) => e.branches > 0 && unknown >= e.br && unknown < e.br + e.branches);
 
     if (owner) {
-      return new SimulationError(`${owner.id} está em curto ou em paralelo com outra fonte ideal. Coloque uma resistência em série.`, owner.id);
+      return new SimulationError(tr('{0} is shorted or in parallel with another ideal source. Put a resistance in series.', owner.id), owner.id);
     }
 
     const at = this.elements.find((e) => e.part.nodes.includes(unknown));
 
-    return new SimulationError('Curto-circuito ou laço de fontes ideais. Confira as ligações.', at?.id);
+    return new SimulationError(tr('Short circuit or loop of ideal sources. Check the connections.'), at?.id);
   }
 
   /** Solves one step into ctx.x. Returns false when Newton does not converge. */
@@ -449,7 +450,7 @@ export class Simulator {
       this.bridges.forEach((b) => b.pull());
 
       if (!this.solve({ t: 0, dt: 1, mode: 'dc', trap: false })) {
-        throw new SimulationError('O ponto de operação não convergiu.');
+        throw new SimulationError(tr('The operating point did not converge.'));
       }
 
       const events = this.logic.events;
@@ -551,7 +552,7 @@ export class Simulator {
       this.restart = Math.max(this.restart - 1, 0);
 
       if (!this.logic.advance(this.time, 5e6)) {
-        throw new SimulationError('A parte digital oscila rápido demais para este passo. Aumente o atraso das portas do laço.');
+        throw new SimulationError(tr('The digital part oscillates too fast for this step. Increase the delay of the gates in the loop.'));
       }
 
       if (jump) {
@@ -584,7 +585,7 @@ export class Simulator {
     this.calm = 0;
 
     if (this.level > MAX_LEVEL) {
-      throw new SimulationError(`A simulação não convergiu em t = ${this.time.toExponential(3)} s.`);
+      throw new SimulationError(tr('The simulation did not converge at t = {0} s.', this.time.toExponential(3)));
     }
   }
 

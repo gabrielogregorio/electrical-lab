@@ -19,7 +19,7 @@ test('a wall takes a typed length, splits in two and comes back with undo', asyn
 });
 
 test('doors, windows and gaps go in by the number keys and take a new width', async ({ page }) => {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await page.getByRole('button', { name: 'Novo', exact: true }).click();
   const b = (await page.locator('.plan').boundingBox())!;
   const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];

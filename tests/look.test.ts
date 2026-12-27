@@ -58,7 +58,7 @@ describe('shell', () => {
       const cover = footprint(doc, rooms, floor);
       const g = makeGrid([cover], cover.has);
       const covered = tiles(g).reduce((s, r) => s + area(r), 0) / 1e4;
-      const inner = rooms.filter((r) => r.floor === floor && r.use !== 'externo').reduce((s, r) => s + r.area, 0);
+      const inner = rooms.filter((r) => r.floor === floor && r.use !== 'outdoor').reduce((s, r) => s + r.area, 0);
       expect(covered).toBeGreaterThan(inner);
       expect(covered).toBeLessThan(inner * 1.45);
       // Every point of the roof is under one of its rectangles.
@@ -102,12 +102,12 @@ describe('shell', () => {
   });
 
   it('slopes agree with the height used for the gables, and the eaves hang below the wall', () => {
-    for (const kind of ['quatro', 'duas', 'uma'] as const) {
+    for (const kind of ['hip', 'gable', 'shed'] as const) {
       const roof = { ...defaultLook().roof, kind, eave: 60, pitch: 40 };
       const r: Rect = [0, 0, 1000, 600];
       const points = slopes(r, [r], roof).flat();
       expect(Math.min(...points.map((p) => p[2]))).toBeCloseTo(-24);
-      expect(Math.max(...points.map((p) => p[2]))).toBeCloseTo(kind === 'uma' ? 424 : 120);
+      expect(Math.max(...points.map((p) => p[2]))).toBeCloseTo(kind === 'shed' ? 424 : 120);
       points.filter(([x, y]) => x >= 0 && x <= 1000 && y >= 0 && y <= 600).forEach(([x, y, h]) => expect(roofHeight([r], roof, x, y)).toBeCloseTo(h));
     }
   });
@@ -117,17 +117,17 @@ describe('look in the file', () => {
   it('old files get the default and bad values are replaced', () => {
     const { look: _, ...old } = sampleHouse();
     expect(readHouse(JSON.parse(JSON.stringify(old))).look).toEqual(defaultLook());
-    const odd = readLook({ facade: { kind: 'ouro', color: 'red' }, roof: { kind: 'quatro', pitch: 9e9, tile: 1 }, sun: { month: 2, day: 31, hour: 'x' }, walls: { 'P1|1|': { kind: 'tijolo', color: '#112233' } } });
+    const odd = readLook({ facade: { kind: 'ouro', color: 'red' }, roof: { kind: 'hip', pitch: 9e9, tile: 1 }, sun: { month: 2, day: 31, hour: 'x' }, walls: { 'P1|1|': { kind: 'brick', color: '#112233' } } });
     expect(odd.facade).toEqual(defaultLook().facade);
     expect(odd.roof.pitch).toBe(100);
     expect(odd.sun.day).toBe(28);
     expect(odd.sun.hour).toBe(defaultLook().sun.hour);
-    expect(odd.walls['P1|1|'].kind).toBe('tijolo');
+    expect(odd.walls['P1|1|'].kind).toBe('brick');
   });
 
   it('survives saving and loading', () => {
     const doc = sampleTwoFloors();
-    const next = { ...doc, look: { ...doc.look, walls: { [faceKey('P1', 1, '')]: { kind: 'pedra', color: '#a59c8c' } } }, items: doc.items.map((i) => ({ ...i, color: '#112233' })) };
+    const next = { ...doc, look: { ...doc.look, walls: { [faceKey('P1', 1, '')]: { kind: 'stone', color: '#a59c8c' } } }, items: doc.items.map((i) => ({ ...i, color: '#112233' })) };
     const back = readHouse(JSON.parse(JSON.stringify(next)));
     expect(back.look).toEqual(next.look);
     expect(back.items[0].color).toBe('#112233');
@@ -137,7 +137,7 @@ describe('look in the file', () => {
     const doc = sampleTwoFloors();
     const up = doc.walls.find((w) => w.floor === 1)!;
     const down = doc.walls.find((w) => w.floor === 0)!;
-    const f = { kind: 'tinta', color: '#112233' };
+    const f = { kind: 'paint', color: '#112233' };
     const painted = { ...doc, look: { ...doc.look, walls: { [faceKey(up.id, 1, '')]: f, [faceKey(down.id, 1, '')]: f } } };
     expect(Object.keys(removeItems(painted, new Set([up.id])).look.walls)).toEqual([faceKey(down.id, 1, '')]);
     expect(Object.keys(removeFloor(painted, 1).look.walls)).toEqual([faceKey(down.id, 1, '')]);
@@ -145,7 +145,7 @@ describe('look in the file', () => {
 
   it('paint, sun and furniture colour never change the electrical project', () => {
     const doc = sampleTwoFloors();
-    const next = { ...doc, look: { ...doc.look, sun: { ...doc.look.sun, hour: 3 }, facade: { kind: 'tijolo', color: '#b5644a' } } };
+    const next = { ...doc, look: { ...doc.look, sun: { ...doc.look.sun, hour: 3 }, facade: { kind: 'brick', color: '#b5644a' } } };
     expect(designProject(next)).toEqual(designProject(doc));
   });
 });
@@ -159,7 +159,7 @@ describe('furniture against the wall', () => {
     expect(itemRect(sofa)[1]).toBeCloseTo(w.y1 + w.thick / 2);
     const far = { type: 'sofa', x, y: w.y1 + 250, turn: 0 };
     expect(lean(far, [w])).toEqual(far);
-    expect(lean({ type: 'quadro', x, y: w.y1 + 20, turn: 90 }, [w]).turn).toBe(0);
-    expect(lean({ type: 'quadro', x, y: w.y1 - 20, turn: 90 }, [w]).turn).toBe(180);
+    expect(lean({ type: 'picture', x, y: w.y1 + 20, turn: 90 }, [w]).turn).toBe(0);
+    expect(lean({ type: 'picture', x, y: w.y1 - 20, turn: 90 }, [w]).turn).toBe(180);
   });
 });

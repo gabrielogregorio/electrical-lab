@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { orphaned, removeItems } from './edit';
 import type { HouseDoc } from './model';
 
@@ -31,7 +32,7 @@ export function withFloor(doc: HouseDoc, floor: number, edited: HouseDoc): House
   };
 }
 
-const ordinal = (k: number): string => (k === 0 ? 'Térreo' : `${k}º andar`);
+const ordinal = (k: number): string => (k === 0 ? tr('Ground floor') : tr('Floor {0}', k));
 
 /** New floor on top. `copy` brings the walls, openings and room names of the last one, without the points. */
 export function addFloor(doc: HouseDoc, copy: boolean): HouseDoc {

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { jointKey } from '../board/solder';
@@ -382,7 +383,7 @@ export function Circuit3D({ store, sim, view, focus, board, onJoint, ref }: { st
         scene.current = new Scene3D(holder.current!, store, sim, view);
       }
     } catch {
-      setError('Este navegador está sem WebGL. O esquema continua funcionando.');
+      setError(tr('This browser has no WebGL. The schematic still works.'));
     }
 
     return () => {
@@ -415,21 +416,21 @@ export function Circuit3D({ store, sim, view, focus, board, onJoint, ref }: { st
   return (
     <div className="three">
       <div className="run">
-        <div className="switch" role="tablist" aria-label="Montagem">
-          <button type="button" role="tab" aria-selected={!on} data-tip="As peças soltas, na mesma posição do esquema." onClick={() => change(false)}>Solto</button>
-          <button type="button" role="tab" aria-selected={on} data-tip="As peças em tamanho real, soldadas numa placa com trilhas." onClick={() => change(true)}>Placa</button>
+        <div className="switch" role="tablist" aria-label={tr('Assembly')}>
+          <button type="button" role="tab" aria-selected={!on} data-tip={tr('The loose parts, in the same position as the schematic.')} onClick={() => change(false)}>{tr('Loose')}</button>
+          <button type="button" role="tab" aria-selected={on} data-tip={tr('The parts in real size, soldered on a board with tracks.')} onClick={() => change(true)}>{tr('Board')}</button>
         </div>
-        <button type="button" onClick={() => scene.current?.fit()} data-tip="Mostra tudo.">Enquadrar</button>
-        <button type="button" onClick={() => scene.current?.fit([...store.selection][0])} data-tip="Aproxima a câmera da peça selecionada.">Aproximar da peça</button>
-        {on && <button type="button" aria-pressed={upside} onClick={() => setUpside(!upside)} data-tip="Mostra o outro lado, onde ficam as soldas.">Virar placa</button>}
-        <CheckField label="Nomes" value={names} onChange={setNames} />
-        {on && <CheckField label="Tensão nas trilhas" tip="Pinta as trilhas com a mesma cor de tensão do esquema." value={flow} onChange={setFlow} />}
-        {on && <CheckField label="Só a placa" tip="Esconde as peças para ver as trilhas." value={bare} onChange={setBare} />}
-        <span className="hint">{on ? 'Arraste uma peça para mudar de lugar, ou o vazio para girar a vista. Botão direito desloca, roda aproxima. Clique numa solda para mudar.' : 'Arraste gira, botão direito desloca, roda aproxima. Clique seleciona e opera chaves.'}</span>
+        <button type="button" onClick={() => scene.current?.fit()} data-tip={tr('Shows everything.')}>{tr('Fit')}</button>
+        <button type="button" onClick={() => scene.current?.fit([...store.selection][0])} data-tip={tr('Brings the camera close to the selected part.')}>{tr('Close-up')}</button>
+        {on && <button type="button" aria-pressed={upside} onClick={() => setUpside(!upside)} data-tip={tr('Shows the other side, where the joints are.')}>{tr('Flip board')}</button>}
+        <CheckField label={tr('Names')} value={names} onChange={setNames} />
+        {on && <CheckField label={tr('Voltage on the tracks')} tip={tr('Paints the tracks with the same voltage colour as the schematic.')} value={flow} onChange={setFlow} />}
+        {on && <CheckField label={tr('Board only')} tip={tr('Hides the parts to show the tracks.')} value={bare} onChange={setBare} />}
+        <span className="hint">{on ? tr('Drag a part to move it, or an empty spot to turn the view. Right button pans, wheel zooms. Click a joint to change it.') : tr('Drag turns, right button pans, wheel zooms. Click selects and works the switches.')}</span>
       </div>
-      {error ? <p className="empty">{error}</p> : <div ref={holder} className="stage" data-ready={mounted && board.layout && !board.busy ? 'placa' : undefined} />}
-      {on && board.busy && <p className="working" role="status">Traçando as trilhas…</p>}
-      {on && !board.busy && !board.layout && <p className="working" role="status">{board.tooBig ? 'Este circuito tem peças demais para uma placa só.' : 'Ponha uma peça no esquema para montar a placa.'}</p>}
+      {error ? <p className="empty">{error}</p> : <div ref={holder} className="stage" data-ready={mounted && board.layout && !board.busy ? tr('board') : undefined} />}
+      {on && board.busy && <p className="working" role="status">{tr('Routing the tracks…')}</p>}
+      {on && !board.busy && !board.layout && <p className="working" role="status">{board.tooBig ? tr('This circuit has too many parts for a single board.') : tr('Put a part on the schematic to build the board.')}</p>}
     </div>
   );
 }

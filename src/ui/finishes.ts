@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Finish, Roof } from '../house/look';
 
 /** Patterns are drawn in greys and tinted by the colour of the material. Size in metres of one repetition. */
-const SIZE: Record<string, [number, number]> = { tijolo: [0.96, 0.6], azulejo: [0.6, 0.6], madeira: [0.96, 2.4], concreto: [2.4, 2.4], pedra: [1.8, 1.8], listras: [0.48, 1], taco: [1.2, 2.4], porcelanato: [1.2, 1.2], ladrilho: [0.8, 0.8], carpete: [0.6, 0.6], grama: [2, 2], ceramica: [0.88, 0.8], telhaplana: [1.32, 0.84], metal: [1, 2] };
+const SIZE: Record<string, [number, number]> = { brick: [0.96, 0.6], tile: [0.6, 0.6], wood: [0.96, 2.4], concrete: [2.4, 2.4], stone: [1.8, 1.8], stripes: [0.48, 1], parquet: [1.2, 2.4], porcelain: [1.2, 1.2], checker: [0.8, 0.8], carpet: [0.6, 0.6], grass: [2, 2], clay: [0.88, 0.8], flattile: [1.32, 0.84], metal: [1, 2] };
 const drawn = new Map<string, HTMLCanvasElement>();
 
 function rough(seed: number): () => number {
@@ -34,7 +34,7 @@ function draw(kind: string): HTMLCanvasElement {
   };
   rect(0, 0, w, h, 245);
 
-  if (kind === 'tijolo') {
+  if (kind === 'brick') {
     rect(0, 0, w, h, 252);
 
     for (let row = 0; row < 8; row += 1) {
@@ -44,8 +44,8 @@ function draw(kind: string): HTMLCanvasElement {
     }
 
     speckle(1600, 3, 120, 255, 0.18);
-  } else if (kind === 'azulejo' || kind === 'porcelanato') {
-    const n = kind === 'azulejo' ? 3 : 2;
+  } else if (kind === 'tile' || kind === 'porcelain') {
+    const n = kind === 'tile' ? 3 : 2;
     rect(0, 0, w, h, 196);
 
     for (let a = 0; a < n; a += 1) {
@@ -55,10 +55,10 @@ function draw(kind: string): HTMLCanvasElement {
       }
     }
 
-    if (kind === 'porcelanato') {
+    if (kind === 'porcelain') {
       speckle(500, 5, 200, 255, 0.16);
     }
-  } else if (kind === 'ladrilho') {
+  } else if (kind === 'checker') {
     for (let a = 0; a < 2; a += 1) {
       for (let b = 0; b < 2; b += 1) {
         rect(a * 256, b * 256, 256, 256, (a + b) % 2 ? 128 : 250);
@@ -67,12 +67,12 @@ function draw(kind: string): HTMLCanvasElement {
         g.strokeRect(a * 256, b * 256, 256, 256);
       }
     }
-  } else if (kind === 'madeira' || kind === 'taco') {
-    const n = kind === 'madeira' ? 8 : 6;
+  } else if (kind === 'wood' || kind === 'parquet') {
+    const n = kind === 'wood' ? 8 : 6;
     const s = w / n;
 
     for (let c = 0; c < n; c += 1) {
-      const cut = kind === 'taco' ? r() * h : -9;
+      const cut = kind === 'parquet' ? r() * h : -9;
       const tone = 215 + r() * 32;
       rect(c * s, 0, s, h, tone);
 
@@ -95,9 +95,9 @@ function draw(kind: string): HTMLCanvasElement {
         rect(c * s, cut, s, 2, 110, 0.7);
       }
 
-      rect(c * s, 0, kind === 'madeira' ? 7 : 2, h, 95, 0.75);
+      rect(c * s, 0, kind === 'wood' ? 7 : 2, h, 95, 0.75);
     }
-  } else if (kind === 'concreto') {
+  } else if (kind === 'concrete') {
     for (let k = 0; k < 90; k += 1) {
       const [x, y, q] = [r() * w, r() * h, 40 + r() * 90];
       const v = r() > 0.5 ? 255 : 195;
@@ -112,7 +112,7 @@ function draw(kind: string): HTMLCanvasElement {
     }
 
     speckle(900, 2, 140, 255, 0.2);
-  } else if (kind === 'pedra') {
+  } else if (kind === 'stone') {
     rect(0, 0, w, h, 176);
     const n = 5;
     const s = w / n;
@@ -138,12 +138,12 @@ function draw(kind: string): HTMLCanvasElement {
     }
 
     speckle(1400, 3, 130, 255, 0.16);
-  } else if (kind === 'listras') {
+  } else if (kind === 'stripes') {
     [0, 1].forEach((k) => rect(k * 256, 0, 128, h, 212));
-  } else if (kind === 'carpete' || kind === 'grama') {
+  } else if (kind === 'carpet' || kind === 'grass') {
     rect(0, 0, w, h, 228);
-    speckle(kind === 'grama' ? 9000 : 12000, kind === 'grama' ? 6 : 3, 165, 255, 0.35);
-  } else if (kind === 'ceramica') {
+    speckle(kind === 'grass' ? 9000 : 12000, kind === 'grass' ? 6 : 3, 165, 255, 0.35);
+  } else if (kind === 'clay') {
     for (let row = 0; row < 2; row += 1) {
       for (let c = 0; c < 4; c += 1) {
         const f = g.createLinearGradient(c * 128, 0, (c + 1) * 128, 0);
@@ -159,7 +159,7 @@ function draw(kind: string): HTMLCanvasElement {
       g.fillStyle = shade;
       g.fillRect(0, row * 256, w, 34);
     }
-  } else if (kind === 'telhaplana') {
+  } else if (kind === 'flattile') {
     for (let row = 0; row < 2; row += 1) {
       for (let c = -1; c < 4; c += 1) {
         rect(c * 128 + row * 64, row * 256, 128, 256, 215 + r() * 34);
@@ -185,13 +185,13 @@ function canvasOf(kind: string): HTMLCanvasElement {
   return known;
 }
 
-const GLOSS: Record<string, number> = { azulejo: 0.25, porcelanato: 0.3, ladrilho: 0.45, taco: 0.55, metal: 0.4, concreto: 0.7 };
+const GLOSS: Record<string, number> = { tile: 0.25, porcelain: 0.3, checker: 0.45, parquet: 0.55, metal: 0.4, concrete: 0.7 };
 
 /** Material for geometry whose UVs are in metres. */
 export function surface(f: Finish): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: f.color, roughness: GLOSS[f.kind] ?? 0.92, metalness: f.kind === 'metal' ? 0.35 : 0 });
 
-  if (f.kind !== 'tinta') {
+  if (f.kind !== 'paint') {
     const map = new THREE.CanvasTexture(canvasOf(f.kind));
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = THREE.RepeatWrapping;
@@ -204,4 +204,4 @@ export function surface(f: Finish): THREE.MeshStandardMaterial {
   return m;
 }
 
-export const roofSurface = (r: Roof): THREE.MeshStandardMaterial => surface({ kind: { ceramica: 'ceramica', concreto: 'telhaplana', metal: 'metal' }[r.tile], color: r.color });
+export const roofSurface = (r: Roof): THREE.MeshStandardMaterial => surface({ kind: { clay: 'clay', concrete: 'flattile', metal: 'metal' }[r.tile], color: r.color });

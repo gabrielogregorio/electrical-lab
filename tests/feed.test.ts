@@ -62,7 +62,7 @@ describe('where a point takes its power from', () => {
     expect(p.cuts.some((c) => c.device === dry[0])).toBe(false);
     const boxes = (q: Project): number => q.materials.find((m) => m.item === 'Caixa 4x2 de embutir')!.quantity;
     expect(boxes(p)).toBe(boxes(plain) - 1);
-    expect(p.checks.some((c) => c.target === dry[0] && c.level === 'aviso')).toBe(true);
+    expect(p.checks.some((c) => c.target === dry[0] && c.level === 'warning')).toBe(true);
   });
 
   it('a chain dies with its source, and a loop never reaches the board', () => {
@@ -71,7 +71,7 @@ describe('where a point takes its power from', () => {
     doc = change(change(base, dry[0], { feed: 'path', from: dry[1] }), dry[1], { feed: 'path', from: dry[0] });
     const p = designProject(doc);
     expect(p.dead.size).toBe(2);
-    expect(p.checks.filter((c) => c.level === 'erro' && /sem energia/.test(c.text))).toHaveLength(2);
+    expect(p.checks.filter((c) => c.level === 'error' && /sem energia/.test(c.text))).toHaveLength(2);
     expect(loops(change(base, dry[0], { feed: 'path', from: dry[1] }).devices, dry[1], dry[0])).toBe(true);
     expect(loops(base.devices, dry[1], dry[0])).toBe(false);
   });
@@ -94,7 +94,7 @@ describe('splices', () => {
     const c = circuitOf(p, lights[0])!;
     expect(c).toBe(circuitOf(p, dry[0]));
     expect(c.spliced).toEqual([lights[0]]);
-    expect(wiringNets(doc, c).some((n) => n.role === 'retorno' && n.points.includes(lights[0]))).toBe(true);
+    expect(wiringNets(doc, c).some((n) => n.role === 'switched' && n.points.includes(lights[0]))).toBe(true);
     expect(p.checks.some((q) => q.target === lights[0] && /luz e tomada/.test(q.text))).toBe(true);
     connected(doc, p);
   });
@@ -109,13 +109,13 @@ describe('splices', () => {
     expect(after.given[shower]).toBe(127);
     // A third of the power: (127 / 220)².
     expect(p.loads.get(shower)! / base.devices.find((d) => d.id === shower)!.watts).toBeCloseTo(1 / 3, 2);
-    expect(p.checks.filter((c) => c.target === shower && c.level === 'erro').length).toBeGreaterThanOrEqual(2);
+    expect(p.checks.filter((c) => c.target === shower && c.level === 'error').length).toBeGreaterThanOrEqual(2);
     expect(usage(doc, p).alerts.some((a) => /Ele desarma/.test(a.text))).toBe(true);
   });
 
   it('an outlet on the shower circuit would get 220 V', () => {
     const p = designProject(change(base, dry[0], { feed: 'splice', from: shower }));
-    expect(p.checks.some((c) => c.level === 'erro' && c.target === dry[0] && /220 V e é de 127 V/.test(c.text))).toBe(true);
+    expect(p.checks.some((c) => c.level === 'error' && c.target === dry[0] && /220 V e é de 127 V/.test(c.text))).toBe(true);
   });
 
   it('erasing the source leaves a path automatic and a splice loose', () => {
@@ -238,10 +238,10 @@ it('problems point out loose points, splices and unplugged gadgets', () => {
   const tv = { ...newItem(base, [], Object.keys({ tv: 0 })[0], 200, 200), plug: '' };
   const doc = change(change({ ...base, items: [tv] }, dry[0], { feed: 'off' }), dry[1], { feed: 'splice', from: shower });
   const list = findProblems(doc, designProject(doc));
-  expect(list.filter((q) => q.kind === 'orfao').map((q) => q.target).sort()).toEqual([dry[0], tv.id].sort());
-  expect(list.filter((q) => q.kind === 'emenda').map((q) => q.target)).toEqual([dry[1]]);
-  expect(list.some((q) => q.kind === 'erro' && q.target === dry[1])).toBe(true);
-  expect(findProblems(base, plain).filter((q) => q.kind !== 'aviso')).toEqual([]);
+  expect(list.filter((q) => q.kind === 'orphan').map((q) => q.target).sort()).toEqual([dry[0], tv.id].sort());
+  expect(list.filter((q) => q.kind === 'splice').map((q) => q.target)).toEqual([dry[1]]);
+  expect(list.some((q) => q.kind === 'error' && q.target === dry[1])).toBe(true);
+  expect(findProblems(base, plain).filter((q) => q.kind !== 'warning')).toEqual([]);
 });
 
 describe('joining by hand', () => {
@@ -261,7 +261,7 @@ describe('joining by hand', () => {
     const other = base.devices.find((d) => d.kind === 'switch' && !d.controls.includes(lamp))!.id;
     const doc = join(base, lamp, other)!;
     const p = designProject(doc);
-    const travellers = (h: HouseDoc, q: Project): number => q.circuits.flatMap((c) => wiringNets(h, c)).filter((n) => n.role === 'viajante').length;
+    const travellers = (h: HouseDoc, q: Project): number => q.circuits.flatMap((c) => wiringNets(h, c)).filter((n) => n.role === 'traveler').length;
     expect(travellers(doc, p)).toBe(travellers(base, plain) + 1);
     expect(p.materials.some((m) => /paralelo/.test(m.item))).toBe(true);
     connected(doc, p);
@@ -306,7 +306,7 @@ describe('joining by hand', () => {
       expect(circuitOf(p, lamp)).toBe(circuitOf(p, dry[0]));
       expect(p.conduits.some((e) => e.a === dry[0] && e.b === sw.id)).toBe(true);
       const last = p.conduits.find((e) => e.a === sw.id && e.b === lamp)!;
-      expect(last.wires.map((w) => w.role).sort()).toEqual(['neutro', 'retorno', 'terra']);
+      expect(last.wires.map((w) => w.role).sort()).toEqual(['earth', 'neutral', 'switched']);
       connected(doc, p);
       // Back on the board, the lamp gets its own circuit again.
       const back = designProject(change(doc, sw.id, { feed: 'auto', from: '' }));
@@ -318,7 +318,7 @@ describe('joining by hand', () => {
   it('every outlet gets phase, neutral and earth by default', () => {
     for (const id of outlets) {
       const into = plain.conduits.filter((e) => e.a === id || e.b === id).flatMap((e) => e.wires.filter((w) => w.circuit === circuitOf(plain, id)!.id).map((w) => w.role));
-      expect(into, id).toEqual(expect.arrayContaining(['fase', 'neutro', 'terra']));
+      expect(into, id).toEqual(expect.arrayContaining(['phase', 'neutral', 'earth']));
     }
   });
 
@@ -327,28 +327,28 @@ describe('joining by hand', () => {
       const p = designProject(doc);
       connected(doc, p);
 
-      return (id) => wiringNets(doc, circuitOf(p, id)!).some((n) => n.role === 'terra' && n.points.includes(id));
+      return (id) => wiringNets(doc, circuitOf(p, id)!).some((n) => n.role === 'earth' && n.points.includes(id));
     };
     const rule = (earth: HouseDoc['settings']['earth']): HouseDoc => ({ ...base, settings: { ...base.settings, earth } });
     const none = designProject(rule('none'));
-    expect(none.conduits.flatMap((e) => e.wires).some((w) => w.role === 'terra')).toBe(false);
+    expect(none.conduits.flatMap((e) => e.wires).some((w) => w.role === 'earth')).toBe(false);
     expect(none.materials.some((m) => /verde/.test(m.item))).toBe(false);
     expect(none.checks.filter((c) => /sem terra/.test(c.text))).toHaveLength(1);
     const power = roles(rule('power'));
     expect([power(lights[0]), power(dry[0]), power(shower)]).toEqual([false, true, true]);
-    const one = roles(change(base, dry[0], { wires: { terra: false } }));
+    const one = roles(change(base, dry[0], { wires: { earth: false } }));
     expect([one(dry[0]), one(dry[1])]).toEqual([false, true]);
-    const back = roles(change(rule('none'), dry[0], { wires: { terra: true } }));
+    const back = roles(change(rule('none'), dry[0], { wires: { earth: true } }));
     expect([back(dry[0]), back(dry[1])]).toEqual([true, false]);
   });
 
   it('phase and neutral can be left out too, the check says so, and a switch can get a neutral', () => {
-    const cut = designProject(change(base, dry[0], { wires: { neutro: false } }));
+    const cut = designProject(change(base, dry[0], { wires: { neutral: false } }));
     expect(cut.checks.some((c) => c.target === dry[0] && /sem neutro/.test(c.text))).toBe(true);
     const sw = base.devices.find((d) => d.kind === 'switch')!.id;
-    const smart = readHouse(JSON.parse(JSON.stringify(change(base, sw, { wires: { neutro: true } }))));
+    const smart = readHouse(JSON.parse(JSON.stringify(change(base, sw, { wires: { neutral: true } }))));
     const p = designProject(smart);
-    expect(p.circuits.some((c) => wiringNets(smart, c).some((n) => n.role === 'neutro' && n.points.includes(sw)))).toBe(true);
+    expect(p.circuits.some((c) => wiringNets(smart, c).some((n) => n.role === 'neutral' && n.points.includes(sw)))).toBe(true);
     connected(smart, p);
   });
 

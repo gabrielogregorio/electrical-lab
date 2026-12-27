@@ -1,3 +1,5 @@
+import { csv } from '../csv';
+import { localMark, tr } from '../i18n';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { carry } from './carry';
 import { CATALOG, CATEGORIES, defaults, type PartDef } from '../circuit/catalog';
@@ -22,21 +24,21 @@ import { MenuFilter, matches, CheckField, Dialog, ExportDialog, KeyBar, SelectFi
 
 const Circuit3D = lazy(() => import('./Circuit3D').then((m) => ({ default: m.Circuit3D })));
 
-const KEY = 'bancada.circuito';
-const store = new DocStore<CircuitDoc>(restore(KEY, readCircuit, () => EXAMPLES.find((e) => e.title === 'Pisca-pisca com 555')!.build()), KEY);
+const KEY = 'circuit';
+const store = new DocStore<CircuitDoc>(restore(KEY, readCircuit, () => EXAMPLES.find((e) => e.title === tr('Blinker with a 555'))!.build()), KEY);
 
 const SPEEDS: [string, number, string][] = [
-  ['Tempo real', 1, 'Um segundo do circuito dura um segundo no relógio. Bom para ver um capacitor descarregar.'],
-  ['10×', 10, 'Dez segundos do circuito a cada segundo.'],
-  ['1 min/s', 60, 'Um minuto do circuito a cada segundo.'],
-  ['1 h/s', 3600, 'Uma hora do circuito a cada segundo. Para cargas muito lentas e baterias.'],
+  [tr('Real time'), 1, tr('One second of the circuit lasts one second on the clock. Good for watching a capacitor discharge.')],
+  ['10×', 10, tr('Ten seconds of the circuit every second.')],
+  ['1 min/s', 60, tr('One minute of the circuit every second.')],
+  ['1 h/s', 3600, tr('One hour of the circuit every second. For very slow loads and batteries.')],
 ];
-const AGING: [string, string][] = [['0', 'Só o tempo do circuito'], ['0.25', '15 min por segundo'], ['1', '1 hora por segundo'], ['10', '10 horas por segundo'], ['100', '100 horas por segundo'], ['1000', '1000 horas por segundo']];
+const AGING: [string, string][] = [['0', tr('Only the circuit\'s time')], ['0.25', tr('15 min per second')], ['1', tr('1 hour per second')], ['10', tr('10 hours per second')], ['100', tr('100 hours per second')], ['1000', tr('1000 hours per second')]];
 
 function span(seconds: number): string {
-  const [n, unit] = seconds >= 172800 ? [seconds / 86400, 'dias'] : seconds >= 7200 ? [seconds / 3600, 'h'] : seconds >= 120 ? [seconds / 60, 'min'] : [seconds, 's'];
+  const [n, unit] = seconds >= 172800 ? [seconds / 86400, tr('days')] : seconds >= 7200 ? [seconds / 3600, 'h'] : seconds >= 120 ? [seconds / 60, 'min'] : [seconds, 's'];
 
-  return unit === 's' ? formatValue(n, 's', 3) : `${n.toFixed(1).replace('.', ',')} ${unit}`;
+  return unit === 's' ? formatValue(n, 's', 3) : `${localMark(n.toFixed(1))} ${unit}`;
 }
 
 function PartIcon({ def }: { def: PartDef }): React.ReactNode {
@@ -68,8 +70,8 @@ function Palette({ active, onPick, onDrop }: { active: string; onPick: (type: st
   const found = Object.values(CATALOG).filter((d) => matches(query, `${d.label} ${d.type} ${d.words ?? ''} ${d.category}`));
 
   return (
-    <aside className="palette" aria-label="Componentes">
-      <MenuFilter label="Buscar componente" value={query} onChange={setQuery} />
+    <aside className="palette" aria-label={tr('Components')}>
+      <MenuFilter label={tr('Search component')} value={query} onChange={setQuery} />
       <div className="list">
         {CATEGORIES.map((c) => {
           const items = found.filter((d) => d.category === c);
@@ -86,7 +88,7 @@ function Palette({ active, onPick, onDrop }: { active: string; onPick: (type: st
             </details>
           );
         })}
-        {found.length === 0 && <p className="empty">Nada com “{query}”.</p>}
+        {found.length === 0 && <p className="empty">{tr('Nothing matches “')}{query}”.</p>}
       </div>
     </aside>
   );
@@ -98,9 +100,9 @@ function Reading({ sim, id }: { sim: SimClient; id: string }): React.ReactNode {
 
   return r ? (
     <dl className="stats">
-      <div><dt>Tensão</dt><dd>{formatValue(r.v, 'V', 4)}</dd></div>
-      <div><dt>Corrente</dt><dd>{formatValue(r.i, 'A', 4)}</dd></div>
-      <div><dt>Potência</dt><dd>{formatValue(r.p, 'W', 4)}</dd></div>
+      <div><dt>{tr('Voltage')}</dt><dd>{formatValue(r.v, 'V', 4)}</dd></div>
+      <div><dt>{tr('Current')}</dt><dd>{formatValue(r.i, 'A', 4)}</dd></div>
+      <div><dt>{tr('Power')}</dt><dd>{formatValue(r.p, 'W', 4)}</dd></div>
     </dl>
   ) : null;
 }
@@ -117,9 +119,9 @@ function Nameplate({ sim, part }: { sim: SimClient; part: Part }): React.ReactNo
   }
 
   return (
-    <section className="plate" aria-label="Nominal e agora">
+    <section className="plate" aria-label={tr('Rated and now')}>
       <table>
-        <thead><tr><th data-tip="O que a peça mede ou aguenta."> </th><th className="n" data-tip="Valor em que a peça trabalha bem.">Ideal</th><th className="n" data-tip="Passando disto ela esquenta demais ou rompe.">Máximo</th><th className="n" data-tip="Valor neste instante da simulação.">Agora</th></tr></thead>
+        <thead><tr><th data-tip={tr('What the part measures or withstands.')}> </th><th className="n" data-tip={tr('Value at which the part works well.')}>Ideal</th><th className="n" data-tip={tr('Beyond this it overheats or breaks.')}>{tr('Maximum')}</th><th className="n" data-tip={tr('Value at this moment of the simulation.')}>{tr('Now')}</th></tr></thead>
         <tbody>{rating.limits(part.props).map((l) => {
           const now = pins ? l.read(pins.v, pins.i, part.props) : null;
           const share = now !== null && l.max ? now / l.max : 0;
@@ -135,12 +137,12 @@ function Nameplate({ sim, part }: { sim: SimClient; part: Part }): React.ReactNo
         })}</tbody>
       </table>
       {h && (h.failure > 0
-        ? <p className="alert" role="alert">Esta peça {failureText(part.type, part.props, h)}.</p>
+        ? <p className="alert" role="alert">{tr('This part ')}{failureText(part.type, part.props, h)}.</p>
         : <dl className="stats">
-            <div data-tip="Quanto do limite térmico está em uso, já contando o tempo para esquentar. Acima de 100% ela começa a estragar."><dt>Esforço</dt><dd>{Math.round(h.strain * 100)}%</dd></div>
-            {(rating.life || part.props.life !== undefined) && <div data-tip="Parte da vida útil que já foi embora."><dt>{part.type === 'battery' ? 'Carga usada' : 'Desgaste'}</dt><dd>{(h.wear * 100).toFixed(h.wear < 0.01 ? 3 : 1).replace('.', ',')}%</dd></div>}
+            <div data-tip={tr('How much of the thermal limit is in use, including the time it takes to heat up. Above 100% it starts to degrade.')}><dt>{tr('Stress')}</dt><dd>{Math.round(h.strain * 100)}%</dd></div>
+            {(rating.life || part.props.life !== undefined) && <div data-tip={tr('Share of the lifetime already gone.')}><dt>{part.type === 'battery' ? tr('Charge used') : tr('Wear')}</dt><dd>{localMark((h.wear * 100).toFixed(h.wear < 0.01 ? 3 : 1))}%</dd></div>}
           </dl>)}
-      {h && (h.failure > 0 || h.wear > 0.001) && <button type="button" onClick={() => sim.repair(part.id)} data-tip="Põe uma peça nova, igual, no mesmo lugar.">Trocar peça</button>}
+      {h && (h.failure > 0 || h.wear > 0.001) && <button type="button" onClick={() => sim.repair(part.id)} data-tip={tr('Puts a new, identical part in the same place.')}>{tr('Replace part')}</button>}
     </section>
   );
 }
@@ -162,9 +164,9 @@ function Charge({ sim, part }: { sim: SimClient; part: Part }): React.ReactNode 
 
   return (
     <dl className="stats">
-      <div data-tip="Metade da capacitância vezes a tensão ao quadrado."><dt>Energia guardada</dt><dd>{formatValue(0.5 * c * v * v, 'J', 3)}</dd></div>
-      <div data-tip="Volts por segundo neste instante: corrente dividida pela capacitância."><dt>{emptying ? 'Descarregando' : 'Carregando'}</dt><dd>{formatValue(Math.abs(i / c), 'V/s', 3)}</dd></div>
-      {emptying && Number.isFinite(tau) && <div data-tip="Uma constante de tempo leva a tensão a 37%. Com cinco, sobra menos de 1%."><dt>Quase vazio em</dt><dd>{span(5 * tau)}</dd></div>}
+      <div data-tip={tr('Half the capacitance times the voltage squared.')}><dt>{tr('Stored energy')}</dt><dd>{formatValue(0.5 * c * v * v, 'J', 3)}</dd></div>
+      <div data-tip={tr('Volts per second right now: current divided by the capacitance.')}><dt>{emptying ? tr('Discharging') : tr('Charging')}</dt><dd>{formatValue(Math.abs(i / c), 'V/s', 3)}</dd></div>
+      {emptying && Number.isFinite(tau) && <div data-tip={tr('One time constant takes the voltage to 37%. After five, less than 1% is left.')}><dt>{tr('Nearly empty in')}</dt><dd>{span(5 * tau)}</dd></div>}
     </dl>
   );
 }
@@ -209,10 +211,10 @@ function Burnt({ sim, show }: { sim: SimClient; show: (id: string) => void }): R
 
   return (
     <p className="burnt" role="alert">
-      <span><strong>{ids[0]}</strong> {part && h ? failureText(part.type, part.props, h) : 'queimou'}.{ids.length > 1 ? ` Mais ${ids.length - 1}: ${ids.slice(1, 6).join(', ')}${ids.length > 6 ? '…' : ''}.` : ''}</span>
-      <button type="button" onClick={() => show(ids[0])}>Ver peça</button>
-      <button type="button" onClick={() => sim.repair(ids[0])}>Trocar peça</button>
-      {ids.length > 1 && <button type="button" onClick={() => sim.repair()}>Trocar todas</button>}
+      <span><strong>{ids[0]}</strong> {part && h ? failureText(part.type, part.props, h) : tr('burned')}.{ids.length > 1 ? tr(' {0} more: {1}{2}.', ids.length - 1, ids.slice(1, 6).join(', '), ids.length > 6 ? '…' : '') : ''}</span>
+      <button type="button" onClick={() => show(ids[0])}>{tr('See part')}</button>
+      <button type="button" onClick={() => sim.repair(ids[0])}>{tr('Replace part')}</button>
+      {ids.length > 1 && <button type="button" onClick={() => sim.repair()}>{tr('Replace all')}</button>}
     </p>
   );
 }
@@ -233,22 +235,22 @@ function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: Circuit
 
   if (picked.length + wires.length === 0) {
     return board ? <BoardPanel store={store} board={board} sim={sim} /> : (
-      <aside className="inspector" aria-label="Propriedades">
-        <h2>Circuito</h2>
-        <TextField label="Nome" value={doc.name} onChange={(name) => store.commit({ ...doc, name })} />
-        <ValueField label="Nível lógico alto" tip="Tensão que as portas lógicas usam para o 1." unit="V" value={doc.logicVoltage} min={1} max={24} onChange={(logicVoltage) => store.commit({ ...doc, logicVoltage })} />
-        <ValueField label="Passo máximo (0 = automático)" tip="Maior salto de tempo entre dois cálculos. Menor é mais preciso e mais lento." unit="s" value={doc.maxStep} min={0} onChange={(maxStep) => store.commit({ ...doc, maxStep })} />
-        <CheckField label="Partir do ponto de operação DC" tip="Começa com capacitores já carregados, como se o circuito estivesse ligado há muito tempo." value={doc.steady} onChange={(steady) => {
+      <aside className="inspector" aria-label={tr('Properties')}>
+        <h2>{tr('Circuit')}</h2>
+        <TextField label={tr('Name')} value={doc.name} onChange={(name) => store.commit({ ...doc, name })} />
+        <ValueField label={tr('Logic high level')} tip={tr('Voltage the logic gates use for 1.')} unit="V" value={doc.logicVoltage} min={1} max={24} onChange={(logicVoltage) => store.commit({ ...doc, logicVoltage })} />
+        <ValueField label={tr('Maximum step (0 = automatic)')} tip={tr('Largest jump in time between two calculations. Smaller is more accurate and slower.')} unit="s" value={doc.maxStep} min={0} onChange={(maxStep) => store.commit({ ...doc, maxStep })} />
+        <CheckField label={tr('Start from the DC operating point')} tip={tr('Starts with the capacitors already charged, as if the circuit had been on for a long time.')} value={doc.steady} onChange={(steady) => {
           const next = { ...doc, steady };
           store.commit(next);
           sim.sync(next, true);
         }} />
-        <h3>Queima e desgaste</h3>
-        <CheckField label="Peças podem queimar" tip="Desligado, tudo é ideal e aguenta qualquer valor." value={doc.burn} onChange={(burn) => store.commit({ ...doc, burn })} />
-        <CheckField label="Esquentar no tempo da tela" tip="Em câmera lenta uma peça levaria horas para queimar. Ligado, ela esquenta no ritmo do seu relógio." value={doc.screenHeat} onChange={(screenHeat) => store.commit({ ...doc, screenHeat })} />
-        <SelectField label="Envelhecimento" tip="Acelera só o desgaste, para ver em segundos o que leva meses." value={String(doc.aging)} options={AGING} onChange={(v) => store.commit({ ...doc, aging: Number(v) })} />
-        <button type="button" onClick={() => sim.repair()} data-tip="Zera queimas e desgaste do circuito inteiro.">Trocar todas as peças</button>
-        <p className="hint">{doc.parts.length} componentes, {doc.wires.length} fios. Clique em um componente à esquerda e depois na área de desenho.</p>
+        <h3>{tr('Burning and wear')}</h3>
+        <CheckField label={tr('Parts can burn')} tip={tr('When off, everything is ideal and withstands any value.')} value={doc.burn} onChange={(burn) => store.commit({ ...doc, burn })} />
+        <CheckField label={tr('Heat up in screen time')} tip={tr('In slow motion a part would take hours to burn. When on, it heats up at the pace of your clock.')} value={doc.screenHeat} onChange={(screenHeat) => store.commit({ ...doc, screenHeat })} />
+        <SelectField label={tr('Ageing')} tip={tr('Speeds up only the wear, to see in seconds what takes months.')} value={String(doc.aging)} options={AGING} onChange={(v) => store.commit({ ...doc, aging: Number(v) })} />
+        <button type="button" onClick={() => sim.repair()} data-tip={tr('Clears the burns and wear of the whole circuit.')}>{tr('Replace all parts')}</button>
+        <p className="hint">{doc.parts.length}{tr(' components, ')}{doc.wires.length}{tr(' wires. Click a component on the left and then the drawing area.')}</p>
       </aside>
     );
   }
@@ -257,9 +259,9 @@ function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: Circuit
     const wire = picked.length === 0 && wires.length === 1 ? wires[0] : null;
 
     return (
-      <aside className="inspector" aria-label="Propriedades">
-        <h2>{wire ? 'Fio' : `${picked.length + wires.length} itens`}</h2>
-        {wire && <button type="button" disabled={full} onClick={() => addScope({ kind: 'point', x: wire.x1, y: wire.y1 })}>Ver tensão deste nó</button>}
+      <aside className="inspector" aria-label={tr('Properties')}>
+        <h2>{wire ? tr('Wire') : tr('{0} items', picked.length + wires.length)}</h2>
+        {wire && <button type="button" disabled={full} onClick={() => addScope({ kind: 'point', x: wire.x1, y: wire.y1 })}>{tr('See this node\'s voltage')}</button>}
         <Actions view={view} />
       </aside>
     );
@@ -273,12 +275,12 @@ function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: Circuit
   const model = def.models?.find(([, props]) => Object.entries(props).every(([k, v]) => part.props[k] === v))?.[0] ?? '';
 
   return (
-    <aside className="inspector" aria-label="Propriedades">
+    <aside className="inspector" aria-label={tr('Properties')}>
       <h2 data-tip={PART_HELP[part.type]}>{def.label} <code>{part.id}</code></h2>
       <Reading sim={sim} id={part.id} />
       <Charge sim={sim} part={part} />
       {board && <BoardPart store={store} part={part} joint={joint} turn={turn} />}
-      {def.models && <SelectField label="Modelo" tip="Preenche as especificações com valores típicos desse modelo. Depois você pode mudar cada uma." value={model} options={[['', 'Personalizado'], ...def.models.map(([name]): [string, string] => [name, name])]} onChange={(name) => {
+      {def.models && <SelectField label={tr('Model')} tip={tr('Fills the ratings with typical values for this model. You can change each one afterwards.')} value={model} options={[['', tr('Custom')], ...def.models.map(([name]): [string, string] => [name, name])]} onChange={(name) => {
         const found = def.models!.find(([n]) => n === name);
 
         if (found) {
@@ -289,18 +291,18 @@ function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: Circuit
       <Nameplate sim={sim} part={part} />
       {limits.length > 0 && (
         <details>
-          <summary data-tip="Mude o que a peça aguenta. São valores típicos: confira no datasheet.">Especificações: o que aguenta</summary>
-          <div className="stack">{limits.map((p) => <PropField key={p.key} part={part} def={p} set={set} />)}<p className="hint">Valores típicos. Confira no datasheet da peça que você tem.</p></div>
+          <summary data-tip={tr('Change what the part withstands. These are typical values: check the datasheet.')}>{tr('Ratings: what it withstands')}</summary>
+          <div className="stack">{limits.map((p) => <PropField key={p.key} part={part} def={p} set={set} />)}<p className="hint">{tr('Typical values. Check the datasheet of the part you have.')}</p></div>
         </details>
       )}
       {pins === 2 && (
         <div className="row">
-          <button type="button" disabled={full} onClick={() => addScope({ kind: 'voltage', part: part.id })}>Ver tensão</button>
-          <button type="button" disabled={full} onClick={() => addScope({ kind: 'current', part: part.id })}>Ver corrente</button>
+          <button type="button" disabled={full} onClick={() => addScope({ kind: 'voltage', part: part.id })}>{tr('See voltage')}</button>
+          <button type="button" disabled={full} onClick={() => addScope({ kind: 'current', part: part.id })}>{tr('See current')}</button>
         </div>
       )}
-      {pins !== 2 && pins > 0 && <p className="hint">Para ver no osciloscópio, selecione um fio ligado a este componente.</p>}
-      <button type="button" onClick={() => see3d(part.id)}>Ver em 3D</button>
+      {pins !== 2 && pins > 0 && <p className="hint">{tr('To see it on the oscilloscope, select a wire connected to this component.')}</p>}
+      <button type="button" onClick={() => see3d(part.id)}>{tr('See in 3D')}</button>
       <Actions view={view} />
     </aside>
   );
@@ -309,10 +311,10 @@ function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: Circuit
 function Actions({ view }: { view: () => CircuitView | null }): React.ReactNode {
   return (
     <div className="row">
-      <button type="button" onClick={() => view()?.rotate()}>Girar</button>
-      <button type="button" onClick={() => view()?.flip()}>Espelhar</button>
-      <button type="button" onClick={() => view()?.duplicate()}>Duplicar</button>
-      <button type="button" className="danger" onClick={() => view()?.erase()}>Apagar</button>
+      <button type="button" onClick={() => view()?.rotate()}>{tr('Turn')}</button>
+      <button type="button" onClick={() => view()?.flip()}>{tr('Mirror')}</button>
+      <button type="button" onClick={() => view()?.duplicate()}>{tr('Duplicate')}</button>
+      <button type="button" className="danger" onClick={() => view()?.erase()}>{tr('Delete')}</button>
     </div>
   );
 }
@@ -328,9 +330,9 @@ function Status({ sim, text }: { sim: SimClient; text: string }): React.ReactNod
 
   return (
     <p className="status">
-      <span>{text || 'Passe o mouse em um fio ou componente para ler tensão e corrente.'}</span>
-      {open > 0 && <span className="warn">{open} {open === 1 ? 'terminal solto' : 'terminais soltos'}</span>}
-      {f && <span className="mono">t = {formatValue(f.time, 's', 4)} · {sim.running ? `${formatValue(f.rate, 's/s', 2)}` : 'pausado'} · {sim.extraction.net.nodeCount} nós</span>}
+      <span>{text || tr('Hover a wire or a component to read voltage and current.')}</span>
+      {open > 0 && <span className="warn">{open} {open === 1 ? tr('loose terminal') : tr('loose terminals')}</span>}
+      {f && <span className="mono">t = {formatValue(f.time, 's', 4)} · {sim.running ? `${formatValue(f.rate, 's/s', 2)}` : tr('paused')} · {sim.extraction.net.nodeCount}{tr(' nodes')}</span>}
     </p>
   );
 }
@@ -351,7 +353,7 @@ export function CircuitApp(): React.ReactNode {
   const [notice, setNotice] = useState('');
   const running = useSyncExternalStore(sim.subscribe, () => sim.running);
   const three = useRef<Handle3D>(null);
-  const [mode, setMode] = useState<'esquema' | '3d'>('esquema');
+  const [mode, setMode] = useState<'schematic' | '3d'>('schematic');
   const [focus, setFocus] = useState('');
   const [get] = useState(() => (): CircuitView | null => view.current);
   const see3d = (id: string): void => {
@@ -368,7 +370,7 @@ export function CircuitApp(): React.ReactNode {
     }
 
     if (!three.current) {
-      throw new Error('a vista 3D não abriu.');
+      throw new Error(tr('the 3D view didn\'t open.'));
     }
 
     await new Promise((done) => window.setTimeout(done, 200));
@@ -411,7 +413,7 @@ export function CircuitApp(): React.ReactNode {
     setPanel(null);
   };
 
-  const save = (): void => download(`${slug(doc.name)}.circuito.json`, JSON.stringify(store.doc, null, 1));
+  const save = (): void => download(`${slug(doc.name)}.circuit.json`, JSON.stringify(store.doc, null, 1));
 
   const open = async (): Promise<void> => {
     const text = await pickFile();
@@ -421,7 +423,7 @@ export function CircuitApp(): React.ReactNode {
         load(readCircuit(JSON.parse(text)));
         setNotice('');
       } catch (e) {
-        setNotice(e instanceof SyntaxError ? 'O arquivo não é um JSON válido.' : (e as Error).message);
+        setNotice(e instanceof SyntaxError ? tr('The file is not valid JSON.') : (e as Error).message);
       }
     }
   };
@@ -462,109 +464,108 @@ export function CircuitApp(): React.ReactNode {
   const onBoard = mode === '3d' && doc.board.on;
   const rows: KeyRow[] = [
     ...(mode === '3d' ? ([
-      ...(onBoard ? [['Arrastar peça', 'muda de lugar na placa'], ['Clique na solda', 'mostra os pinos da peça'], ['R', 'gira a peça na placa', () => three.current?.turn()]] : []),
-      ['Clique', 'seleciona; em chave, liga e desliga'],
-      ['Arrastar no vazio', 'gira a vista'],
-      ['Botão direito', 'desloca a vista'],
-      ['Roda', 'aproxima e afasta'],
-      ['Delete', 'apaga a peça', () => get()?.erase()],
+      ...(onBoard ? [[tr('Drag a part'), tr('moves it on the board')], [tr('Click a joint'), tr('shows the pins of the part')], ['R', tr('turns the part on the board'), () => three.current?.turn()]] : []),
+      [tr('Click'), tr('selects; on a switch, turns it on and off')],
+      [tr('Drag an empty spot'), tr('turns the view')],
+      [tr('Right button'), tr('pans the view')],
+      [tr('Wheel'), tr('zooms in and out')],
+      ['Delete', tr('deletes the part'), () => get()?.erase()],
     ] as KeyRow[]) : ([
-    ['Clique', 'seleciona; em chave ou entrada lógica, liga e desliga'],
-    ['Arrastar peça', 'move, com os fios junto'],
-    ['Arrastar de um terminal', 'puxa um fio'],
-    ['Arrastar no vazio', 'seleciona por área'],
-    ['Shift + clique', 'soma à seleção'],
-    ['Botão direito ou do meio', 'arrasta a vista'],
-    ['Roda', 'zoom'],
-    ['Ctrl+X', 'recorta', () => get()?.cut()],
-    ['Ctrl+A', 'seleciona tudo', () => get()?.selectAll()],
+    [tr('Click'), tr('selects; on a switch or logic input, turns it on and off')],
+    [tr('Drag a part'), tr('moves it, wires included')],
+    [tr('Drag from a terminal'), tr('pulls a wire')],
+    [tr('Drag an empty spot'), tr('selects by area')],
+    [tr('Shift + click'), tr('adds to the selection')],
+    [tr('Right or middle button'), tr('drags the view')],
+    [tr('Wheel'), 'zoom'],
+    ['Ctrl+X', tr('cuts it out'), () => get()?.cut()],
+    ['Ctrl+A', tr('selects everything'), () => get()?.selectAll()],
     ] as KeyRow[])),
-    ['Ctrl+Z', 'desfaz', () => store.undo()],
-    ['Ctrl+Y', 'refaz', () => store.redo()],
-    ['Espaço', 'roda ou pausa', () => sim.setRunning(!running)],
-    ['.', 'avança um passo', () => sim.step()],
-    ['Ctrl+S', 'salva em arquivo', save],
-    ['Esc', 'cancela', () => get()?.cancel()],
+    ['Ctrl+Z', tr('undoes'), () => store.undo()],
+    ['Ctrl+Y', tr('redoes'), () => store.redo()],
+    [tr('Space'), tr('runs or pauses'), () => sim.setRunning(!running)],
+    ['.', tr('advances one step'), () => sim.step()],
+    ['Ctrl+S', tr('saves to a file'), save],
+    ['Esc', tr('cancels'), () => get()?.cancel()],
   ];
   const name = slug(doc.name);
-  const comma = (v: number): string => String(v).replace('.', ',');
   const exports: ExportRow[] = [
-    { label: 'Projeto (JSON)', text: 'O circuito completo, para abrir de novo aqui.', run: save },
-    { label: 'Imagem do esquema (PNG)', text: 'O desenho, para colar em documento.', run: async () => download(`${name}.png`, await view.current!.picture()) },
-    { label: 'Imagem 3D (PNG)', text: 'A vista 3D do ângulo em que está.', run: async () => download(`${name}-3d.png`, await (await in3d()).png()) },
-    { label: 'Modelo 3D (GLB)', text: 'As peças em três dimensões, para Blender e outros visualizadores.', run: async () => download(`${name}.glb`, await (await in3d()).glb()) },
-    { label: 'Lista de peças (CSV)', text: 'Cada componente com seus valores, para planilha.', run: () => download(`${name}-pecas.csv`, `\ufeff${['Peça;Tipo;Valores', ...doc.parts.filter((p) => p.type !== 'text').map((p) => `${p.id};${CATALOG[p.type].label};${CATALOG[p.type].props.filter((q) => q.kind !== 'memory').map((q) => `${q.label}: ${typeof p.props[q.key] === 'number' ? formatValue(Number(p.props[q.key]), q.unit ?? '') : String(p.props[q.key] ?? q.def)}`).join(', ').replace(/;/g, ',')}`)].join('\r\n')}`, 'text/csv') },
-    { label: 'Osciloscópio (CSV)', text: 'Tempo, mínimo e máximo de cada canal na janela atual.', run: () => {
+    { label: tr('Project (JSON)'), text: tr('The complete circuit, to open here again.'), run: save },
+    { label: tr('Schematic image (PNG)'), text: tr('The drawing, to paste into a document.'), run: async () => download(`${name}.png`, await view.current!.picture()) },
+    { label: tr('3D image (PNG)'), text: tr('The 3D view from its current angle.'), run: async () => download(`${name}-3d.png`, await (await in3d()).png()) },
+    { label: tr('3D model (GLB)'), text: tr('The parts in three dimensions, for Blender and other viewers.'), run: async () => download(`${name}.glb`, await (await in3d()).glb()) },
+    { label: tr('Part list (CSV)'), text: tr('Each component with its values, for a spreadsheet.'), run: () => download(`${name}-${tr('parts')}.csv`, csv([[tr('Part'), tr('Type'), tr('Values')], ...doc.parts.filter((p) => p.type !== 'text').map((p) => [p.id, CATALOG[p.type].label, CATALOG[p.type].props.filter((q) => q.kind !== 'memory').map((q) => `${q.label}: ${typeof p.props[q.key] === 'number' ? formatValue(Number(p.props[q.key]), q.unit ?? '') : String(p.props[q.key] ?? q.def)}`).join('; ')])]), 'text/csv') },
+    { label: tr('Oscilloscope (CSV)'), text: tr('Time, minimum and maximum of each channel in the current window.'), run: () => {
       if (sim.traces.length === 0) {
-        throw new Error('nenhum canal ligado. Selecione uma peça e use Ver tensão.');
+        throw new Error(tr('no channel connected. Select a part and use See voltage.'));
       }
 
-      download(`${name}-osciloscopio.csv`, `\ufeff${['Canal;Tempo (s);Mínimo;Máximo', ...sim.traces.flatMap((t) => Array.from({ length: t.samples.length / 3 }, (_, k) => [t.label, ...t.samples.slice(3 * k, 3 * k + 3).map(comma)].join(';')))].join('\r\n')}`, 'text/csv');
+      download(`${name}-${tr('oscilloscope')}.csv`, csv([[tr('Channel'), tr('Time (s)'), tr('Minimum'), tr('Maximum')], ...sim.traces.flatMap((t) => Array.from({ length: t.samples.length / 3 }, (_, k): (string | number)[] => [t.label, ...t.samples.slice(3 * k, 3 * k + 3)]))]), 'text/csv');
     } },
-    { label: 'Netlist SPICE (.cir)', text: 'SPICE é o formato de texto que os simuladores profissionais leem, como LTspice e ngspice. Leva as ligações e os valores, sem o desenho.', run: () => download(`${name}.cir`, toSpice(extract(doc).net, doc.name), 'text/plain') },
+    { label: 'Netlist SPICE (.cir)', text: tr('SPICE is the text format professional simulators read, such as LTspice and ngspice. It takes the connections and values, without the drawing.'), run: () => download(`${name}.cir`, toSpice(extract(doc).net, doc.name), 'text/plain') },
   ];
   const groups = useMemo(() => [...new Set(EXAMPLES.map((e) => e.group))], []);
 
   return (
     <div className="app circuit">
       <header className="top">
-        <h1>Bancada</h1>
-        <ModuleTabs current="circuitos" />
+        <h1>{tr('Electrical Lab')}</h1>
+        <ModuleTabs current="circuits" />
         <div className="menu">
-          <button type="button" data-tip="Começa um circuito vazio. Desfazer traz o atual de volta." onClick={() => load(emptyCircuit())}>Novo</button>
-          <button type="button" data-tip="Abre um circuito salvo em arquivo .circuito.json." onClick={() => void open()}>Abrir</button>
-          <button type="button" data-tip="Baixa o circuito em arquivo (Ctrl+S). O navegador também guarda sozinho o último estado." onClick={save}>Salvar</button>
-          <button type="button" data-tip="Imagem, 3D, lista de peças, dados do osciloscópio e SPICE." onClick={() => setPanel('export')}>Exportar</button>
-          <button type="button" data-tip="Circuitos prontos para rodar e mexer." onClick={() => setPanel('examples')}>Exemplos</button>
+          <button type="button" data-tip={tr('Starts an empty circuit. Undo brings the current one back.')} onClick={() => load(emptyCircuit())}>{tr('New')}</button>
+          <button type="button" data-tip={tr('Opens a circuit saved as a .circuit.json file.')} onClick={() => void open()}>{tr('Open')}</button>
+          <button type="button" data-tip={tr('Downloads the circuit as a file (Ctrl+S). The browser also keeps the last state by itself.')} onClick={save}>{tr('Save')}</button>
+          <button type="button" data-tip={tr('Image, 3D, part list, oscilloscope data and SPICE.')} onClick={() => setPanel('export')}>{tr('Export')}</button>
+          <button type="button" data-tip={tr('Circuits ready to run and change.')} onClick={() => setPanel('examples')}>{tr('Examples')}</button>
           <span className="gap" />
-          <button type="button" disabled={!store.canUndo} data-tip="Desfazer (Ctrl+Z)" onClick={() => store.undo()}>Desfazer</button>
-          <button type="button" disabled={!store.canRedo} data-tip="Refazer (Ctrl+Y)" onClick={() => store.redo()}>Refazer</button>
+          <button type="button" disabled={!store.canUndo} data-tip={tr('Undo (Ctrl+Z)')} onClick={() => store.undo()}>{tr('Undo')}</button>
+          <button type="button" disabled={!store.canRedo} data-tip={tr('Redo (Ctrl+Y)')} onClick={() => store.redo()}>{tr('Redo')}</button>
           <span className="gap" />
-          <button type="button" data-tip="Resposta em frequência: quanto o circuito amplifica ou corta em cada frequência, e quanto atrasa. Serve para filtros e amplificadores." onClick={() => setPanel('bode')}>Bode</button>
-          <button type="button" data-tip="Varia uma fonte aos poucos e desenha o que acontece com uma tensão. Mostra a curva de um diodo ou de um transistor." onClick={() => setPanel('sweep')}>Varredura DC</button>
-          <button type="button" data-tip="Testa todas as combinações de 0 e 1 das entradas lógicas e lista as saídas." onClick={() => setPanel('truth')}>Tabela verdade</button>
+          <button type="button" data-tip={tr('Frequency response: how much the circuit amplifies or cuts at each frequency, and how much it lags. Good for filters and amplifiers.')} onClick={() => setPanel('bode')}>Bode</button>
+          <button type="button" data-tip={tr('Sweeps a source little by little and plots what happens to a voltage. Shows the curve of a diode or a transistor.')} onClick={() => setPanel('sweep')}>{tr('DC sweep')}</button>
+          <button type="button" data-tip={tr('Tests every combination of 0 and 1 on the logic inputs and lists the outputs.')} onClick={() => setPanel('truth')}>{tr('Truth table')}</button>
         </div>
       </header>
-      {notice && <p className="notice" role="alert">{notice} <button type="button" onClick={() => setNotice('')}>Entendi</button></p>}
+      {notice && <p className="notice" role="alert">{notice} <button type="button" onClick={() => setNotice('')}>{tr('Got it')}</button></p>}
       <Palette active={tool.kind === 'place' ? tool.type : ''} onPick={(type) => get()?.setTool({ kind: 'place', type, rot: 0, flip: false })} onDrop={() => get()?.setTool({ kind: 'select' })} />
       <main>
         <div className="run">
-          <div className="switch" role="tablist" aria-label="Vista do circuito">
-            <button type="button" role="tab" aria-selected={mode === 'esquema'} onClick={() => setMode('esquema')}>Esquema</button>
-            <button type="button" role="tab" aria-selected={mode === '3d'} data-tip="As mesmas peças em três dimensões, funcionando." onClick={() => setMode('3d')}>3D</button>
+          <div className="switch" role="tablist" aria-label={tr('Circuit view')}>
+            <button type="button" role="tab" aria-selected={mode === 'schematic'} onClick={() => setMode('schematic')}>{tr('Schematic')}</button>
+            <button type="button" role="tab" aria-selected={mode === '3d'} data-tip={tr('The same parts in three dimensions, working.')} onClick={() => setMode('3d')}>3D</button>
           </div>
-          <button type="button" className="primary" data-tip="Roda ou pausa a simulação (Espaço)." onClick={() => sim.setRunning(!running)}>{running ? 'Pausar' : 'Rodar'}</button>
-          <button type="button" disabled={running} data-tip="Avança um cálculo por vez (tecla ponto). Precisa estar pausado." onClick={() => sim.step()}>Passo</button>
-          <button type="button" data-tip="Volta ao tempo zero, com peças novas e capacitores no valor inicial." onClick={() => sim.sync(doc, true)}>Reiniciar</button>
-          <label data-tip="Tempo do circuito que passa a cada segundo do relógio. Um 555 pede câmera lenta; um capacitor grande pede pressa.">
-            Velocidade
+          <button type="button" className="primary" data-tip={tr('Runs or pauses the simulation (Space).')} onClick={() => sim.setRunning(!running)}>{running ? tr('Pause') : tr('Run')}</button>
+          <button type="button" disabled={running} data-tip={tr('Advances one calculation at a time (period key). It must be paused.')} onClick={() => sim.step()}>{tr('Step')}</button>
+          <button type="button" data-tip={tr('Back to time zero, with new parts and capacitors at their initial value.')} onClick={() => sim.sync(doc, true)}>{tr('Restart')}</button>
+          <label data-tip={tr('Circuit time that passes in each second of the clock. A 555 asks for slow motion; a large capacitor asks for speed.')}>
+            {tr('Speed')}
             <input type="range" min={-7} max={4} step={0.1} value={Math.log10(doc.speed)} onChange={(e) => store.commit({ ...doc, speed: Number((10 ** Number(e.target.value)).toPrecision(2)) }, true)} />
             <output>{formatValue(doc.speed, 's/s', 2)}</output>
           </label>
           {SPEEDS.map(([name, speed, tip]) => <button key={name} type="button" aria-pressed={doc.speed === speed} data-tip={tip} onClick={() => pace(speed)}>{name}</button>)}
         </div>
-        {mode === 'esquema' && (
-          <div className="run tools" role="toolbar" aria-label="Edição">
-            <button type="button" aria-pressed={tool.kind === 'select'} data-tip="Clique seleciona, arrastar move. Puxe de um terminal para fazer um fio." onClick={() => get()?.setTool({ kind: 'select' })}>Selecionar <kbd aria-hidden="true">V</kbd></button>
-            <button type="button" aria-pressed={tool.kind === 'wire'} data-tip="Clique onde o fio começa e onde termina." onClick={() => get()?.setTool({ kind: 'wire' })}>Fio <kbd aria-hidden="true">W</kbd></button>
-            <button type="button" aria-pressed={tool.kind === 'cut'} data-tip="Clique num trecho para apagar só ele, ou arraste atravessando vários fios. As peças ficam." onClick={() => get()?.setTool({ kind: 'cut' })}>Cortar fio <kbd aria-hidden="true">K</kbd></button>
+        {mode === 'schematic' && (
+          <div className="run tools" role="toolbar" aria-label={tr('Editing')}>
+            <button type="button" aria-pressed={tool.kind === 'select'} data-tip={tr('Click selects, dragging moves. Pull from a terminal to make a wire.')} onClick={() => get()?.setTool({ kind: 'select' })}>{tr('Select ')}<kbd aria-hidden="true">V</kbd></button>
+            <button type="button" aria-pressed={tool.kind === 'wire'} data-tip={tr('Click where the wire starts and where it ends.')} onClick={() => get()?.setTool({ kind: 'wire' })}>{tr('Wire ')}<kbd aria-hidden="true">W</kbd></button>
+            <button type="button" aria-pressed={tool.kind === 'cut'} data-tip={tr('Click a segment to delete only that one, or drag across several wires. The parts stay.')} onClick={() => get()?.setTool({ kind: 'cut' })}>{tr('Cut wire ')}<kbd aria-hidden="true">K</kbd></button>
             <span className="gap" />
-            <button type="button" disabled={!canTurn} data-tip="Gira 90 graus a seleção ou a peça que você está colocando." onClick={() => get()?.rotate()}>Girar <kbd aria-hidden="true">R</kbd></button>
-            <button type="button" disabled={!canTurn} data-tip="Espelha a seleção." onClick={() => get()?.flip()}>Espelhar <kbd aria-hidden="true">F</kbd></button>
-            <button type="button" disabled={!chosen} data-tip="Faz uma cópia ao lado." onClick={() => get()?.duplicate()}>Duplicar <kbd aria-hidden="true">Ctrl+D</kbd></button>
-            <button type="button" disabled={!chosen} onClick={() => get()?.copy()}>Copiar <kbd aria-hidden="true">Ctrl+C</kbd></button>
-            <button type="button" onClick={() => get()?.paste()}>Colar <kbd aria-hidden="true">Ctrl+V</kbd></button>
-            <button type="button" className="danger" disabled={!chosen} onClick={() => get()?.erase()}>Apagar <kbd aria-hidden="true">Del</kbd></button>
+            <button type="button" disabled={!canTurn} data-tip={tr('Turns the selection, or the part you are placing, by 90 degrees.')} onClick={() => get()?.rotate()}>{tr('Turn ')}<kbd aria-hidden="true">R</kbd></button>
+            <button type="button" disabled={!canTurn} data-tip={tr('Mirrors the selection.')} onClick={() => get()?.flip()}>{tr('Mirror ')}<kbd aria-hidden="true">F</kbd></button>
+            <button type="button" disabled={!chosen} data-tip={tr('Makes a copy beside it.')} onClick={() => get()?.duplicate()}>{tr('Duplicate ')}<kbd aria-hidden="true">Ctrl+D</kbd></button>
+            <button type="button" disabled={!chosen} onClick={() => get()?.copy()}>{tr('Copy ')}<kbd aria-hidden="true">Ctrl+C</kbd></button>
+            <button type="button" onClick={() => get()?.paste()}>{tr('Paste ')}<kbd aria-hidden="true">Ctrl+V</kbd></button>
+            <button type="button" className="danger" disabled={!chosen} onClick={() => get()?.erase()}>{tr('Delete ')}<kbd aria-hidden="true">Del</kbd></button>
             <span className="gap" />
-            <button type="button" onClick={() => get()?.zoom(0.8)} aria-label="Afastar" data-tip="Afastar">−</button>
-            <button type="button" onClick={() => get()?.zoom(1.25)} aria-label="Aproximar" data-tip="Aproximar">+</button>
-            <button type="button" data-tip="Mostra o circuito inteiro." onClick={() => get()?.fit()}>Enquadrar <kbd aria-hidden="true">0</kbd></button>
+            <button type="button" onClick={() => get()?.zoom(0.8)} aria-label={tr('Zoom out')} data-tip={tr('Zoom out')}>−</button>
+            <button type="button" onClick={() => get()?.zoom(1.25)} aria-label={tr('Zoom in')} data-tip={tr('Zoom in')}>+</button>
+            <button type="button" data-tip={tr('Shows the whole circuit.')} onClick={() => get()?.fit()}>{tr('Fit ')}<kbd aria-hidden="true">0</kbd></button>
           </div>
         )}
         <Burnt sim={sim} show={(id) => store.select([id])} />
         <div className="work">
-        <canvas ref={canvas} className="board" data-drop="" tabIndex={0} aria-label="Desenho do circuito" />
-          {mode === '3d' && <Suspense fallback={<p className="empty">Montando as peças…</p>}><Circuit3D ref={three} store={store} sim={sim} view={get} focus={focus} board={board} onJoint={setJoint} /></Suspense>}
+        <canvas ref={canvas} className="board" data-drop="" tabIndex={0} aria-label={tr('Circuit drawing')} />
+          {mode === '3d' && <Suspense fallback={<p className="empty">{tr('Assembling the parts…')}</p>}><Circuit3D ref={three} store={store} sim={sim} view={get} focus={focus} board={board} onJoint={setJoint} /></Suspense>}
         </div>
         <Status sim={sim} text={status} />
         <Scope store={store} sim={sim} />
@@ -573,19 +574,19 @@ export function CircuitApp(): React.ReactNode {
       <KeyBar rows={rows} open={keys} onToggle={() => setKeys(!keys)} />
       {panel === 'export' && <ExportDialog rows={exports} onClose={() => setPanel(null)} />}
       {panel === 'examples' && (
-        <Dialog title="Exemplos" onClose={() => setPanel(null)}>
+        <Dialog title={tr('Examples')} onClose={() => setPanel(null)}>
           {groups.map((g) => (
             <section key={g} className="examples">
               <h3>{g}</h3>
               {EXAMPLES.filter((e) => e.group === g).map((e) => <button key={e.title} type="button" onClick={() => load({ ...e.build(), board: { ...doc.board, joints: {}, place: {} } })}>{e.title}</button>)}
             </section>
           ))}
-          <p className="hint">Abrir um exemplo troca o circuito atual. Dá para voltar com Desfazer.</p>
+          <p className="hint">{tr('Opening an example replaces the current circuit. Undo brings it back.')}</p>
         </Dialog>
       )}
-      {panel === 'bode' && <Dialog wide title="Diagrama de Bode" onClose={() => setPanel(null)}><Bode doc={doc} /></Dialog>}
-      {panel === 'sweep' && <Dialog wide title="Varredura DC" onClose={() => setPanel(null)}><Sweep doc={doc} /></Dialog>}
-      {panel === 'truth' && <Dialog title="Tabela verdade" onClose={() => setPanel(null)}><Truth doc={doc} /></Dialog>}
+      {panel === 'bode' && <Dialog wide title={tr('Bode plot')} onClose={() => setPanel(null)}><Bode doc={doc} /></Dialog>}
+      {panel === 'sweep' && <Dialog wide title={tr('DC sweep')} onClose={() => setPanel(null)}><Sweep doc={doc} /></Dialog>}
+      {panel === 'truth' && <Dialog title={tr('Truth table')} onClose={() => setPanel(null)}><Truth doc={doc} /></Dialog>}
     </div>
   );
 }

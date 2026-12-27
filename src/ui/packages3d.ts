@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import * as THREE from 'three';
 import type { Part } from '../circuit/document';
 import { formatValue } from '../circuit/units';
@@ -245,7 +246,7 @@ export function buildPackage(part: Part, foot: Foot, thickness: number): Model {
       }
 
       b.add(rounded(7.4, 15 * MM, 8.6, 0.3), b.mat('#d6a93c', { roughness: 0.5 }), 0, 14 * MM, 0);
-      b.text(['TRAFO'], 0, 26.1 * MM, 0, 9 * MM, '#3a3f3c');
+      b.text([tr('XFMR')], 0, 26.1 * MM, 0, 9 * MM, '#3a3f3c');
       height = 26.5 * MM;
       break;
     }
@@ -405,7 +406,7 @@ export function buildPackage(part: Part, foot: Foot, thickness: number): Model {
     case 'relay': {
       pads.forEach((p) => lead(p.x, p.y, 0.1, 0.45));
       b.add(rounded(19 * MM, 15.4 * MM, 15.5 * MM, 0.18), b.mat('#2f6fb3', { roughness: 0.32 }), 0, 8 * MM, 0);
-      b.text(['RELÉ', formatValue(num(props, 'r', 200), 'Ω')], 0, 15.8 * MM, 0, 10 * MM, '#eef3f6');
+      b.text([tr('RELAY'), formatValue(num(props, 'r', 200), 'Ω')], 0, 15.8 * MM, 0, 10 * MM, '#eef3f6');
       const lamp = b.mat('#7c2f28', { emissive: '#ff5a4d', emissiveIntensity: 0 });
       b.add(new THREE.SphereGeometry(0.9 * MM, 14, 10), lamp, 3, 15.8 * MM, 2.3);
       update = (live) => {
@@ -538,7 +539,7 @@ function inline(b: Builder, part: Part, foot: Foot, under: number, tin: THREE.Ma
       b.box(w * 0.93, 1.6 * MM, d * 0.985, epoxy, cx, 3.75 * MM, cz);
       b.add(new THREE.CylinderGeometry(0.8 * MM, 0.8 * MM, 0.05, 20, 1, false, -Math.PI / 2, Math.PI), plastic('#262a2b'), cx, 4.56 * MM, cz - d / 2 + 0.04);
       b.add(new THREE.CylinderGeometry(0.45 * MM, 0.45 * MM, 0.02, 16), plastic('#4a5052'), cx - w * 0.32, 4.57 * MM, cz - d / 2 + 0.4);
-      const name = { timer555: 'NE555', opamp: 'AMP-OP', optocoupler: 'PC817' }[type] ?? LETTERS[type] ?? type.toUpperCase();
+      const name = { timer555: 'NE555', opamp: tr('OP-AMP'), optocoupler: 'PC817' }[type] ?? LETTERS[type] ?? type.toUpperCase();
       b.text([name], cx, 4.6 * MM, cz, Math.min(d * 0.7, 0.42 * name.length + 0.3), '#d3d8d5');
       // Reads along the chip, as printed ones do.
       b.group.children.at(-1)!.rotation.set(-Math.PI / 2, 0, Math.PI / 2);

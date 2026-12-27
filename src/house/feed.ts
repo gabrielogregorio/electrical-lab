@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { Device, HouseDoc } from './model';
 
 /** How a point gets its power: chosen by the calculation, through a chosen point, joined to the wires of a chosen point, or not at all. */
@@ -82,7 +83,7 @@ export function readFeeds(doc: HouseDoc): Feeds {
 
   const settle = (d: Device): void => {
     if (d.feed === 'off') {
-      fail(d, 'deixado sem ligação');
+      fail(d, tr('left disconnected'));
 
       return;
     }
@@ -94,13 +95,13 @@ export function readFeeds(doc: HouseDoc): Feeds {
     const source = byId.get(d.from);
 
     if (!source) {
-      fail(d, 'o ponto de origem não existe mais');
+      fail(d, tr('its source point no longer exists'));
 
       return;
     }
 
     if (open.has(source.id)) {
-      fail(d, `a ligação dá a volta em ${source.id} e nunca chega no quadro`);
+      fail(d, tr('the connection loops through {0} and never reaches the panel', source.id));
 
       return;
     }
@@ -108,7 +109,7 @@ export function readFeeds(doc: HouseDoc): Feeds {
     visit(source);
 
     if (out.dead.has(source.id)) {
-      fail(d, `puxa de ${source.id}, que está sem energia`);
+      fail(d, tr('fed from {0}, which has no power', source.id));
 
       return;
     }
@@ -125,7 +126,7 @@ export function readFeeds(doc: HouseDoc): Feeds {
       }
 
       if (!host) {
-        fail(d, `${source.id} não tem um circuito para emendar`);
+        fail(d, tr('{0} has no circuit to splice into', source.id));
 
         return;
       }

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { CATALOG, gateRows } from '../circuit/catalog';
 import { transform, type Part } from '../circuit/document';
 import { formatValue } from '../circuit/units';
@@ -750,7 +751,7 @@ function damage(g: G, part: Part, live: Live, scale: number): void {
   }
 }
 
-export const LETTERS: Record<string, string> = { bridge: '~ +', voltmeter: 'V', ammeter: 'A', timer555: '555', regulator: 'REG', counter4: 'CONT', shift8: 'DESL', register8: 'REG', adder4: 'SOMA', fulladder: 'SOMA', comparator4: 'COMP', decoder3: '3:8', mux4: 'MUX', demux4: 'DEMUX', bcd7seg: '7SEG', ram16: 'RAM', rom256: 'ROM', dff: 'D', tff: 'T', jkff: 'JK', srlatch: 'SR' };
+export const LETTERS: Record<string, string> = { bridge: '~ +', voltmeter: 'V', ammeter: 'A', timer555: '555', regulator: 'REG', counter4: tr('CNT'), shift8: tr('SHIFT'), register8: 'REG', adder4: tr('ADD'), fulladder: tr('ADD'), comparator4: 'COMP', decoder3: '3:8', mux4: 'MUX', demux4: 'DEMUX', bcd7seg: '7SEG', ram16: 'RAM', rom256: 'ROM', dff: 'D', tff: 'T', jkff: 'JK', srlatch: 'SR' };
 
 export interface DrawOptions {
   /** Pixels per grid unit; small scales skip the text. */

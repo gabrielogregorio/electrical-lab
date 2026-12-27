@@ -13,7 +13,7 @@ import { suggestDevices } from '../src/house/suggest';
 function kitchen(): HouseDoc {
   const doc = emptyHouse();
   doc.walls = [[0, 0, 420, 0], [420, 0, 420, 320], [420, 320, 0, 320], [0, 320, 0, 0]].map(([x1, y1, x2, y2], k) => ({ id: `P${k + 1}`, x1, y1, x2, y2, thick: 20, structural: false, floor: 0 }));
-  doc.rooms = [{ id: 'C1', name: 'Cozinha', use: 'cozinha', x: 200, y: 150, floor: 0 }];
+  doc.rooms = [{ id: 'C1', name: 'Cozinha', use: 'kitchen', x: 200, y: 150, floor: 0 }];
 
   return doc;
 }
@@ -40,10 +40,10 @@ describe('NBR 5410 tables', () => {
     expect(lightingLoad(6)).toBe(100);
     expect(lightingLoad(9.9)).toBe(100);
     expect(lightingLoad(10)).toBe(160);
-    expect(minimumOutlets('cozinha', 12, 14)).toBe(4);
-    expect([0, 1, 2, 3].reduce((s, k) => s + outletLoad('cozinha', k), 0)).toBe(1900);
-    expect(minimumOutlets('sala', 13, 14.5)).toBe(3);
-    expect(minimumOutlets('banheiro', 4, 8)).toBe(1);
+    expect(minimumOutlets('kitchen', 12, 14)).toBe(4);
+    expect([0, 1, 2, 3].reduce((s, k) => s + outletLoad('kitchen', k), 0)).toBe(1900);
+    expect(minimumOutlets('living', 13, 14.5)).toBe(3);
+    expect(minimumOutlets('bathroom', 4, 8)).toBe(1);
   });
 
   it('6500 W shower at 220 V, 25 m: 4 mm² and 32 A is the exact minimum, 10 mm² when grouped with three others', () => {
@@ -115,26 +115,26 @@ describe('wiring', () => {
 
   it('simple switch: phase goes down, return comes up, neutral and earth stop at the lamp', () => {
     const p = designProject(lit(1));
-    expect(wires(p, 'QD1', 'L1')).toEqual({ fase: 1, neutro: 1, terra: 1 });
-    expect(wires(p, 'L1', 'S1')).toEqual({ fase: 1, retorno: 1 });
+    expect(wires(p, 'QD1', 'L1')).toEqual({ phase: 1, neutral: 1, earth: 1 });
+    expect(wires(p, 'L1', 'S1')).toEqual({ phase: 1, switched: 1 });
   });
 
   it('three-way pair: two travellers on both sides', () => {
     const p = designProject(lit(2));
-    expect(wires(p, 'L1', 'S1')).toEqual({ fase: 1, viajante: 2 });
-    expect(wires(p, 'L1', 'S2')).toEqual({ viajante: 2, retorno: 1 });
+    expect(wires(p, 'L1', 'S1')).toEqual({ phase: 1, traveler: 2 });
+    expect(wires(p, 'L1', 'S2')).toEqual({ traveler: 2, switched: 1 });
   });
 
   it('three points of command: the middle one carries four travellers', () => {
     const p = designProject(lit(3));
-    expect(wires(p, 'L1', 'S2')).toEqual({ viajante: 4 });
+    expect(wires(p, 'L1', 'S2')).toEqual({ traveler: 4 });
   });
 
   it('220 V appliance takes two phases and earth, with no neutral', () => {
     const doc = kitchen();
     doc.devices = [newDevice('board', { id: 'QD1', wall: 'P4', at: 160 }), newDevice('appliance', { id: 'E1', name: 'Forno', watts: 5500, volts: 'line', wall: 'P2', at: 160 })];
     const p = designProject(doc);
-    expect(wires(p, 'QD1', 'E1')).toEqual({ fase: 2, terra: 1 });
+    expect(wires(p, 'QD1', 'E1')).toEqual({ phase: 2, earth: 1 });
     expect(p.circuits[0]).toMatchObject({ volts: 220, phases: 'AB', residual: true });
     expect(p.circuits[0].sizing).toMatchObject({ section: 4, breaker: 25 });
   });
@@ -156,7 +156,7 @@ describe('cuts', () => {
     const p = designProject(doc);
     const cut = p.cuts.find((c) => c.device === 'T1' && c.kind === 'vertical')!;
     expect([cut.low, cut.high]).toEqual([30, 280]);
-    expect(p.checks.some((c) => c.level === 'erro' && /estrutural/.test(c.text))).toBe(true);
+    expect(p.checks.some((c) => c.level === 'error' && /estrutural/.test(c.text))).toBe(true);
   });
 });
 
@@ -165,7 +165,7 @@ describe('whole house', () => {
   const p = designProject(doc);
 
   it('the suggestion meets the standard with no errors', () => {
-    expect(p.checks.filter((c) => c.level === 'erro')).toEqual([]);
+    expect(p.checks.filter((c) => c.level === 'error')).toEqual([]);
   });
 
   it('suggesting twice adds nothing', () => {
@@ -249,7 +249,7 @@ describe('whole house', () => {
   it('works on 220 V single-phase and on three-phase supplies', () => {
     for (const supply of ['220-1', '127/220-3', '220/380-3'] as const) {
       const other = designProject({ ...doc, settings: { ...doc.settings, supply } });
-      expect(other.checks.filter((c) => c.level === 'erro'), supply).toEqual([]);
+      expect(other.checks.filter((c) => c.level === 'error'), supply).toEqual([]);
     }
   });
 });
@@ -263,11 +263,11 @@ describe('wiring types and lengths', () => {
     return designProject(doc);
   };
 
-  it.each([['FN', 1, 1, undefined, 127], ['FNT', 1, 1, 1, 127], ['FF', 2, undefined, undefined, 220], ['FFT', 2, undefined, 1, 220], ['FFNT', 2, 1, 1, 220], ['3FT', 3, undefined, 1, 220], ['3FNT', 3, 1, 1, 220]] as const)('%s pulls the right conductors', (link, fase, neutro, terra, volts) => {
+  it.each([['FN', 1, 1, undefined, 127], ['FNT', 1, 1, 1, 127], ['FF', 2, undefined, undefined, 220], ['FFT', 2, undefined, 1, 220], ['FFNT', 2, 1, 1, 220], ['3FT', 3, undefined, 1, 220], ['3FNT', 3, 1, 1, 220]] as const)('%s pulls the right conductors', (link, phase, neutral, earth, volts) => {
     const p = heater({ link }, { supply: '127/220-3' });
-    expect(wires(p, 'QD1', 'E1')).toEqual({ fase, ...(neutro && { neutro }), ...(terra && { terra }) });
+    expect(wires(p, 'QD1', 'E1')).toEqual({ phase, ...(neutral && { neutral }), ...(earth && { earth }) });
     expect(p.circuits[0].volts).toBe(volts);
-    expect(p.checks.some((c) => c.text.includes('sem terra'))).toBe(!terra);
+    expect(p.checks.some((c) => c.text.includes('sem terra'))).toBe(!earth);
   });
 
   it('three phases divide the current by √3', () => {
@@ -288,7 +288,7 @@ describe('wiring types and lengths', () => {
     const p = heater({ link: 'FFT' });
     const [t] = wireTotals(p);
     expect(t.total).toBeCloseTo(3 * (p.conduits[0].length + 0.6), 6);
-    expect(t.roles.fase).toBeCloseTo((2 * t.total) / 3, 6);
+    expect(t.roles.phase).toBeCloseTo((2 * t.total) / 3, 6);
     expect(conduitsCsv(p).split('\r\n')).toHaveLength(3);
     expect(circuitsCsv(p)).toContain('Forno');
   });
@@ -304,7 +304,7 @@ describe('manual sizing', () => {
     expect([c.sizing!.section, c.sizing!.breaker]).toEqual([2.5, 40]);
     expect(c.suggested).toEqual(shower.sizing);
     expect(c.faults.some((f) => f.includes('não protege'))).toBe(true);
-    expect(p.checks.filter((k) => k.level === 'erro').length).toBeGreaterThan(auto.checks.filter((k) => k.level === 'erro').length);
+    expect(p.checks.filter((k) => k.level === 'error').length).toBeGreaterThan(auto.checks.filter((k) => k.level === 'error').length);
   });
 
   it('occupancy follows the chosen diameter, and the rules table reports it', () => {
@@ -372,11 +372,11 @@ describe('gadgets on the outlets', () => {
     expect(p.rooms.filter((r) => r.tag)).toHaveLength(doc.rooms.length);
     expect(doc.items.filter((i) => ITEMS[i.type].watts > 0 && !i.plug)).toEqual([]);
     expect(p.circuits.filter((c) => !c.sizing)).toEqual([]);
-    expect(p.checks.filter((c) => c.level === 'erro')).toEqual([]);
+    expect(p.checks.filter((c) => c.level === 'error')).toEqual([]);
     expect(readHouse(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
 
     // The shower is in the box and no outlet is closer than 60 cm to it.
-    for (const box of doc.items.filter((i) => i.type === 'box')) {
+    for (const box of doc.items.filter((i) => i.type === 'showerbox')) {
       const gap = (d: HouseDoc['devices'][number]): number => {
         const [x, y] = devicePoint(doc, d, 0);
 
@@ -397,7 +397,7 @@ describe('gadgets on the outlets', () => {
     const doc = sampleTwoFloors();
     expect(doc.items.filter((i) => ITEMS[i.type].watts > 0 && !i.plug)).toEqual([]);
     const outlet = doc.items.find((i) => i.type === 'pcgamer')!.plug;
-    const loaded: HouseDoc = { ...doc, items: ['pcgamer', 'aquecedor', 'videogame'].map((type, k) => ({ id: `X${k}`, type, name: '', x: 0, y: 0, turn: 0, floor: 1, watts: ITEMS[type].watts, plug: outlet, on: true })) };
+    const loaded: HouseDoc = { ...doc, items: ['pcgamer', 'heater', 'videogame'].map((type, k) => ({ id: `X${k}`, type, name: '', x: 0, y: 0, turn: 0, floor: 1, watts: ITEMS[type].watts, plug: outlet, on: true })) };
     const p = designProject(loaded);
     const u = usage(loaded, p);
     expect(u.points[0].watts).toBe(650 + 1500 + 200);

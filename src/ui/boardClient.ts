@@ -1,10 +1,11 @@
+import { language } from '../i18n';
 import type { Extraction } from '../circuit/document';
 import { extract, type CircuitDoc } from '../circuit/document';
 import { boardInput, MOST_PARTS, type Layout } from '../board/layout';
 
 /** Lays the board out in a worker and keeps the last result. */
 export class BoardClient {
-  private worker = new Worker(new URL('../board/board.worker.ts', import.meta.url), { type: 'module' });
+  private worker = new Worker(new URL('../board/board.worker.ts', import.meta.url), { type: 'module', name: language() });
   private listeners = new Set<() => void>();
   private key = '';
   layout: Layout | null = null;

@@ -20,6 +20,23 @@ export async function example(page: Page, title: string): Promise<void> {
   await page.locator('.examples').getByRole('button', { name: title, exact: true }).click();
 }
 
+/** Reads one record of the browser database, or writes it when `value` is given. */
+export function stored<T>(page: Page, key: string, value?: unknown): Promise<T> {
+  return page.evaluate(([k, v]) => new Promise<T>((resolve, reject) => {
+    const opening = indexedDB.open('electrical-lab', 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore('records');
+    opening.onerror = () => reject(opening.error!);
+    opening.onsuccess = () => {
+      const work = opening.result.transaction('records', v === undefined ? 'readonly' : 'readwrite');
+      const request = v === undefined ? work.objectStore('records').get(k as string) : work.objectStore('records').put(v, k as string);
+      work.oncomplete = () => {
+        opening.result.close();
+        resolve(request.result as T);
+      };
+    };
+  }), [key, value] as const);
+}
+
 export interface SavedHouse {
   name: string;
   floors: string[];
@@ -33,10 +50,10 @@ export interface SavedHouse {
 }
 
 /** What the browser keeps of the house. It is written a little after each change, so poll it. */
-export const savedHouse = (page: Page): Promise<SavedHouse> => page.evaluate(() => JSON.parse(localStorage.getItem('bancada.casa') ?? 'null'));
+export const savedHouse = (page: Page): Promise<SavedHouse> => stored<SavedHouse>(page, 'house');
 
 export async function openHouse(page: Page, title = 'Casa térrea de 63 m²'): Promise<SavedHouse> {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await example(page, title);
   await expect.poll(async () => (await savedHouse(page))?.devices.length ?? 0).toBeGreaterThan(10);
 

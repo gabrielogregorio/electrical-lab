@@ -1,3 +1,5 @@
+import { localMark } from '../i18n';
+
 const PREFIX: [string, number][] = [['T', 1e12], ['G', 1e9], ['M', 1e6], ['k', 1e3], ['', 1], ['m', 1e-3], ['µ', 1e-6], ['n', 1e-9], ['p', 1e-12], ['f', 1e-15]];
 const VALUE: Record<string, number> = { T: 1e12, G: 1e9, M: 1e6, k: 1e3, K: 1e3, R: 1, r: 1, m: 1e-3, u: 1e-6, µ: 1e-6, μ: 1e-6, n: 1e-9, p: 1e-12, f: 1e-15 };
 
@@ -35,5 +37,5 @@ export function formatValue(v: number, unit = '', digits = 3): string {
   const [p, s] = PREFIX.find(([, k]) => rounded >= k * 0.9999999) ?? PREFIX[PREFIX.length - 1];
   const n = Number((v / s).toPrecision(digits));
 
-  return `${String(n).replace('.', ',')} ${p}${unit}`.trim();
+  return `${localMark(n)} ${p}${unit}`.trim();
 }

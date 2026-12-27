@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { formatValue, parseValue } from '../circuit/units';
 
@@ -29,7 +30,7 @@ export function ValueField({ label, value, unit, onChange, min, max, tip }: { ti
         <input value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} spellCheck={false} aria-invalid={bad} />
         {unit && <em>{unit}</em>}
       </span>
-      {bad && <small>Valor inválido. Exemplos: 4k7, 10u, 2,2M</small>}
+      {bad && <small>{tr('Invalid value. Examples: 4k7, 10u, 2.2M')}</small>}
     </label>
   );
 }
@@ -95,7 +96,7 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
       <div className="sheet">
         <header>
           <h2>{title}</h2>
-          <button type="button" onClick={() => ref.current?.close()}>Fechar</button>
+          <button type="button" onClick={() => ref.current?.close()}>{tr('Close')}</button>
         </header>
         {children}
       </div>
@@ -110,7 +111,7 @@ export type KeyRow = [keys: string, action: string, run?: () => void];
 export function KeyBar({ rows, open, onToggle }: { rows: KeyRow[]; open: boolean; onToggle: () => void }): React.ReactNode {
   return (
     <footer className="keys">
-      <button type="button" onClick={onToggle} aria-expanded={open}>{open ? 'Esconder controles' : 'Mostrar controles'} <kbd>H</kbd></button>
+      <button type="button" onClick={onToggle} aria-expanded={open}>{open ? tr('Hide controls') : tr('Show controls')} <kbd>H</kbd></button>
       {open && <ul>{rows.map(([k, a, run]) => <li key={k}>{run ? <button type="button" onClick={run}><kbd>{k}</kbd> {a}</button> : <><kbd>{k}</kbd> {a}</>}</li>)}</ul>}
     </footer>
   );
@@ -127,16 +128,16 @@ export function ExportDialog({ rows, onClose }: { rows: ExportRow[]; onClose: ()
   const [state, setState] = useState('');
 
   return (
-    <Dialog title="Exportar" onClose={onClose}>
+    <Dialog title={tr('Export')} onClose={onClose}>
       <ul className="exports">
         {rows.map((r) => (
           <li key={r.label}>
             <button type="button" onClick={() => void (async () => {
-              setState(`Gerando ${r.label}…`);
+              setState(tr('Making {0}…', r.label));
 
               try {
                 await r.run();
-                setState(`${r.label}: pronto.`);
+                setState(tr('{0}: ready.', r.label));
               } catch (e) {
                 setState(`${r.label}: ${(e as Error).message}`);
               }
@@ -145,7 +146,7 @@ export function ExportDialog({ rows, onClose }: { rows: ExportRow[]; onClose: ()
           </li>
         ))}
       </ul>
-      <p role="status">{state || 'O arquivo vai para a pasta de downloads. Nada sai do computador.'}</p>
+      <p role="status">{state || tr('The file goes to the downloads folder. Nothing leaves the computer.')}</p>
     </Dialog>
   );
 }

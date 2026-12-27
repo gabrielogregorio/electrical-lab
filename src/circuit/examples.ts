@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { Props } from '../engine/types';
 import { CATALOG, defaults } from './catalog';
 import { emptyCircuit, nextId, type CircuitDoc, type ScopeSpec } from './document';
@@ -58,7 +59,7 @@ const V = 1;
 const UP = 3;
 
 function led(): CircuitDoc {
-  const d = new Draft({ name: 'LED com chave', speed: 1, window: 2 });
+  const d = new Draft({ name: tr('LED with a switch'), speed: 1, window: 2 });
   d.add('battery', 0, 4, { v: 9 }, V);
   d.add('switch', 6, 0, { closed: true });
   d.add('resistor', 10, 0, { r: 330 });
@@ -72,7 +73,7 @@ function led(): CircuitDoc {
 }
 
 function rc(): CircuitDoc {
-  const d = new Draft({ name: 'Carga e descarga RC', speed: 0.005, window: 0.02 });
+  const d = new Draft({ name: tr('RC charge and discharge'), speed: 0.005, window: 0.02 });
   const g = d.add('function', 0, 4, { wave: 'pulse', amp: 5, freq: 100 }, V);
   d.add('resistor', 4, 2, { r: 1000 });
   const c = d.add('capacitor', 8, 4, { c: 1e-6 }, V);
@@ -87,7 +88,7 @@ function rc(): CircuitDoc {
 }
 
 function rectifier(): CircuitDoc {
-  const d = new Draft({ name: 'Ponte retificadora com filtro', speed: 0.02, window: 0.05 });
+  const d = new Draft({ name: tr('Bridge rectifier with filter'), speed: 0.02, window: 0.05 });
   const s = d.add('vac', 0, 6, { amp: 17, freq: 60 }, V);
 
   for (const x of [6, 10]) {
@@ -111,7 +112,7 @@ function rectifier(): CircuitDoc {
 }
 
 function amplifier(): CircuitDoc {
-  const d = new Draft({ name: 'Amplificador emissor comum', speed: 0.002, window: 0.004, steady: true });
+  const d = new Draft({ name: tr('Common-emitter amplifier'), speed: 0.002, window: 0.004, steady: true });
   const s = d.add('vac', -4, 8, { amp: 0.005, freq: 1000 }, V);
   d.add('resistor', 4, 2, { r: 47e3 }, V);
   d.add('resistor', 4, 8, { r: 10e3 }, V);
@@ -140,7 +141,7 @@ function amplifier(): CircuitDoc {
 }
 
 function inverting(): CircuitDoc {
-  const d = new Draft({ name: 'Amp-op inversor (ganho -10)', speed: 0.002, window: 0.004 });
+  const d = new Draft({ name: tr('Inverting op-amp (gain -10)'), speed: 0.002, window: 0.004 });
   const s = d.add('vac', -1, 7, { amp: 0.5, freq: 1000 }, V);
   d.add('resistor', 1, 4, { r: 1000 });
   d.add('resistor', 8, 1, { r: 10000 });
@@ -159,7 +160,7 @@ function inverting(): CircuitDoc {
 }
 
 function astable(): CircuitDoc {
-  const d = new Draft({ name: 'Pisca-pisca com 555', speed: 1, window: 3 });
+  const d = new Draft({ name: tr('Blinker with a 555'), speed: 1, window: 3 });
   d.add('battery', -5, 8, { v: 9 }, V);
   d.add('timer555', 10, 10);
   d.add('resistor', 1, 6, { r: 1e4 }, V);
@@ -183,7 +184,7 @@ function astable(): CircuitDoc {
 }
 
 function buck(): CircuitDoc {
-  const d = new Draft({ name: 'Conversor buck 12 V para 5 V', speed: 2e-4, window: 4e-4 });
+  const d = new Draft({ name: tr('Buck converter 12 V to 5 V'), speed: 2e-4, window: 4e-4 });
   d.add('vdc', 0, 4, { v: 12 }, V);
   d.add('nmos', 5, 1, { k: 5, vth: 2 }, 1, true);
   d.add('function', 7, -1, { wave: 'pulse', amp: 10, freq: 5e4, duty: 45 });
@@ -204,7 +205,7 @@ function buck(): CircuitDoc {
 }
 
 function motor(): CircuitDoc {
-  const d = new Draft({ name: 'Motor DC com PWM', speed: 0.05, window: 0.02 });
+  const d = new Draft({ name: tr('DC motor with PWM'), speed: 0.05, window: 0.02 });
   d.add('rail', 8, 0, { v: 12 });
   const m = d.add('motor', 8, 2, {}, V);
   d.add('schottky', 11, 2, {}, UP);
@@ -224,7 +225,7 @@ function motor(): CircuitDoc {
 }
 
 function resonance(): CircuitDoc {
-  const d = new Draft({ name: 'Filtro RLC (abra o Bode)', speed: 5e-4, window: 1e-3 });
+  const d = new Draft({ name: tr('RLC filter (open the Bode)'), speed: 5e-4, window: 1e-3 });
   const s = d.add('vac', 0, 4, { amp: 1, freq: 15915 }, V);
   d.add('resistor', 4, 2, { r: 20 });
   d.add('inductor', 8, 2, { l: 1e-3 });
@@ -239,7 +240,7 @@ function resonance(): CircuitDoc {
 }
 
 function threeWay(): CircuitDoc {
-  const d = new Draft({ name: 'Lâmpada com dois interruptores paralelos', speed: 0.02, window: 0.05 });
+  const d = new Draft({ name: tr('Lamp with two three-way switches'), speed: 0.02, window: 0.05 });
   d.add('vac', 0, 4, { amp: 180, freq: 60 }, V);
   d.add('spdt', 4, 2);
   d.add('spdt', 12, 2, {}, 2, true);
@@ -255,7 +256,7 @@ function threeWay(): CircuitDoc {
 }
 
 function adder(): CircuitDoc {
-  const d = new Draft({ name: 'Somador de 4 bits', speed: 1 });
+  const d = new Draft({ name: tr('4-bit adder'), speed: 1 });
   const on = [1, 0, 1, 0, 1, 1, 0, 0, 0];
   const names = ['A0', 'A1', 'A2', 'A3', 'B0', 'B1', 'B2', 'B3', 'CIN'];
   on.forEach((v, k) => d.add('logicin', -6, 2 * k - 2, { on: v === 1 }, 0, false, names[k]));
@@ -274,7 +275,7 @@ function adder(): CircuitDoc {
 }
 
 function counter(): CircuitDoc {
-  const d = new Draft({ name: 'Contador de década com display', speed: 1 });
+  const d = new Draft({ name: tr('Decade counter with display'), speed: 1 });
   d.add('clock', 1, 2, { freq: 2 });
   d.add('logicin', 1, 5, { on: true }, 0, false, 'EN');
   d.add('logicin', 1, 8, {}, 0, false, 'RST');
@@ -297,7 +298,7 @@ function counter(): CircuitDoc {
 }
 
 function ladder(): CircuitDoc {
-  const d = new Draft({ name: 'Conversor D/A R-2R com contador', speed: 0.005, window: 0.04 });
+  const d = new Draft({ name: tr('R-2R D/A converter with counter'), speed: 0.005, window: 0.04 });
   d.add('clock', 1, 2, { freq: 1000 });
   d.add('logicin', 1, 5, { on: true }, 0, false, 'EN');
   d.add('logicin', 1, 8, {}, 0, false, 'RST');
@@ -319,14 +320,14 @@ function ladder(): CircuitDoc {
   d.add('resistor', 16, 15, { r: 2e4 }, V);
   d.add('ground', 16, 17);
   d.wire(28, 13, 31, 13);
-  d.label('SAIDA', 31, 13);
+  d.label(tr('OUTPUT'), 31, 13);
   d.point(28, 13);
 
   return d.doc;
 }
 
 function bigAdder(bits: number): CircuitDoc {
-  const d = new Draft({ name: `Somador de ${bits} bits em portas lógicas`, speed: 1 });
+  const d = new Draft({ name: tr('{0}-bit adder in logic gates', bits), speed: 1 });
   d.label('C0', -14, -6);
   d.add('logicin', -16, -6, {}, 0, false, 'CIN');
 
@@ -368,7 +369,7 @@ function bigAdder(bits: number): CircuitDoc {
 }
 
 function mesh(side: number): CircuitDoc {
-  const d = new Draft({ name: `Malha RC de ${side}x${side}`, speed: 0.002, window: 0.05 });
+  const d = new Draft({ name: tr('RC mesh {0}x{1}', side, side), speed: 0.002, window: 0.05 });
   const step = 6;
   const s = d.add('function', -4, 2, { wave: 'square', amp: 10, freq: 50 }, V);
   d.wire(-4, 0, 0, 0);
@@ -405,8 +406,8 @@ function mesh(side: number): CircuitDoc {
 
 /** Several cells side by side, each one closed on its own. */
 function ledZoo(): CircuitDoc {
-  const d = new Draft({ name: 'Tipos de LED', speed: 1, window: 2 });
-  const names = ['Vermelho 5 mm', 'Verde 5 mm', 'Azul 5 mm', 'Branco 5 mm alto brilho', 'Ultravioleta 5 mm', 'SMD 2835 branco 0,2 W', 'Potência 1 W branco'];
+  const d = new Draft({ name: tr('Types of LED'), speed: 1, window: 2 });
+  const names = [tr('Red 5 mm'), tr('Green 5 mm'), tr('Blue 5 mm'), tr('White 5 mm high brightness'), tr('Ultraviolet 5 mm'), tr('SMD 2835 white 0.2 W'), tr('Power 1 W white')];
   names.forEach((name, k) => {
     const props = CATALOG.led.models!.find((m) => m[0] === name)![1];
     const r = (9 - Number(props.vf)) / Number(props.inom);
@@ -429,7 +430,7 @@ function ledZoo(): CircuitDoc {
 }
 
 function burnLed(): CircuitDoc {
-  const d = new Draft({ name: 'LED sem resistor', speed: 1, window: 2 });
+  const d = new Draft({ name: tr('LED without a resistor'), speed: 1, window: 2 });
   d.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, V);
   d.wire(0, 2, 0, 0, 12, 0);
   d.wire(0, 6, 0, 8, 20, 8);
@@ -441,14 +442,14 @@ function burnLed(): CircuitDoc {
   d.wire(18, 4, 20, 4);
   d.add('led', 20, 6, {}, V);
   d.add('ground', 0, 8);
-  d.add('text', 2, -2, { text: 'Feche S1: o LED sem resistor queima. O outro aguenta.' });
+  d.add('text', 2, -2, { text: tr('Close S1: the LED without a resistor burns. The other one survives.') });
   d.scope('current', a);
 
   return d.doc;
 }
 
 function reversedCap(): CircuitDoc {
-  const d = new Draft({ name: 'Eletrolítico invertido', speed: 1, window: 5 });
+  const d = new Draft({ name: tr('Reversed electrolytic'), speed: 1, window: 5 });
   d.add('vdc', 0, 4, { v: 12 }, V);
   d.add('switch', 4, 0, { closed: false });
   d.add('resistor', 8, 0, { r: 47, pmax: 5 });
@@ -457,14 +458,14 @@ function reversedCap(): CircuitDoc {
   const c = d.add('capacitor', 12, 4, { c: 1e-4, polar: true, vmax: 16 }, UP);
   d.wire(12, 6, 12, 8, 0, 8, 0, 6);
   d.add('ground', 0, 8);
-  d.add('text', -1, -2, { text: 'O + do capacitor está no negativo. Feche S1.' });
+  d.add('text', -1, -2, { text: tr('The capacitor\'s + is on the negative side. Close S1.') });
   d.scope('voltage', c);
 
   return d.doc;
 }
 
 function flyback(): CircuitDoc {
-  const d = new Draft({ name: 'Bobina sem diodo', speed: 0.05, window: 0.1 });
+  const d = new Draft({ name: tr('Coil without a diode'), speed: 0.05, window: 0.1 });
   d.add('rail', 8, 0, { v: 12 });
   d.add('inductor', 8, 2, { l: 0.1, rs: 150 }, V);
   d.add('npn', 7, 6, {});
@@ -478,14 +479,14 @@ function flyback(): CircuitDoc {
   d.wire(8, 4, 15, 4);
   d.add('ground', 8, 8);
   d.add('ground', 0, 11);
-  d.add('text', 1, -3, { text: 'Abra S1 para tirar o diodo: o pico da bobina fura o transistor.' });
+  d.add('text', 1, -3, { text: tr('Open S1 to remove the diode: the coil\'s spike punches through the transistor.') });
   d.point(8, 4);
 
   return d.doc;
 }
 
 function drain(): CircuitDoc {
-  const d = new Draft({ name: 'Bateria descarregando', speed: 1, window: 10, aging: 0.25 });
+  const d = new Draft({ name: tr('Battery discharging'), speed: 1, window: 10, aging: 0.25 });
   const b = d.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, V);
   d.wire(0, 2, 0, 0, 14, 0, 14, 2);
   d.wire(0, 6, 0, 8, 14, 8, 14, 6);
@@ -493,7 +494,7 @@ function drain(): CircuitDoc {
   d.add('resistor', 8, 2, { r: 330 }, V);
   d.add('led', 8, 6, {}, V);
   d.add('ground', 0, 8);
-  d.add('text', 0, -2, { text: 'Cada segundo na tela vale 15 minutos de uso.' });
+  d.add('text', 0, -2, { text: tr('Each second on the screen is worth 15 minutes of use.') });
   d.scope('voltage', b);
   d.scope('current', b);
 
@@ -501,7 +502,7 @@ function drain(): CircuitDoc {
 }
 
 function discharge(): CircuitDoc {
-  const d = new Draft({ name: 'Capacitor acendendo um LED em tempo real', speed: 1, window: 10 });
+  const d = new Draft({ name: tr('Capacitor lighting an LED in real time'), speed: 1, window: 10 });
   d.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, V);
   d.wire(0, 2, 0, 0, 2, 0);
   d.add('resistor', 4, 0, { r: 100, pmax: 1 });
@@ -523,7 +524,7 @@ function discharge(): CircuitDoc {
 }
 
 function dimmer(): CircuitDoc {
-  const d = new Draft({ name: 'Dimmer com TRIAC', speed: 0.05, window: 0.05 });
+  const d = new Draft({ name: tr('Dimmer with TRIAC'), speed: 0.05, window: 0.05 });
   d.add('vac', 0, 6, { amp: 180, freq: 60 }, V);
   d.wire(0, 4, 0, 0, 4, 0);
   const l = d.add('lamp', 6, 0, { v: 127, w: 60 });
@@ -541,26 +542,26 @@ function dimmer(): CircuitDoc {
 }
 
 export const EXAMPLES: { group: string; title: string; build: () => CircuitDoc }[] = [
-  { group: 'Primeiros passos', title: 'LED com chave', build: led },
-  { group: 'Primeiros passos', title: 'Carga e descarga RC', build: rc },
-  { group: 'Primeiros passos', title: 'Dois interruptores paralelos', build: threeWay },
-  { group: 'Analógico', title: 'Ponte retificadora', build: rectifier },
-  { group: 'Analógico', title: 'Amplificador emissor comum', build: amplifier },
-  { group: 'Analógico', title: 'Amp-op inversor', build: inverting },
-  { group: 'Analógico', title: 'Pisca-pisca com 555', build: astable },
-  { group: 'Analógico', title: 'Filtro RLC', build: resonance },
-  { group: 'Primeiros passos', title: 'Tipos de LED', build: ledZoo },
-  { group: 'Primeiros passos', title: 'Capacitor em tempo real', build: discharge },
-  { group: 'Queima e desgaste', title: 'LED sem resistor', build: burnLed },
-  { group: 'Queima e desgaste', title: 'Eletrolítico invertido', build: reversedCap },
-  { group: 'Queima e desgaste', title: 'Bobina sem diodo', build: flyback },
-  { group: 'Queima e desgaste', title: 'Bateria descarregando', build: drain },
-  { group: 'Potência', title: 'Dimmer com TRIAC', build: dimmer },
-  { group: 'Potência', title: 'Conversor buck', build: buck },
-  { group: 'Potência', title: 'Motor DC com PWM', build: motor },
-  { group: 'Digital', title: 'Somador de 4 bits', build: adder },
-  { group: 'Digital', title: 'Contador com display', build: counter },
-  { group: 'Digital', title: 'Conversor D/A R-2R', build: ladder },
-  { group: 'Grandes', title: 'Somador de 64 bits em portas', build: () => bigAdder(64) },
-  { group: 'Grandes', title: 'Malha RC de 40x40', build: () => mesh(40) },
+  { group: tr('First steps'), title: tr('LED with a switch'), build: led },
+  { group: tr('First steps'), title: tr('RC charge and discharge'), build: rc },
+  { group: tr('First steps'), title: tr('Two three-way switches'), build: threeWay },
+  { group: tr('Analog'), title: tr('Bridge rectifier'), build: rectifier },
+  { group: tr('Analog'), title: tr('Common-emitter amplifier'), build: amplifier },
+  { group: tr('Analog'), title: tr('Inverting op-amp'), build: inverting },
+  { group: tr('Analog'), title: tr('Blinker with a 555'), build: astable },
+  { group: tr('Analog'), title: tr('RLC filter'), build: resonance },
+  { group: tr('First steps'), title: tr('Types of LED'), build: ledZoo },
+  { group: tr('First steps'), title: tr('Capacitor in real time'), build: discharge },
+  { group: tr('Burning and wear'), title: tr('LED without a resistor'), build: burnLed },
+  { group: tr('Burning and wear'), title: tr('Reversed electrolytic'), build: reversedCap },
+  { group: tr('Burning and wear'), title: tr('Coil without a diode'), build: flyback },
+  { group: tr('Burning and wear'), title: tr('Battery discharging'), build: drain },
+  { group: tr('Power'), title: tr('Dimmer with TRIAC'), build: dimmer },
+  { group: tr('Power'), title: tr('Buck converter'), build: buck },
+  { group: tr('Power'), title: tr('DC motor with PWM'), build: motor },
+  { group: 'Digital', title: tr('4-bit adder'), build: adder },
+  { group: 'Digital', title: tr('Counter with display'), build: counter },
+  { group: 'Digital', title: tr('R-2R D/A converter'), build: ladder },
+  { group: tr('Large'), title: tr('64-bit adder in gates'), build: () => bigAdder(64) },
+  { group: tr('Large'), title: tr('RC mesh 40x40'), build: () => mesh(40) },
 ];

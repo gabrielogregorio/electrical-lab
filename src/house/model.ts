@@ -1,5 +1,7 @@
+import { tr } from '../i18n';
 import type { Feed } from './feed';
 import { ITEMS } from './items';
+import { USES, ROLES, KINDS, current } from './legacy';
 import { defaultLook, isColor, readLook, type Look } from './look';
 import { baseSheet, readSheets, type Sheet } from './sheets';
 
@@ -29,7 +31,7 @@ export interface Opening {
   sill: number;
 }
 
-export type RoomUse = 'quarto' | 'sala' | 'cozinha' | 'servico' | 'banheiro' | 'corredor' | 'varanda' | 'garagem' | 'externo' | 'outro';
+export type RoomUse = 'bedroom' | 'living' | 'kitchen' | 'laundry' | 'bathroom' | 'hallway' | 'balcony' | 'garage' | 'outdoor' | 'other';
 
 export interface RoomTag {
   sheet?: string;
@@ -94,7 +96,7 @@ export interface Item {
   sheet?: string;
 }
 
-export type Carried = 'fase' | 'neutro' | 'terra';
+export type Carried = 'phase' | 'neutral' | 'earth';
 
 export interface HouseSettings {
   /** Where the protective conductor goes when the point does not say otherwise. */
@@ -141,27 +143,27 @@ export interface HouseDoc {
   look: Look;
 }
 
-export const ROOM_USES: [RoomUse, string][] = [['quarto', 'Quarto'], ['sala', 'Sala'], ['cozinha', 'Cozinha'], ['servico', 'Área de serviço'], ['banheiro', 'Banheiro'], ['corredor', 'Corredor'], ['varanda', 'Varanda'], ['garagem', 'Garagem'], ['externo', 'Área externa'], ['outro', 'Outro']];
+export const ROOM_USES: [RoomUse, string][] = [['bedroom', tr('Bedroom')], ['living', tr('Living room')], ['kitchen', tr('Kitchen')], ['laundry', tr('Laundry room')], ['bathroom', tr('Bathroom')], ['hallway', tr('Hallway')], ['balcony', tr('Balcony')], ['garage', tr('Garage')], ['outdoor', tr('Outdoor area')], ['other', tr('Other')]];
 
 export const APPLIANCES: { name: string; watts: number; volts: 'phase' | 'line'; height: number }[] = [
-  { name: 'Chuveiro', watts: 6500, volts: 'line', height: 220 },
-  { name: 'Chuveiro 7500 W', watts: 7500, volts: 'line', height: 220 },
-  { name: 'Chuveiro 4600 W em 127 V', watts: 4600, volts: 'phase', height: 220 },
-  { name: 'Banheira', watts: 5000, volts: 'line', height: 50 },
-  { name: 'Torneira elétrica', watts: 5500, volts: 'line', height: 110 },
-  { name: 'Ar-condicionado', watts: 1500, volts: 'line', height: 220 },
-  { name: 'Forno elétrico', watts: 1500, volts: 'phase', height: 110 },
-  { name: 'Micro-ondas', watts: 1400, volts: 'phase', height: 130 },
-  { name: 'Lava-louças', watts: 1500, volts: 'phase', height: 50 },
-  { name: 'Lavadora', watts: 1000, volts: 'phase', height: 110 },
-  { name: 'Secadora', watts: 2500, volts: 'line', height: 110 },
-  { name: 'Cooktop de indução', watts: 7000, volts: 'line', height: 50 },
-  { name: 'Bomba d’água', watts: 750, volts: 'line', height: 50 },
-  { name: 'Carregador de carro', watts: 7400, volts: 'line', height: 120 },
+  { name: tr('Shower'), watts: 6500, volts: 'line', height: 220 },
+  { name: tr('Shower 7500 W'), watts: 7500, volts: 'line', height: 220 },
+  { name: tr('Shower 4600 W at 127 V'), watts: 4600, volts: 'phase', height: 220 },
+  { name: tr('Bathtub'), watts: 5000, volts: 'line', height: 50 },
+  { name: tr('Electric tap'), watts: 5500, volts: 'line', height: 110 },
+  { name: tr('Air conditioner'), watts: 1500, volts: 'line', height: 220 },
+  { name: tr('Electric oven'), watts: 1500, volts: 'phase', height: 110 },
+  { name: tr('Microwave'), watts: 1400, volts: 'phase', height: 130 },
+  { name: tr('Dishwasher'), watts: 1500, volts: 'phase', height: 50 },
+  { name: tr('Washer'), watts: 1000, volts: 'phase', height: 110 },
+  { name: tr('Dryer'), watts: 2500, volts: 'line', height: 110 },
+  { name: tr('Induction cooktop'), watts: 7000, volts: 'line', height: 50 },
+  { name: tr('Water pump'), watts: 750, volts: 'line', height: 50 },
+  { name: tr('Car charger'), watts: 7400, volts: 'line', height: 120 },
 ];
 
 export function emptyHouse(): HouseDoc {
-  return { kind: 'house', version: 1, name: 'Casa sem título', walls: [], openings: [], rooms: [], devices: [], items: [], floors: ['Térreo'], overrides: { circuits: {}, conduits: {} }, look: defaultLook(), sheets: [baseSheet()], settings: { earth: 'all', newPoints: 'auto', ceiling: 280, slab: 15, supply: '127/220-2', temperature: 30, maxCircuitsPerConduit: 3, cabling: 'single' } };
+  return { kind: 'house', version: 1, name: tr('Untitled house'), walls: [], openings: [], rooms: [], devices: [], items: [], floors: [tr('Ground floor')], overrides: { circuits: {}, conduits: {} }, look: defaultLook(), sheets: [baseSheet()], settings: { earth: 'all', newPoints: 'auto', ceiling: 280, slab: 15, supply: '127/220-2', temperature: 30, maxCircuitsPerConduit: 3, cabling: 'single' } };
 }
 
 export const wallLength = (w: Wall): number => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
@@ -195,15 +197,15 @@ export function newDevice(kind: DeviceKind, extra: Partial<Device>): Device {
 /** Does this conductor get to the point? What was chosen on the point wins over the rule of the house. A switch only needs the phase. */
 export function carries(s: HouseSettings, d: Device, role: Carried): boolean {
   if (d.kind === 'appliance') {
-    return role !== 'terra' || (d.link === 'auto' ? s.earth !== 'none' : d.link.endsWith('T'));
+    return role !== 'earth' || (d.link === 'auto' ? s.earth !== 'none' : d.link.endsWith('T'));
   }
 
-  const usual = d.kind === 'switch' ? role === 'fase' : role !== 'terra' || s.earth === 'all' || (s.earth === 'power' && d.kind === 'outlet');
+  const usual = d.kind === 'switch' ? role === 'phase' : role !== 'earth' || s.earth === 'all' || (s.earth === 'power' && d.kind === 'outlet');
 
   return d.wires?.[role] ?? usual;
 }
 
-export const LINKS: [Link, string][] = [['auto', 'Automática, pela tensão'], ['FN', 'Fase + neutro (2 fios)'], ['FNT', 'Fase + neutro + terra (3 fios)'], ['FF', 'Fase + fase (2 fios)'], ['FFT', 'Fase + fase + terra (3 fios)'], ['FFNT', 'Fase + fase + neutro + terra (4 fios)'], ['3FT', '3 fases + terra (4 fios)'], ['3FNT', '3 fases + neutro + terra (5 fios)']];
+export const LINKS: [Link, string][] = [['auto', tr('Automatic, by voltage')], ['FN', tr('Phase + neutral (2 wires)')], ['FNT', tr('Phase + neutral + ground (3 wires)')], ['FF', tr('Phase + phase (2 wires)')], ['FFT', tr('Phase + phase + ground (3 wires)')], ['FFNT', tr('Phase + phase + neutral + ground (4 wires)')], ['3FT', tr('3 phases + ground (4 wires)')], ['3FNT', tr('3 phases + neutral + ground (5 wires)')]];
 
 export interface Connection {
   poles: 1 | 2 | 3;
@@ -223,7 +225,7 @@ export function connectionOf(s: HouseSettings, d?: Pick<Device, 'volts' | 'link'
   const earth = link.endsWith('T');
   const neutral = link.includes('N');
 
-  return { poles, neutral, earth, volts: poles === 1 ? v.phase : between, name: [poles === 3 ? '3 fases' : poles === 2 ? 'fase + fase' : 'fase', neutral && 'neutro', earth && 'terra'].filter(Boolean).join(' + ') };
+  return { poles, neutral, earth, volts: poles === 1 ? v.phase : between, name: [poles === 3 ? tr('3 phases') : poles === 2 ? tr('phase + phase') : tr('phase'), neutral && tr('neutral'), earth && tr('ground')].filter(Boolean).join(' + ') };
 }
 
 export function voltages(s: HouseSettings): { phase: number; line: number; phases: 1 | 2 | 3 } {
@@ -251,7 +253,7 @@ export function nextHouseId(doc: HouseDoc, prefix: string): string {
 }
 
 function readWires(data: unknown): Device['wires'] {
-  const given = Object.entries(data ?? {}).filter(([role, on]) => ['fase', 'neutro', 'terra'].includes(role) && typeof on === 'boolean');
+  const given = Object.entries(data ?? {}).map(([role, on]): [string, unknown] => [current(ROLES, role), on]).filter(([role, on]) => ['phase', 'neutral', 'earth'].includes(role) && typeof on === 'boolean');
 
   return given.length > 0 ? Object.fromEntries(given) : undefined;
 }
@@ -260,13 +262,13 @@ export function readHouse(data: unknown): HouseDoc {
   const d = data as Partial<HouseDoc>;
 
   if (!d || d.kind !== 'house' || !Array.isArray(d.walls) || !Array.isArray(d.devices) || !Array.isArray(d.openings) || !Array.isArray(d.rooms)) {
-    throw new Error('Este arquivo não é uma casa da Bancada.');
+    throw new Error(tr('This file is not an Electrical Lab house.'));
   }
 
   const base = emptyHouse();
   const number = (v: unknown): number => {
     if (!Number.isFinite(Number(v))) {
-      throw new Error('O arquivo tem uma medida inválida.');
+      throw new Error(tr('The file has an invalid measure.'));
     }
 
     return Number(v);
@@ -282,9 +284,9 @@ export function readHouse(data: unknown): HouseDoc {
     name: String(d.name ?? base.name),
     walls,
     openings: d.openings.filter((o) => known.has(o.wall)),
-    rooms: d.rooms.map((r) => ({ ...r, floor: level(r.floor) })),
+    rooms: d.rooms.map((r) => ({ ...r, use: current(USES, r.use), floor: level(r.floor) })),
     floors,
-    items: (Array.isArray(d.items) ? d.items : []).filter((i) => Object.hasOwn(ITEMS, i.type)).map((i) => ({ ...i, x: number(i.x), y: number(i.y), turn: Number(i.turn) || 0, watts: Math.max(Number(i.watts) || 0, 0), name: String(i.name ?? ''), plug: String(i.plug ?? ''), on: i.on !== false, color: isColor(i.color) ? i.color : undefined, floor: level(i.floor) })),
+    items: (Array.isArray(d.items) ? d.items : []).map((i) => ({ ...i, type: current(KINDS, i.type) })).filter((i) => Object.hasOwn(ITEMS, i.type)).map((i) => ({ ...i, x: number(i.x), y: number(i.y), turn: Number(i.turn) || 0, watts: Math.max(Number(i.watts) || 0, 0), name: String(i.name ?? ''), plug: String(i.plug ?? ''), on: i.on !== false, color: isColor(i.color) ? i.color : undefined, floor: level(i.floor) })),
     devices: d.devices.map((q) => newDevice(q.kind, q)).map((q) => ({ ...q, place: q.kind === 'light' ? 'ceiling' as const : q.kind === 'outlet' && (q.place === 'ceiling' || q.place === 'floor') ? q.place : 'wall' as const, feed: q.kind !== 'board' && (q.feed === 'path' || q.feed === 'splice' || q.feed === 'off') ? q.feed : 'auto' as const, from: String(q.from ?? ''), wires: readWires(q.wires) })).filter((q) => offWall(q) || known.has(q.wall)).map((q) => ({ ...q, rating: q.rating === 20 ? 20 : 10, floor: offWall(q) ? level(q.floor) : walls.find((w) => w.id === q.wall)!.floor })),
     look: readLook(d.look),
     sheets: readSheets(d.sheets),

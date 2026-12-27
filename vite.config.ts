@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    setupFiles: ['tests/setup.ts'],
     coverage: {
       provider: 'v8',
       // The screen is covered by the E2E suite; here goes everything that calculates.

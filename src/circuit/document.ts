@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { defaultBoard, readBoard, type Board } from '../board/model';
 import type { Netlist, NetPart, Props } from '../engine/types';
 import { CATALOG, defaults, type Pin } from './catalog';
@@ -56,7 +57,7 @@ export interface CircuitDoc {
 }
 
 export function emptyCircuit(): CircuitDoc {
-  return { kind: 'circuit', version: 1, name: 'Sem título', parts: [], wires: [], scopes: [], speed: 1, maxStep: 0, logicVoltage: 5, window: 0.1, steady: false, burn: true, screenHeat: true, aging: 0, board: defaultBoard() };
+  return { kind: 'circuit', version: 1, name: tr('Untitled'), parts: [], wires: [], scopes: [], speed: 1, maxStep: 0, logicVoltage: 5, window: 0.1, steady: false, burn: true, screenHeat: true, aging: 0, board: defaultBoard() };
 }
 
 export function transform(part: Pick<Part, 'x' | 'y' | 'rot' | 'flip'>, x: number, y: number): [number, number] {
@@ -371,14 +372,14 @@ export function readCircuit(data: unknown): CircuitDoc {
   const d = data as Partial<CircuitDoc>;
 
   if (!d || d.kind !== 'circuit' || !Array.isArray(d.parts) || !Array.isArray(d.wires)) {
-    throw new Error('Este arquivo não é um circuito da Bancada.');
+    throw new Error(tr('This file is not an Electrical Lab circuit.'));
   }
 
   const integer = (v: unknown): number => {
     const k = Number(v);
 
     if (!Number.isFinite(k) || Math.abs(k) > 1e6) {
-      throw new Error('O arquivo tem uma coordenada inválida.');
+      throw new Error(tr('The file has an invalid coordinate.'));
     }
 
     return Math.round(k);
@@ -397,7 +398,7 @@ export function readCircuit(data: unknown): CircuitDoc {
   };
   const parts = d.parts.map((p) => {
     if (!CATALOG[p.type]) {
-      throw new Error(`O arquivo usa um componente desconhecido: ${p.type}`);
+      throw new Error(tr('The file uses an unknown component: {0}', p.type));
     }
 
     return { id: unique(p.id, CATALOG[p.type].prefix), type: p.type, x: integer(p.x), y: integer(p.y), rot: integer(p.rot ?? 0) & 3, flip: p.flip === true, props: { ...defaults(p.type), ...p.props } };

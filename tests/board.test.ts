@@ -85,7 +85,7 @@ describe('board', () => {
   });
 
   it.each(small.map((s) => [s.title, s.doc] as const))('%s: everything connected, no short, on the three kinds of board', (_t, doc) => {
-    for (const over of [{}, { trace: 0.3 }, { trace: 1.2 }, { kind: 'fenolite' }, { kind: 'ilhada' }] as Partial<Board>[]) {
+    for (const over of [{}, { trace: 0.3 }, { trace: 1.2 }, { kind: 'phenolic' }, { kind: 'perfboard' }] as Partial<Board>[]) {
       const l = lay(doc, over);
       const { gap, broken } = audit(l, over.trace ?? 0.5);
       const tag = JSON.stringify(over);

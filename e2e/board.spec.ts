@@ -10,7 +10,7 @@ test('circuit board: settings, a missing joint cuts the current, turning over', 
   await stage.waitFor();
   const panel = page.locator('.inspector');
   await expect(panel).toContainText('Trilha aguenta');
-  await page.getByLabel('Tipo de placa').selectOption('fenolite');
+  await page.getByLabel('Tipo de placa').selectOption('phenolic');
   await expect(page.getByLabel('Cor do verniz')).toHaveCount(0);
   await page.getByLabel('Tipo de placa').selectOption('fr4');
   await page.getByLabel('Cor do verniz').selectOption('blue');

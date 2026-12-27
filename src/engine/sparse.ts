@@ -1,3 +1,5 @@
+import { tr } from '../i18n';
+
 /**
  * Sparse linear solver for circuit matrices.
  *
@@ -7,7 +9,7 @@
  */
 export class SingularMatrixError extends Error {
   constructor(readonly unknown: number) {
-    super(`Matriz singular na incógnita ${unknown}`);
+    super(tr('Singular matrix at unknown {0}', unknown));
   }
 }
 

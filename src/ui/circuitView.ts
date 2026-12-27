@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { CATALOG, defaults } from '../circuit/catalog';
 import { boundsOf, docBounds, pinsOf, pointKey, type CircuitDoc, type Part, type Wire } from '../circuit/document';
 import * as edit from '../circuit/edit';
@@ -475,7 +476,7 @@ export class CircuitView {
       const k = sim.extraction.segments.findIndex((s) => s.wire === wire);
       const s = sim.extraction.segments[k];
 
-      return s ? `Fio  V = ${formatValue(f.voltages[s.net], 'V', 4)}  I = ${formatValue(Math.abs(sim.wireCurrents[k]), 'A', 3)}` : '';
+      return s ? tr('Wire  V = {0}  I = {1}', formatValue(f.voltages[s.net], 'V', 4), formatValue(Math.abs(sim.wireCurrents[k]), 'A', 3)) : '';
     }
 
     const part = this.store.doc.parts.find((p) => p.id === this.hover);
@@ -491,7 +492,7 @@ export class CircuitView {
       return `${part.id}  ${failureText(part.type, part.props, h)}`;
     }
 
-    return r ? `${part.id}  V = ${formatValue(r.v, 'V', 4)}  I = ${formatValue(r.i, 'A', 3)}  P = ${formatValue(r.p, 'W', 3)}${h && h.strain > 0 ? `  ${Math.round(h.strain * 100)}% do limite` : ''}` : `${part.id}  ${CATALOG[part.type].label}`;
+    return r ? `${part.id}  V = ${formatValue(r.v, 'V', 4)}  I = ${formatValue(r.i, 'A', 3)}  P = ${formatValue(r.p, 'W', 3)}${h && h.strain > 0 ? tr('  {0}% of the limit', Math.round(h.strain * 100)) : ''}` : `${part.id}  ${CATALOG[part.type].label}`;
   }
 
   live(part: Part): Live | null {
@@ -698,7 +699,7 @@ export class CircuitView {
       const list = new Uint8Array(count);
 
       for (const p of extraction.net.parts) {
-        const logic = /lógic|Flip/.test(CATALOG[p.type]?.category ?? '');
+        const logic = /l[oó]gic|flip/i.test(CATALOG[p.type]?.category ?? '');
 
         if (!logic) {
           p.nodes.forEach((n) => {
@@ -776,7 +777,7 @@ export class CircuitView {
     [this.scale, this.ox, this.oy] = keep;
     this.dirty = true;
 
-    return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('O navegador não gerou a imagem.'))), 'image/png'));
+    return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(tr('The browser did not produce the image.')))), 'image/png'));
   }
 }
 

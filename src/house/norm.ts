@@ -1,3 +1,4 @@
+import { localMark, tr } from '../i18n';
 import type { RoomUse } from './model';
 
 /**
@@ -95,17 +96,17 @@ export function lightingLoad(area: number): number {
   return area <= 6 ? 100 : 100 + 60 * Math.floor((area - 6) / 4 + 1e-9);
 }
 
-export const isWet = (use: RoomUse): boolean => use === 'cozinha' || use === 'servico' || use === 'banheiro';
+export const isWet = (use: RoomUse): boolean => use === 'kitchen' || use === 'laundry' || use === 'bathroom';
 /** Item 5.1.3.2.2. */
-export const needsResidual = (use: RoomUse): boolean => isWet(use) || use === 'garagem' || use === 'externo' || use === 'varanda';
+export const needsResidual = (use: RoomUse): boolean => isWet(use) || use === 'garage' || use === 'outdoor' || use === 'balcony';
 
 /** Item 9.5.2.2.1. */
 export function minimumOutlets(use: RoomUse, area: number, perimeter: number): number {
-  if (use === 'cozinha' || use === 'servico') {
-    return Math.max(Math.ceil(perimeter / 3.5 - 1e-9), use === 'cozinha' ? 2 : 1);
+  if (use === 'kitchen' || use === 'laundry') {
+    return Math.max(Math.ceil(perimeter / 3.5 - 1e-9), use === 'kitchen' ? 2 : 1);
   }
 
-  if (use === 'banheiro' || use === 'varanda' || use === 'garagem' || use === 'corredor' || use === 'externo') {
+  if (use === 'bathroom' || use === 'balcony' || use === 'garage' || use === 'hallway' || use === 'outdoor') {
     return 1;
   }
 
@@ -126,7 +127,7 @@ export interface Sizing {
   dropVolts: number;
   dropShare: number;
   /** Which criterion decided the section. */
-  reason: 'seção mínima' | 'capacidade de corrente' | 'queda de tensão' | 'escolha manual';
+  reason: string;
 }
 
 export interface LoadCase {
@@ -147,15 +148,15 @@ export function judge(o: LoadCase, section: Section, breaker: number): { sizing:
   const iz = ampacity(section, o.temperature, o.grouped, o.threePhase ? 3 : 2, o.sheathed);
   const dropVolts = voltageDrop(section, o.ampMetres, o.threePhase);
   const dropShare = dropVolts / o.volts;
-  const show = (v: number): string => v.toFixed(1).replace('.', ',');
+  const show = (v: number): string => localMark(v.toFixed(1));
   const faults = [
-    section < o.minSection && `${show(section)} mm² é menos que o mínimo de ${show(o.minSection)} mm² (tabela 47)`,
-    current > breaker + 1e-9 && `a corrente de ${show(current)} A passa do disjuntor de ${breaker} A (5.3.4.1)`,
-    breaker > iz + 1e-9 && `o disjuntor de ${breaker} A não protege o cabo, que aguenta ${show(iz)} A (5.3.4.1)`,
-    dropShare > MAX_DROP_TERMINAL && `a queda de ${show(dropShare * 100)}% passa de 4% (6.2.7.2)`,
+    section < o.minSection && tr('{0} mm² is less than the minimum of {1} mm² (table 47)', show(section), show(o.minSection)),
+    current > breaker + 1e-9 && tr('the {0} A current is over the {1} A breaker (5.3.4.1)', show(current), breaker),
+    breaker > iz + 1e-9 && tr('the {0} A breaker doesn\'t protect the cable, which takes {1} A (5.3.4.1)', breaker, show(iz)),
+    dropShare > MAX_DROP_TERMINAL && tr('the {0}% drop is over 4% (6.2.7.2)', show(dropShare * 100)),
   ].filter((f): f is string => typeof f === 'string');
 
-  return { sizing: { current, section, breaker, iz, dropVolts, dropShare, reason: 'escolha manual' }, faults };
+  return { sizing: { current, section, breaker, iz, dropVolts, dropShare, reason: tr('manual choice') }, faults };
 }
 
 /** Smallest section and breaker with IB ≤ In ≤ Iz (item 5.3.4.1) and voltage drop within 4% (item 6.2.7.2). */
@@ -167,7 +168,7 @@ export function sizeCircuit(o: LoadCase): Sizing | null {
     return null;
   }
 
-  let reason: Sizing['reason'] = 'seção mínima';
+  let reason: Sizing['reason'] = tr('minimum section');
 
   for (const section of SECTIONS) {
     if (section < o.minSection) {
@@ -177,14 +178,14 @@ export function sizeCircuit(o: LoadCase): Sizing | null {
     const iz = ampacity(section, o.temperature, o.grouped, o.threePhase ? 3 : 2, o.sheathed);
 
     if (iz + 1e-9 < breaker) {
-      reason = 'capacidade de corrente';
+      reason = tr('ampacity');
       continue;
     }
 
     const dropVolts = voltageDrop(section, o.ampMetres, o.threePhase);
 
     if (dropVolts / o.volts > MAX_DROP_TERMINAL) {
-      reason = 'queda de tensão';
+      reason = tr('voltage drop');
       continue;
     }
 

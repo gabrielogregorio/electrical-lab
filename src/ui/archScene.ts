@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import * as THREE from 'three';
 import { ITEMS } from '../house/items';
 import { daylight, floorFinish, sunAt, sunVector, wallFinish, type Sun } from '../house/look';
@@ -226,7 +227,7 @@ export class ArchScene {
     this.view = view;
     this.tool = tool;
     const { look } = doc;
-    const shell = [doc.walls, doc.openings, doc.devices, doc.settings, doc.floors, rooms, look.walls, look.floors, look.facade, look.frames, look.doors, look.roof, look.ground, view.open, view.doorsOpen, doc.items.filter((i) => i.type === 'escada').map((i) => itemRect(i).join()).join()];
+    const shell = [doc.walls, doc.openings, doc.devices, doc.settings, doc.floors, rooms, look.walls, look.floors, look.facade, look.frames, look.doors, look.roof, look.ground, view.open, view.doorsOpen, doc.items.filter((i) => i.type === 'stairs').map((i) => itemRect(i).join()).join()];
     const furniture = [doc.items, rooms, doc.settings, view.open, view.furniture];
     const same = (a: unknown[], b: unknown[]): boolean => a.length === b.length && a.every((v, k) => v === b[k]);
 
@@ -299,12 +300,12 @@ export class ArchScene {
     // Pushed back in depth, or the hidden sides of its blocks show through the paint as thin lines.
     const core = new THREE.MeshStandardMaterial({ color: '#d9d6cd', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
     const frame = new THREE.MeshStandardMaterial({ color: look.frames, roughness: 0.5 });
-    const door = surface({ kind: 'tinta', color: look.doors });
+    const door = surface({ kind: 'paint', color: look.doors });
     door.roughness = 0.6;
     const steel = new THREE.MeshStandardMaterial({ color: '#b8bdbc', metalness: 0.8, roughness: 0.3 });
     const glass = new THREE.MeshStandardMaterial({ color: '#a9c7cf', transparent: true, opacity: 0.32, roughness: 0.06, metalness: 0.2, depthWrite: false });
     const covers = doc.floors.map((_, k) => footprint(doc, rooms, k));
-    const stairs = (floor: number): Rect[] => doc.items.filter((i) => i.type === 'escada' && i.floor === floor).map(itemRect);
+    const stairs = (floor: number): Rect[] => doc.items.filter((i) => i.type === 'stairs' && i.floor === floor).map(itemRect);
     const within = (list: Rect[], x: number, y: number): boolean => list.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3]);
     const lineOf = (list: Rect[]): { xs: number[]; ys: number[] } => ({ xs: list.flatMap((r) => [r[0], r[2]]), ys: list.flatMap((r) => [r[1], r[3]]) });
 
@@ -378,7 +379,7 @@ export class ArchScene {
       }
 
       // Free ends and tops of the walls keep the façade colour.
-      core.color.set(look.facade.kind === 'tinta' ? look.facade.color : '#d9d6cd');
+      core.color.set(look.facade.kind === 'paint' ? look.facade.color : '#d9d6cd');
 
       for (const r of rooms.filter((q) => q.floor === floor)) {
         const shape = new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x * M, y * M)));
@@ -495,17 +496,17 @@ export class ArchScene {
 
       const holes = floor < top ? stairs(floor) : [];
       const above = floor + 1 < covers.length && floor < top ? covers[floor + 1] : null;
-      const slab = surface(look.facade.kind === 'tinta' ? look.facade : { kind: 'tinta', color: '#d9d6cd' });
+      const slab = surface(look.facade.kind === 'paint' ? look.facade : { kind: 'paint', color: '#d9d6cd' });
 
       if (!straight) {
-        this.obliqueSlab(group, rooms.filter((r) => r.floor === floor && r.use !== 'externo'), walls, slab);
+        this.obliqueSlab(group, rooms.filter((r) => r.floor === floor && r.use !== 'outdoor'), walls, slab);
         continue;
       }
 
       const covered = makeGrid([covers[floor], ...(above ? [above] : []), lineOf(holes)], (x, y) => (covers[floor].has(x, y) || (above?.has(x, y) ?? false)) && !within(holes, x, y));
       const roofed = makeGrid([covers[floor], ...(above ? [above] : [])], (x, y) => covers[floor].has(x, y) && !(above?.has(x, y) ?? false));
 
-      if (floor < top || look.roof.kind !== 'nenhum') {
+      if (floor < top || look.roof.kind !== 'none') {
         tiles(covered).forEach((r) => group.add(boxBetween(r, H, H + doc.settings.slab, slab)));
       }
 
@@ -549,11 +550,11 @@ export class ArchScene {
   private buildRoof(group: THREE.Group, g: Grid, base: number, plain: THREE.Material): void {
     const { roof, facade } = this.doc.look;
 
-    if (roof.kind === 'nenhum') {
+    if (roof.kind === 'none') {
       return;
     }
 
-    if (roof.kind === 'platibanda') {
+    if (roof.kind === 'parapet') {
       this.parapet(group, g, base, 60, plain, null);
 
       return;
@@ -561,7 +562,7 @@ export class ArchScene {
 
     const rects = largestRects(g);
 
-    if (roof.kind === 'laje') {
+    if (roof.kind === 'slab') {
       rects.forEach((r, k) => group.add(boxBetween([r[0] - roof.eave, r[1] - roof.eave, r[2] + roof.eave, r[3] + roof.eave], base - 0.2 - k * 0.02, base + 8 + k * 0.02, plain)));
 
       return;
@@ -569,7 +570,7 @@ export class ArchScene {
 
     rects.forEach((r) => group.add(roofMesh(slopes(r, rects, roof), base, roofSurface(roof))));
 
-    if (roof.kind === 'quatro') {
+    if (roof.kind === 'hip') {
       return;
     }
 
@@ -642,7 +643,7 @@ export class ArchScene {
       model.traverse((o) => o instanceof THREE.Mesh && this.lamp(o.material as THREE.Material, room));
 
       // Unseen target, so that a click between slats or legs still finds the piece.
-      if (i.type !== 'arvore') {
+      if (i.type !== 'tree') {
         const k = ITEMS[i.type];
         const low = k.ceiling ? this.doc.settings.ceiling - k.h : k.onWall ? k.lift! : 0;
         const target = new THREE.Mesh(new THREE.BoxGeometry(k.w * M, (k.h - (k.onWall ? low : 0)) * M, k.d * M));
@@ -713,7 +714,7 @@ export class ArchScene {
       this.clear(this.compass);
       const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.05, radius + 0.05, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f4f1ea', transparent: true, opacity: 0.8 }));
       this.compass.add(ring);
-      ['N', 'L', 'S', 'O'].forEach((t, k) => {
+      ['N', tr('E'), 'S', tr('W')].forEach((t, k) => {
         const a = ((k * 90 + s.north) * Math.PI) / 180;
         const tag = label([t], this.span * 0.055, k === 0 ? '#ffb27a' : '#e4ece8');
         tag.position.set(Math.sin(a) * radius * 1.06, 0.3, -Math.cos(a) * radius * 1.06);
@@ -731,12 +732,12 @@ export class ArchScene {
       }
 
       const ball = new THREE.Mesh(new THREE.SphereGeometry(this.span * 0.022, 24, 16), new THREE.MeshBasicMaterial({ color: '#ffd25e' }));
-      ball.name = 'sol';
+      ball.name = 'sun';
       this.compass.add(ball);
       this.compass.position.set(cx, 0, cz);
     }
 
-    const ball = this.compass.getObjectByName('sol')!;
+    const ball = this.compass.getObjectByName('sun')!;
     const [x, y, z] = sunVector(s);
     ball.visible = z > -0.01;
     ball.position.set(x * radius, z * radius, y * radius);

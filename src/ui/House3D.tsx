@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { dropPosition, type Conduit, type Project } from '../house/electrical';
@@ -57,13 +58,13 @@ interface Shown {
 }
 
 const TOGGLES: [keyof Shown, string, string][] = [
-  ['solid', 'Paredes opacas', 'Desligado, as paredes ficam transparentes e mostram o que passa dentro.'],
-  ['conduits', 'Eletrodutos', 'Tubos na cor do uso: iluminação, tomadas, área molhada ou uso exclusivo.'],
-  ['wires', 'Fios', 'Cada condutor separado: fase vermelha, neutro azul, terra verde, retorno branco, viajante amarelo.'],
-  ['lengths', 'Metragem', 'Comprimento de cada trecho e os fios que passam nele.'],
-  ['dims', 'Medidas', 'Comprimento das paredes, em metros.'],
-  ['cuts', 'Onde quebrar', 'Rasgos e caixas na parede.'],
-  ['items', 'Aparelhos e móveis', 'O que você marcou na planta para testar.'],
+  ['solid', tr('Opaque walls'), tr('When off, the walls become transparent and show what runs inside.')],
+  ['conduits', tr('Conduits'), tr('Conduits in the colour of their use: lighting, outlets, wet area or dedicated.')],
+  ['wires', tr('Wires'), tr('Each conductor apart: red phase, blue neutral, green ground, white switched, yellow traveler.')],
+  ['lengths', tr('Lengths'), tr('Length of each run and the wires that go through it.')],
+  ['dims', tr('Dimensions'), tr('Length of the walls, in metres.')],
+  ['cuts', tr('Where to cut'), tr('Grooves and boxes on the wall.')],
+  ['items', tr('Appliances and furniture'), tr('What you marked on the plan for testing.')],
 ];
 
 interface Segment {
@@ -380,7 +381,7 @@ export function House3D({ doc, project, picked, select, ref }: { doc: HouseDoc; 
     try {
       s = createStage(holder.current!, { background: '#c9d3cf', center: [cx, cz], span });
     } catch {
-      setError('Este navegador está sem WebGL. A planta e os cortes continuam funcionando.');
+      setError(tr('This browser has no WebGL. The plan and the cuts still work.'));
 
       return undefined;
     }
@@ -482,11 +483,11 @@ export function House3D({ doc, project, picked, select, ref }: { doc: HouseDoc; 
         {TOGGLES.map(([key, text, tip]) => <CheckField key={key} label={text} tip={tip} value={shown[key] === true} onChange={(on) => setShown({ ...shown, [key]: on })} />)}
         {doc.floors.length > 1 && (
           <>
-            <SelectField label="Andar" value={String(shown.floor)} options={[['-1', 'Todos'], ...doc.floors.map((f, k): [string, string] => [String(k), f])]} onChange={(v) => setShown({ ...shown, floor: Number(v) })} />
-            <label data-tip="Afasta um andar do outro para ver dentro.">Separar <input type="range" min={0} max={400} step={10} value={shown.apart} onChange={(e) => setShown({ ...shown, apart: Number(e.target.value) })} /></label>
+            <SelectField label={tr('Storey')} value={String(shown.floor)} options={[['-1', tr('All')], ...doc.floors.map((f, k): [string, string] => [String(k), f])]} onChange={(v) => setShown({ ...shown, floor: Number(v) })} />
+            <label data-tip={tr('Moves the floors apart to see inside.')}>{tr('Separate ')}<input type="range" min={0} max={400} step={10} value={shown.apart} onChange={(e) => setShown({ ...shown, apart: Number(e.target.value) })} /></label>
           </>
         )}
-        <span className="hint">Arraste gira, botão direito desloca, roda aproxima. Clique num tubo ou ponto para ver os dados.</span>
+        <span className="hint">{tr('Drag turns, right button pans, wheel zooms. Click a conduit or a point to see its data.')}</span>
       </div>
       {error ? <p className="empty">{error}</p> : <div ref={holder} className="stage" />}
     </div>

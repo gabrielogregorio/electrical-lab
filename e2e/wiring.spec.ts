@@ -1,10 +1,10 @@
-import { example, expect, test } from './support';
+import { example, expect, stored, test } from './support';
 
 test('wiring by hand: board to outlet, outlet to outlet, two switches on one light, cutting a run', async ({ page }) => {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await example(page, 'Casa térrea de 63 m²');
   type Saved = { devices: { id: string; kind: string; feed: string; from: string; controls: string[] }[] };
-  const saved = (): Promise<Saved> => page.evaluate(() => JSON.parse(localStorage.getItem('bancada.casa')!));
+  const saved = (): Promise<Saved> => stored(page, 'house');
   await expect.poll(async () => (await saved())?.devices?.length ?? 0).toBeGreaterThan(20);
   const { devices } = await saved();
   const one = async (id: string): Promise<Saved['devices'][number]> => (await saved()).devices.find((d) => d.id === id)!;
@@ -57,10 +57,10 @@ test('wiring by hand: board to outlet, outlet to outlet, two switches on one lig
 });
 
 test('outlet to switch to lamp by hand, and earth taken out', async ({ page }) => {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await example(page, 'Casa térrea de 63 m²');
   type Saved = { settings: { earth: string }; devices: { id: string; kind: string; feed: string; from: string; controls: string[]; wires?: Record<string, boolean> }[] };
-  const saved = (): Promise<Saved> => page.evaluate(() => JSON.parse(localStorage.getItem('bancada.casa')!));
+  const saved = (): Promise<Saved> => stored(page, 'house');
   await expect.poll(async () => (await saved())?.devices?.length ?? 0).toBeGreaterThan(20);
   const { devices } = await saved();
   const one = async (id: string): Promise<Saved['devices'][number]> => (await saved()).devices.find((d) => d.id === id)!;
@@ -81,7 +81,7 @@ test('outlet to switch to lamp by hand, and earth taken out', async ({ page }) =
   await page.keyboard.press('v');
   await page.mouse.click(...await spot(outlet));
   await page.getByLabel('Terra', { exact: true }).uncheck();
-  await expect.poll(async () => (await one(outlet)).wires).toEqual({ terra: false });
+  await expect.poll(async () => (await one(outlet)).wires).toEqual({ earth: false });
   await page.keyboard.press('Escape');
   await page.locator('label', { hasText: 'Fio terra' }).locator('select').selectOption('none');
   await expect.poll(async () => (await saved()).settings.earth).toBe('none');

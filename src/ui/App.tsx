@@ -1,21 +1,35 @@
+import { LANGUAGES, language, tr } from '../i18n';
+import { saveRecord } from '../storage';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { CircuitApp } from './CircuitApp';
+import { saveNow } from './store';
 import { Tips } from './Tips';
 
 const HouseApp = lazy(() => import('./HouseApp').then((m) => ({ default: m.HouseApp })));
 
-export type Module = 'circuitos' | 'casa';
+async function change(next: string): Promise<void> {
+  await Promise.all([saveRecord('language', next), saveNow()]);
+  window.location.reload();
+}
+
+export type Module = 'circuits' | 'house';
 
 export function ModuleTabs({ current }: { current: Module }): React.ReactNode {
   return (
-    <nav className="modules" aria-label="Módulos">
-      <a href="#circuitos" data-tip="Simulador de circuitos analógicos e digitais." aria-current={current === 'circuitos' ? 'page' : undefined}>Circuitos</a>
-      <a href="#casa" data-tip="Planta, elétrica, quadro e materiais de uma casa." aria-current={current === 'casa' ? 'page' : undefined}>Casa</a>
-    </nav>
+    <>
+      <nav className="modules" aria-label={tr('Modules')}>
+        <a href="#circuits" data-tip={tr('Simulator of analog and digital circuits.')} aria-current={current === 'circuits' ? 'page' : undefined}>{tr('Circuits')}</a>
+        <a href="#house" data-tip={tr('Plan, wiring, panel and materials of a house.')} aria-current={current === 'house' ? 'page' : undefined}>{tr('House')}</a>
+      </nav>
+      <select className="language" aria-label={tr('Language')} data-tip={tr('Language of the page. It reloads, and the drawings stay.')} value={language()} onChange={(e) => void change(e.target.value)}>
+        {LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+      </select>
+    </>
   );
 }
 
-const read = (): Module => (window.location.hash === '#casa' ? 'casa' : 'circuitos');
+/** `#casa` is the address older links use. */
+const read = (): Module => (['#house', '#casa'].includes(window.location.hash) ? 'house' : 'circuits');
 
 export function App(): React.ReactNode {
   const [module, setModule] = useState(read);
@@ -27,8 +41,8 @@ export function App(): React.ReactNode {
     return () => window.removeEventListener('hashchange', change);
   }, []);
 
-  if (module === 'casa') {
-    return <><Suspense fallback={<p className="empty">Abrindo a planta…</p>}><HouseApp /></Suspense><Tips /></>;
+  if (module === 'house') {
+    return <><Suspense fallback={<p className="empty">{tr('Opening the plan…')}</p>}><HouseApp /></Suspense><Tips /></>;
   }
 
   return <><CircuitApp /><Tips /></>;

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { num, type Netlist, type NetPart } from '../engine/types';
 
 const g = (v: number): string => Number(v.toPrecision(6)).toString();
@@ -98,7 +99,7 @@ export function toSpice(net: Netlist, title: string): string {
         lines.push(`R${p.id} ${a} ${b} 10Meg`);
         break;
       default:
-        lines.push(`* ${p.id} (${p.type}) sem equivalente direto: nós ${p.nodes.map(node).join(' ')}`);
+        lines.push(tr('* {0} ({1}) has no direct equivalent: nodes {2}', p.id, p.type, p.nodes.map(node).join(' ')));
     }
   }
 

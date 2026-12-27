@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { HouseDoc } from './model';
 
 /** A layer of the plan. The one with an empty id is always there and takes whatever has no other. */
@@ -11,10 +12,10 @@ export interface Sheet {
 type Mark = { id: string; sheet?: string };
 const LISTS = ['walls', 'openings', 'rooms', 'devices', 'items'] as const;
 
-export const baseSheet = (): Sheet => ({ id: '', name: 'Principal', hidden: false, locked: false });
+export const baseSheet = (): Sheet => ({ id: '', name: tr('Main'), hidden: false, locked: false });
 
 export function readSheets(data: unknown): Sheet[] {
-  const list = (Array.isArray(data) ? data : []).filter((s) => s && typeof s === 'object').map((s): Sheet => ({ id: String(s.id ?? ''), name: String(s.name ?? '') || 'Camada', hidden: s.hidden === true, locked: s.locked === true }));
+  const list = (Array.isArray(data) ? data : []).filter((s) => s && typeof s === 'object').map((s): Sheet => ({ id: String(s.id ?? ''), name: String(s.name ?? '') || tr('Layer'), hidden: s.hidden === true, locked: s.locked === true }));
   const seen = new Set<string>();
   const unique = list.filter((s) => !seen.has(s.id) && seen.add(s.id));
 
@@ -37,7 +38,7 @@ export function addSheet(doc: HouseDoc, name?: string): { doc: HouseDoc; id: str
     k += 1;
   }
 
-  return { id: `N${k}`, doc: { ...doc, sheets: [...doc.sheets, { ...baseSheet(), id: `N${k}`, name: name ?? `Camada ${k}` }] } };
+  return { id: `N${k}`, doc: { ...doc, sheets: [...doc.sheets, { ...baseSheet(), id: `N${k}`, name: name ?? tr('Layer {0}', k) }] } };
 }
 
 /** What was in it goes back to the main one. */
@@ -73,7 +74,7 @@ export function sheetsByKind(doc: HouseDoc): HouseDoc {
 
     return made.id;
   };
-  const [wiring, furniture] = [named('Elétrica'), named('Móveis e aparelhos')];
+  const [wiring, furniture] = [named(tr('Electrical')), named(tr('Furniture and appliances'))];
 
   return withLists(next, (q, list) => ({ ...q, sheet: list === 'devices' ? wiring : list === 'items' ? furniture : '' }));
 }

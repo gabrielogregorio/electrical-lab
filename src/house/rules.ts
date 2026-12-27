@@ -1,3 +1,4 @@
+import { localMark, tr } from '../i18n';
 import type { Project } from './electrical';
 import type { HouseDoc } from './model';
 import { groupingFactor, maxPull, minimumOutlets, temperatureFactor } from './norm';
@@ -16,12 +17,12 @@ export interface Edition {
 export const CHECKED_ON = '26/12/2026';
 
 export const EDITIONS: Edition[] = [
-  { code: 'ABNT NBR 5410:2004', title: 'Instalações elétricas de baixa tensão', date: '2004, com versão corrigida em 2008', status: 'Em vigor. A revisão passou pela segunda consulta nacional, com prazo até 15/10/2026, e não constava como publicada no boletim da CBIC de nov/dez de 2026.', defines: 'Projeto, execução e verificação da instalação: previsão de carga, divisão de circuitos, seção dos cabos, proteção, aterramento, DR e ocupação de eletrodutos. É a norma usada nos cálculos desta página.', link: 'https://cbic.org.br/wp-content/uploads/2026/12/boletim-de-normas-tecnicas-setor-da-construcao-civil-nov-e-dez26.pdf' },
-  { code: 'NR-10', title: 'Segurança em instalações e serviços em eletricidade', date: 'Portaria SEPRT nº 915, de 30/07/2019', status: 'Vale até 31/05/2027. A redação nova, da Portaria MTE nº 737, de 29/05/2026, entra em vigor em 01/06/2027.', defines: 'Segurança de quem trabalha na instalação: desenergizar, bloquear, testar ausência de tensão, capacitação e proteção. Não define bitola de fio.', link: 'https://www.gov.br/trabalho-e-emprego/pt-br/acesso-a-informacao/participacao-social/conselhos-e-orgaos-colegiados/comissao-tripartite-partitaria-permanente/normas-regulamentadora/normas-regulamentadoras-vigentes/norma-regulamentadora-no-10-nr-10' },
-  { code: 'ABNT NBR 14136:2012', title: 'Plugues e tomadas até 20 A, 250 V', date: '2012', status: 'Aparece como vigente em catálogos de terceiros.', defines: 'O padrão brasileiro de tomada: pino de 4 mm para 10 A e de 4,8 mm para 20 A.' },
-  { code: 'ABNT NBR 15465', title: 'Eletrodutos plásticos', date: 'emenda publicada em 08/12/2025', status: 'O texto da emenda não foi lido.', defines: 'Diâmetros, resistência e cores de eletrodutos de PVC. O diâmetro interno real vem do fabricante.' },
-  { code: 'ABNT NBR NM 247-3', title: 'Cabos isolados com PVC até 450/750 V', date: 'data não confirmada', status: 'Confira no catálogo da ABNT.', defines: 'O fio comum de instalação residencial, em cores.' },
-  { code: 'ABNT NBR NM 60898', title: 'Disjuntores para uso doméstico', date: 'data não confirmada', status: 'Confira no catálogo da ABNT.', defines: 'Disjuntores DIN e as curvas B, C e D.' },
+  { code: 'ABNT NBR 5410:2004', title: tr('Low-voltage electrical installations'), date: tr('2004, with a corrected version in 2008'), status: tr('In force. The revision went through its second national consultation, open until October 15, 2026, and was not listed as published in CBIC\'s bulletin of November/December 2026.'), defines: tr('Design, execution and verification of the installation: load estimate, division of circuits, cable sections, protection, grounding, RCD and conduit fill. It is the standard used in the calculations of this page.'), link: 'https://cbic.org.br/wp-content/uploads/2026/12/boletim-de-normas-tecnicas-setor-da-construcao-civil-nov-e-dez26.pdf' },
+  { code: 'NR-10', title: tr('Safety in electrical installations and services'), date: tr('SEPRT Ordinance No. 915, of July 30, 2019'), status: tr('Valid until May 31, 2027. The new text, from MTE Ordinance No. 737 of May 29, 2026, takes effect on June 1, 2027.'), defines: tr('Safety of those who work on the installation: de-energise, lock out, test for absence of voltage, training and protection. It doesn\'t define wire sizes.'), link: 'https://www.gov.br/trabalho-e-emprego/pt-br/acesso-a-informacao/participacao-social/conselhos-e-orgaos-colegiados/comissao-tripartite-partitaria-permanente/normas-regulamentadora/normas-regulamentadoras-vigentes/norma-regulamentadora-no-10-nr-10' },
+  { code: 'ABNT NBR 14136:2012', title: tr('Plugs and outlets up to 20 A, 250 V'), date: '2012', status: tr('Listed as current in third-party catalogues.'), defines: tr('The Brazilian outlet standard: 4 mm pins for 10 A and 4.8 mm pins for 20 A.') },
+  { code: 'ABNT NBR 15465', title: tr('Plastic conduits'), date: tr('amendment published on December 8, 2025'), status: tr('The text of the amendment was not read.'), defines: tr('Diameters, strength and colours of PVC conduits. The real inner diameter comes from the manufacturer.') },
+  { code: 'ABNT NBR NM 247-3', title: tr('PVC-insulated cables up to 450/750 V'), date: tr('date not confirmed'), status: tr('Check the ABNT catalogue.'), defines: tr('The common wire of home installations, in colours.') },
+  { code: 'ABNT NBR NM 60898', title: tr('Circuit breakers for household use'), date: tr('date not confirmed'), status: tr('Check the ABNT catalogue.'), defines: tr('DIN breakers and the B, C and D curves.') },
 ];
 
 export interface RuleResult {
@@ -37,33 +38,33 @@ export interface Rule {
   now: (doc: HouseDoc, p: Project) => RuleResult;
 }
 
-const percent = (v: number): string => `${(v * 100).toFixed(1).replace('.', ',')}%`;
-const tally = (bad: number, total: number, noun: string): RuleResult => (total === 0 ? { text: 'nada para conferir ainda', ok: null } : { text: bad === 0 ? `${total} ${noun}, todos dentro` : `${bad} de ${total} ${noun} fora`, ok: bad === 0 });
+const percent = (v: number): string => `${localMark((v * 100).toFixed(1))}%`;
+const tally = (bad: number, total: number, noun: string): RuleResult => (total === 0 ? { text: tr('nothing to check yet'), ok: null } : { text: bad === 0 ? tr('{0} {1}, all within', total, noun) : tr('{0} of {1} {2} out', bad, total, noun), ok: bad === 0 });
 
 export const RULES: Rule[] = [
-  { item: '9.5.2.1', title: 'Pontos e carga de iluminação', defines: 'Pelo menos um ponto de luz no teto por cômodo, comandado por interruptor. Até 6 m² são 100 VA; acima, mais 60 VA a cada 4 m² inteiros.', now: (doc, p) => {
-    const rooms = p.rooms.filter((r) => r.tag && r.use !== 'externo');
+  { item: '9.5.2.1', title: tr('Lighting points and load'), defines: tr('At least one ceiling light per room, controlled by a switch. Up to 6 m² it is 100 VA; above that, 60 VA more for every full 4 m².'), now: (doc, p) => {
+    const rooms = p.rooms.filter((r) => r.tag && r.use !== 'outdoor');
 
-    return tally(rooms.filter((r) => !doc.devices.some((d) => d.kind === 'light' && !p.dead.has(d.id) && p.roomOf.get(d.id) === r)).length, rooms.length, 'cômodos');
+    return tally(rooms.filter((r) => !doc.devices.some((d) => d.kind === 'light' && !p.dead.has(d.id) && p.roomOf.get(d.id) === r)).length, rooms.length, tr('rooms'));
   } },
-  { item: '9.5.2.2', title: 'Quantidade e carga de tomadas', defines: 'Cozinha e serviço: uma a cada 3,5 m de perímetro, 600 VA nas três primeiras e 100 VA nas demais. Sala e quarto: uma a cada 5 m, 100 VA cada. Banheiro: ao menos uma, a 60 cm do boxe.', now: (doc, p) => {
+  { item: '9.5.2.2', title: tr('Number and load of outlets'), defines: tr('Kitchen and laundry: one every 3.5 m of perimeter, 600 VA on the first three and 100 VA on the others. Living room and bedroom: one every 5 m, 100 VA each. Bathroom: at least one, 60 cm from the shower box.'), now: (doc, p) => {
     const rooms = p.rooms.filter((r) => r.tag);
 
-    return tally(rooms.filter((r) => doc.devices.filter((d) => d.kind === 'outlet' && !p.dead.has(d.id) && p.roomOf.get(d.id) === r).length < minimumOutlets(r.use, r.area, r.perimeter)).length, rooms.length, 'cômodos');
+    return tally(rooms.filter((r) => doc.devices.filter((d) => d.kind === 'outlet' && !p.dead.has(d.id) && p.roomOf.get(d.id) === r).length < minimumOutlets(r.use, r.area, r.perimeter)).length, rooms.length, tr('rooms'));
   } },
-  { item: '9.5.3', title: 'Divisão dos circuitos', defines: 'Equipamento acima de 10 A tem circuito só dele. Iluminação separada das tomadas. Cozinha, serviço e afins têm circuitos de tomada exclusivos.', now: (_d, p) => ({ text: `${p.circuits.length} circuitos, ${p.circuits.filter((c) => c.kind === 'dedicated').length} exclusivos`, ok: null }) },
-  { item: 'Tabela 47', title: 'Seção mínima do cobre', defines: '1,5 mm² para iluminação e 2,5 mm² para tomadas e força.', now: (_d, p) => tally(p.circuits.filter((c) => (c.sizing?.section ?? 0) < (c.kind === 'lighting' ? 1.5 : 2.5)).length, p.circuits.length, 'circuitos') },
-  { item: 'Tabelas 36, 40 e 42', title: 'Capacidade do cabo (Iz)', defines: 'Corrente que o cabo aguenta sem passar de 70 °C, corrigida pela temperatura do ambiente e por quantos circuitos dividem o eletroduto.', now: (doc, p) => ({ text: `temperatura ${doc.settings.temperature} °C: × ${temperatureFactor(doc.settings.temperature).toFixed(2).replace('.', ',')}; até ${Math.max(1, ...p.circuits.map((c) => c.grouped))} circuitos juntos: × ${groupingFactor(Math.max(1, ...p.circuits.map((c) => c.grouped))).toFixed(2).replace('.', ',')}`, ok: null }) },
-  { item: '5.3.4.1', title: 'Disjuntor protege o cabo', defines: 'Corrente do circuito ≤ corrente do disjuntor ≤ capacidade do cabo (IB ≤ In ≤ Iz).', now: (_d, p) => tally(p.circuits.filter((c) => !c.sizing || c.sizing.current > c.sizing.breaker + 1e-9 || c.sizing.breaker > c.sizing.iz + 1e-9).length, p.circuits.length, 'circuitos') },
-  { item: '6.2.7', title: 'Queda de tensão', defines: 'No máximo 4% nos circuitos que chegam ao ponto de uso, dentro de um total de 5% desde o ponto de entrega em baixa tensão.', now: (_d, p) => {
+  { item: '9.5.3', title: tr('Division of circuits'), defines: tr('Equipment above 10 A has a circuit of its own. Lighting apart from outlets. Kitchen, laundry and similar have dedicated outlet circuits.'), now: (_d, p) => ({ text: tr('{0} circuits, {1} dedicated', p.circuits.length, p.circuits.filter((c) => c.kind === 'dedicated').length), ok: null }) },
+  { item: tr('Table 47'), title: tr('Minimum copper section'), defines: tr('1.5 mm² for lighting and 2.5 mm² for outlets and power.'), now: (_d, p) => tally(p.circuits.filter((c) => (c.sizing?.section ?? 0) < (c.kind === 'lighting' ? 1.5 : 2.5)).length, p.circuits.length, tr('circuits')) },
+  { item: tr('Tables 36, 40 and 42'), title: tr('Cable ampacity (Iz)'), defines: tr('Current the cable takes without passing 70 °C, corrected by the ambient temperature and by how many circuits share the conduit.'), now: (doc, p) => ({ text: tr('temperature {0} °C: × {1}; up to {2} circuits together: × {3}', doc.settings.temperature, localMark(temperatureFactor(doc.settings.temperature).toFixed(2)), Math.max(1, ...p.circuits.map((c) => c.grouped)), localMark(groupingFactor(Math.max(1, ...p.circuits.map((c) => c.grouped))).toFixed(2))), ok: null }) },
+  { item: '5.3.4.1', title: tr('Breaker protects the cable'), defines: tr('Circuit current ≤ breaker current ≤ cable ampacity (IB ≤ In ≤ Iz).'), now: (_d, p) => tally(p.circuits.filter((c) => !c.sizing || c.sizing.current > c.sizing.breaker + 1e-9 || c.sizing.breaker > c.sizing.iz + 1e-9).length, p.circuits.length, tr('circuits')) },
+  { item: '6.2.7', title: tr('Voltage drop'), defines: tr('At most 4% on the circuits that reach the point of use, within a total of 5% from the low-voltage delivery point.'), now: (_d, p) => {
     const worst = Math.max(0, ...p.circuits.map((c) => c.sizing?.dropShare ?? 0));
 
-    return p.circuits.length === 0 ? { text: 'nada para conferir ainda', ok: null } : { text: `pior caso: ${percent(worst)}`, ok: worst <= 0.04 };
+    return p.circuits.length === 0 ? { text: tr('nothing to check yet'), ok: null } : { text: tr('worst case: {0}', percent(worst)), ok: worst <= 0.04 };
   } },
-  { item: '6.2.11.1.6', title: 'Ocupação do eletroduto', defines: 'A área dos cabos ocupa no máximo 53% do furo com um cabo, 31% com dois e 40% com três ou mais.', now: (_d, p) => tally(p.conduits.filter((e) => !e.fits).length, p.conduits.length, 'trechos') },
-  { item: '6.2.11.1.6', title: 'Comprimento e curvas', defines: 'Até 15 m entre caixas, menos 3 m por curva de 90°, e no máximo três curvas.', now: (_d, p) => tally(p.conduits.filter((e) => e.length > maxPull(e.bends)).length, p.conduits.length, 'trechos') },
-  { item: '5.1.3.2', title: 'DR de 30 mA', defines: 'Obrigatório em banheiro, cozinha, serviço, garagem, área externa e tomadas que alimentam equipamento lá fora.', now: (_d, p) => ({ text: `${p.circuits.filter((c) => c.residual).length} circuitos atrás do DR`, ok: null }) },
-  { item: 'Tabela 58', title: 'Condutor de proteção', defines: 'Todo circuito leva terra. Até 16 mm² ele tem a mesma seção da fase; de 25 a 35 mm², 16 mm²; acima, metade.', now: (_d, p) => tally(p.circuits.filter((c) => !c.earth).length, p.circuits.length, 'circuitos') },
-  { item: '6.1.5.3', title: 'Cores dos fios', defines: 'Neutro azul-claro. Proteção verde e amarelo, ou verde. A fase usa qualquer outra cor.', now: () => ({ text: 'aplicado nos desenhos e na lista de materiais', ok: null }) },
+  { item: '6.2.11.1.6', title: tr('Conduit fill'), defines: tr('The cables take at most 53% of the bore with one cable, 31% with two and 40% with three or more.'), now: (_d, p) => tally(p.conduits.filter((e) => !e.fits).length, p.conduits.length, tr('runs')) },
+  { item: '6.2.11.1.6', title: tr('Length and bends'), defines: tr('Up to 15 m between boxes, less 3 m per 90° bend, and at most three bends.'), now: (_d, p) => tally(p.conduits.filter((e) => e.length > maxPull(e.bends)).length, p.conduits.length, tr('runs')) },
+  { item: '5.1.3.2', title: tr('30 mA RCD'), defines: tr('Mandatory in bathroom, kitchen, laundry, garage, outdoors and outlets that feed equipment outside.'), now: (_d, p) => ({ text: tr('{0} circuits behind the RCD', p.circuits.filter((c) => c.residual).length), ok: null }) },
+  { item: tr('Table 58'), title: tr('Protective conductor'), defines: tr('Every circuit carries ground. Up to 16 mm² it has the same section as the phase; from 25 to 35 mm², 16 mm²; above that, half.'), now: (_d, p) => tally(p.circuits.filter((c) => !c.earth).length, p.circuits.length, tr('circuits')) },
+  { item: '6.1.5.3', title: tr('Wire colours'), defines: tr('Neutral light blue. Protective green and yellow, or green. The phase uses any other colour.'), now: () => ({ text: tr('applied to the drawings and to the material list'), ok: null }) },
 ];
 

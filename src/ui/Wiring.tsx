@@ -1,8 +1,9 @@
+import { tr } from '../i18n';
 import type { Circuit } from '../house/electrical';
 import { carries, type Device, type HouseDoc } from '../house/model';
 
 /** Usual colours: blue and green are fixed by the standard, the others are only habit. */
-export const WIRE_COLORS = { fase: '#c2402e', neutro: '#5aa7de', terra: '#2f9a55', retorno: '#e9e6dc', viajante: '#e3b341' } as const;
+export const WIRE_COLORS = { phase: '#c2402e', neutral: '#5aa7de', earth: '#2f9a55', switched: '#e9e6dc', traveler: '#e3b341' } as const;
 
 type Line = [role: keyof typeof WIRE_COLORS, d: string];
 
@@ -16,38 +17,38 @@ export function Wiring({ doc, d, circuit }: { doc: HouseDoc; d: Device; circuit?
   if (light) {
     const switches = doc.devices.filter((q) => q.kind === 'switch' && q.controls.includes(light)).map((q) => q.id);
     const n = switches.length;
-    title = n === 0 ? 'Luz direta, sem interruptor' : n === 1 ? 'Interruptor simples' : n === 2 ? 'Paralelo: dois interruptores (three-way)' : `Intermediário: ${n} interruptores (four-way)`;
+    title = n === 0 ? tr('Direct light, no switch') : n === 1 ? tr('Single-pole switch') : n === 2 ? tr('Three-way: two switches') : tr('Four-way: {0} switches', n);
     const step = 170 / (n + 1);
     const at = (k: number): number => 50 + step * (k + 1);
     switches.slice(0, 4).forEach((id, k) => boxes.push([at(k) - 14, 70, 28, 26, id]));
     boxes.push([232, 58, 34, 34, light]);
     const lamp = doc.devices.find((q) => q.id === light)!;
-    const live = carries(doc.settings, lamp, 'fase');
+    const live = carries(doc.settings, lamp, 'phase');
 
-    if (carries(doc.settings, lamp, 'neutro')) {
-      lines.push(['neutro', 'M8 22H249V58']);
+    if (carries(doc.settings, lamp, 'neutral')) {
+      lines.push(['neutral', 'M8 22H249V58']);
     }
 
-    if (carries(doc.settings, lamp, 'terra')) {
-      lines.push(['terra', 'M8 128H258V92']);
+    if (carries(doc.settings, lamp, 'earth')) {
+      lines.push(['earth', 'M8 128H258V92']);
     }
 
     if (!live) {
-      title += ', sem fase';
+      title += tr(', no phase');
     } else if (n === 0) {
-      lines.push(['fase', 'M8 75H232']);
+      lines.push(['phase', 'M8 75H232']);
     } else {
-      lines.push(['fase', `M8 83H${at(0) - 14}`], ['retorno', `M${at(Math.min(n, 4) - 1) + 14} 83H232`]);
+      lines.push(['phase', `M8 83H${at(0) - 14}`], ['switched', `M${at(Math.min(n, 4) - 1) + 14} 83H232`]);
 
       for (let k = 0; k + 1 < Math.min(n, 4); k += 1) {
-        lines.push(['viajante', `M${at(k) + 14} 77H${at(k + 1) - 14}`], ['viajante', `M${at(k) + 14} 90H${at(k + 1) - 14}`]);
+        lines.push(['traveler', `M${at(k) + 14} 77H${at(k + 1) - 14}`], ['traveler', `M${at(k) + 14} 90H${at(k + 1) - 14}`]);
       }
     }
   } else if (circuit) {
-    const live = carries(doc.settings, d, 'fase') ? circuit.poles : 0;
-    const neutral = circuit.neutral && carries(doc.settings, d, 'neutro');
-    const earth = circuit.earth && carries(doc.settings, d, 'terra');
-    title = `${live === 3 ? '3 fases' : live === 2 ? 'Fase + fase' : live === 1 ? 'Fase' : 'Sem fase'}${neutral ? ' + neutro' : ''}${earth ? ' + terra' : ''}, ${circuit.volts} V`;
+    const live = carries(doc.settings, d, 'phase') ? circuit.poles : 0;
+    const neutral = circuit.neutral && carries(doc.settings, d, 'neutral');
+    const earth = circuit.earth && carries(doc.settings, d, 'earth');
+    title = `${live === 3 ? tr('3 phases') : live === 2 ? tr('Phase + phase') : live === 1 ? tr('Phase') : tr('No phase')}${neutral ? tr(' + neutral') : ''}${earth ? tr(' + ground') : ''}, ${circuit.volts} V`;
     boxes.push([190, 20, 76, 110, d.id]);
     let y = 34;
     const add = (role: Line[0]): void => {
@@ -56,15 +57,15 @@ export function Wiring({ doc, d, circuit }: { doc: HouseDoc; d: Device; circuit?
     };
 
     for (let k = 0; k < live; k += 1) {
-      add('fase');
+      add('phase');
     }
 
     if (neutral) {
-      add('neutro');
+      add('neutral');
     }
 
     if (earth) {
-      add('terra');
+      add('earth');
     }
   } else {
     return null;

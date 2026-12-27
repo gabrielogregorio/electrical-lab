@@ -1,13 +1,13 @@
-import { example, expect, test } from './support';
+import { example, expect, stored, test } from './support';
 
 test('architecture: paint, furniture, roof and sun', async ({ page }) => {
-  await page.goto('/#casa');
+  await page.goto('/#house');
   await example(page, 'Casa térrea de 63 m²');
   await page.getByRole('tab', { name: 'Arquitetura' }).click();
   const stage = page.locator('.stage');
   await expect(stage.locator('canvas')).toBeVisible();
   const b = (await stage.boundingBox())!;
-  const saved = (): Promise<{ items: { type: string; x: number }[]; look: { facade: { color: string }; roof: { kind: string }; ground: { kind: string }; sun: { hour: number } } }> => page.evaluate(() => JSON.parse(localStorage.getItem('bancada.casa')!));
+  const saved = (): Promise<{ items: { type: string; x: number }[]; look: { facade: { color: string }; roof: { kind: string }; ground: { kind: string }; sun: { hour: number } } }> => stored(page, 'house');
   const tools = page.getByRole('complementary', { name: 'Pintura e móveis' });
   await tools.getByRole('button', { name: 'Cômodo ou fachada toda' }).click();
   await tools.getByRole('button', { name: 'Mostarda' }).first().click();
@@ -16,20 +16,20 @@ test('architecture: paint, furniture, roof and sun', async ({ page }) => {
   await tools.getByRole('button', { name: 'Banco de jardim' }).click();
   const spot = [b.x + b.width * 0.55, b.y + b.height * 0.95] as const;
   await page.mouse.click(...spot);
-  await expect.poll(async () => (await saved()).items.filter((i) => i.type === 'banco').length).toBe(1);
+  await expect.poll(async () => (await saved()).items.filter((i) => i.type === 'bench').length).toBe(1);
   await page.keyboard.press('Escape');
   await page.mouse.click(...spot);
   await expect(page.locator('.inspector h2')).toContainText('Banco de jardim');
-  const { x } = (await saved()).items.find((i) => i.type === 'banco')!;
+  const { x } = (await saved()).items.find((i) => i.type === 'bench')!;
   await page.mouse.move(...spot);
   await page.mouse.down();
   await page.mouse.move(spot[0] - 120, spot[1], { steps: 6 });
   await page.mouse.up();
-  await expect.poll(async () => (await saved()).items.find((i) => i.type === 'banco')!.x).not.toBe(x);
+  await expect.poll(async () => (await saved()).items.find((i) => i.type === 'bench')!.x).not.toBe(x);
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await saved()).items.length).toBe(0);
-  await page.getByRole('combobox', { name: /^Tipo Quatro/ }).or(page.locator('.inspector label', { hasText: /^Tipo/ }).locator('select')).first().selectOption('platibanda');
-  await expect.poll(async () => (await saved()).look.roof.kind).toBe('platibanda');
+  await page.getByRole('combobox', { name: /^Tipo Quatro/ }).or(page.locator('.inspector label', { hasText: /^Tipo/ }).locator('select')).first().selectOption('parapet');
+  await expect.poll(async () => (await saved()).look.roof.kind).toBe('parapet');
   await page.getByLabel('Hora do dia').fill('21');
   await expect(page.locator('.sunbar')).toContainText('Noite');
   await page.getByRole('button', { name: 'Passar o dia' }).click();

@@ -1,5 +1,6 @@
+import { localMark, tr } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { SLACK, type CircuitKind, type Conduit, type Project } from '../house/electrical';
+import { ROLE_NAMES, SLACK, type CircuitKind, type Conduit, type Project } from '../house/electrical';
 import { OPENING_SIZES, addWall, moveCorner, moveMany, moveWall, placeDevice, placeOpening, snap, snapCorner } from '../house/edit';
 import { devicePoint, newDevice, nextHouseId, offWall, onCeiling, wallLength, wallPoint, type Device, type DeviceKind, type HouseDoc, type Item, type Opening, type Wall } from '../house/model';
 import { detach, join, loops, unjoin } from '../house/feed';
@@ -22,13 +23,13 @@ export interface FloorStore {
 
 /** Validated on the paper colour. */
 export const KIND_COLORS: Record<CircuitKind, string> = { lighting: '#2a78d6', outlets: '#c2571a', wet: '#178a5f', dedicated: '#a8499c' };
-export const KIND_NAMES: Record<CircuitKind, string> = { lighting: 'Iluminação', outlets: 'Tomadas', wet: 'Tomadas de área molhada', dedicated: 'Uso exclusivo' };
+export const KIND_NAMES: Record<CircuitKind, string> = { lighting: tr('Lighting'), outlets: tr('Outlets'), wet: tr('Wet-area outlets'), dedicated: tr('Dedicated use') };
 const PREFIX: Record<DeviceKind, string> = { light: 'L', sconce: 'AR', switch: 'S', outlet: 'T', appliance: 'E', board: 'QD' };
 
-export const metres = (cm: number, digits = 2): string => (cm / 100).toFixed(digits).replace('.', ',');
+export const metres = (cm: number, digits = 2): string => localMark((cm / 100).toFixed(digits));
 /** Nominal section, written as on the cable: 1,5 and 10. */
-export const gauge = (section: number): string => String(section).replace('.', ',');
-export const decimal = (v: number, digits = 1): string => v.toFixed(digits).replace('.', ',');
+export const gauge = (section: number): string => localMark(section);
+export const decimal = (v: number, digits = 1): string => localMark(v.toFixed(digits));
 
 /** a, b, c... for each commanded light, as in a drawn plan. */
 export function lightLetters(doc: HouseDoc): Map<string, string> {
@@ -101,7 +102,7 @@ export function OpeningMark({ wall, o, picked }: { wall: Wall; o: Opening; picke
 
 /** Metres of every wire in a conduit, with the slack of the boxes: "2F 1N 1T 2,5 mm²". */
 export function wireSummary(c: Conduit): string {
-  const letters = { fase: 'F', neutro: 'N', terra: 'T', retorno: 'R', viajante: 'V' };
+  const letters = { phase: 'F', neutral: 'N', earth: 'T', switched: 'R', traveler: 'V' };
   const bySection = new Map<number, Map<string, number>>();
   c.wires.forEach((w) => {
     const row = bySection.get(w.section) ?? new Map<string, number>();
@@ -126,8 +127,8 @@ export function ItemMark({ item, picked, faint }: { item: Item; picked: boolean;
         {k.ceiling
           ? <><circle r={k.w / 2} fillOpacity=".25" />{[0, 90, 180, 270].map((a) => <path key={a} d={`M0 0L${k.w / 2 - 4} -7V7Z`} transform={`rotate(${a})`} strokeDasharray="none" />)}</>
           : <rect x={-k.w / 2} y={-k.d / 2} width={k.w} height={k.d} rx="3" />}
-        {item.type === 'escada' && Array.from({ length: 9 }, (_, n) => <path key={n} d={`M${-k.w / 2} ${-k.d / 2 + ((n + 1) * k.d) / 10}H${k.w / 2}`} strokeWidth="1" />)}
-        {item.type.startsWith('cama') && <rect x={-k.w / 2 + 8} y={-k.d / 2 + 8} width={k.w - 16} height="32" rx="6" />}
+        {item.type === 'stairs' && Array.from({ length: 9 }, (_, n) => <path key={n} d={`M${-k.w / 2} ${-k.d / 2 + ((n + 1) * k.d) / 10}H${k.w / 2}`} strokeWidth="1" />)}
+        {item.type.endsWith('bed') && <rect x={-k.w / 2 + 8} y={-k.d / 2 + 8} width={k.w - 16} height="32" rx="6" />}
       </g>
       <text y={size * 0.35} fontSize={size} textAnchor="middle" className="tag" pointerEvents="none">{item.name || k.label}</text>
     </g>
@@ -385,7 +386,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
       } else if (room) {
         const id = nextHouseId(store.doc, 'C');
         store.selection = new Set([id]);
-        store.commit({ ...store.doc, rooms: [...store.doc.rooms, { id, x: Math.round(x), y: Math.round(y), name: 'Novo cômodo', use: 'outro', floor }] });
+        store.commit({ ...store.doc, rooms: [...store.doc.rooms, { id, x: Math.round(x), y: Math.round(y), name: tr('New room'), use: 'other', floor }] });
       }
 
       setTool({ kind: 'select' });
@@ -598,7 +599,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
       onContextMenu={(e) => e.preventDefault()}
       style={{ cursor: tool.kind === 'select' ? undefined : 'crosshair' }}
       role="application"
-      aria-label="Planta baixa"
+      aria-label={tr('Floor plan')}
     >
       <defs>
         <pattern id="g50" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#dfe3da" strokeWidth={view.k} /></pattern>
@@ -657,7 +658,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
 
           return (
             <g key={c.id} data-id={c.id} className="item" transform={`translate(${x} ${y})`} pointerEvents={['select', 'link', 'unlink'].includes(tool.kind) ? undefined : 'none'}>
-              <title>{`${c.id}: ${up ? 'sobe' : 'desce'} até ${other}, DN ${c.dn}, ${decimal(c.length)} m`}</title>
+              <title>{tr('{0}: {1} to {2}, DN {3}, {4} m', c.id, up ? tr('up') : tr('down'), other, c.dn, decimal(c.length))}</title>
               <circle r="11" fill="#fff" stroke={picked.has(c.id) ? '#c76a2c' : '#3a4a42'} strokeWidth={picked.has(c.id) ? 4 : 2} />
               <path d={up ? 'M0 6V-6M-4 -2L0 -6L4 -2' : 'M0 -6V6M-4 2L0 6L4 2'} fill="none" stroke="#3a4a42" strokeWidth="2" />
               {layers.has('lengths') && <text y="25" fontSize="11" textAnchor="middle" className="tag">{decimal(c.length)} m</text>}
@@ -682,7 +683,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
 
         return (
           <g key={c.id} pointerEvents={['select', 'link', 'unlink'].includes(tool.kind) ? undefined : 'none'} data-id={c.id} className="item conduit">
-            <title>{`${c.id}: ${c.a} a ${c.b}, DN ${c.dn}, ${decimal(c.length)} m\n${c.wires.map((w) => `${w.circuit}: ${w.count} ${w.role} ${gauge(w.section)} mm²`).join('\n')}`}</title>
+            <title>{tr('{0}: from {1} to {2}, DN {3}, {4} m\n{5}', c.id, c.a, c.b, c.dn, decimal(c.length), c.wires.map((w) => `${w.circuit}: ${w.count} ${ROLE_NAMES[w.role]} ${gauge(w.section)} mm²`).join('\n'))}</title>
             <path d={`M${p[0]} ${p[1]}Q${mx} ${my} ${q[0]} ${q[1]}`} fill="none" stroke="transparent" strokeWidth="14" />
             <path d={`M${p[0]} ${p[1]}Q${mx} ${my} ${q[0]} ${q[1]}`} fill="none" stroke={color} strokeWidth={picked.has(c.id) ? 6 : 2.6} strokeDasharray={c.via === 'wall' ? '9 5' : c.via === 'floor' ? '2 5' : undefined} />
             {layers.has('lengths') && len > 45 && <text x={tx} y={ty + 11} fontSize="10.5" textAnchor="middle" className="tag">{decimal(c.length)} m{len > 130 ? ` · ${wireSummary(c)}` : ''}</text>}
@@ -736,7 +737,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
           <g pointerEvents="none">
             {a && <path d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`} stroke={color} strokeWidth={4 * view.k} strokeDasharray={bad || undo || off ? `${6 * view.k} ${5 * view.k}` : undefined} />}
             {[a, over && b].map((q, n) => q && <circle key={n} cx={q[0]} cy={q[1]} r={Math.max(22, 13 * view.k)} fill="none" stroke={color} strokeWidth={3 * view.k} />)}
-            {(bad || undo) && <text x={b[0]} y={b[1] - 26 * view.k} fontSize={14 * view.k} textAnchor="middle" className="tag strong">{undo ? 'solte para desligar' : off ? 'esses dois não estão ligados' : 'essa ligação não fecha'}</text>}
+            {(bad || undo) && <text x={b[0]} y={b[1] - 26 * view.k} fontSize={14 * view.k} textAnchor="middle" className="tag strong">{undo ? tr('release to disconnect') : off ? tr('these two are not joined') : tr('this connection doesn\'t close')}</text>}
           </g>
         );
       })()}
@@ -759,7 +760,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
           </g>
         );
       })()}
-      {doc.walls.length === 0 && tool.kind !== 'wall' && <text x={view.x + (size[0] * view.k) / 2} y={view.y + (size[1] * view.k) / 2} fontSize={16 * view.k} textAnchor="middle" className="tag">Escolha “Parede” à esquerda e clique para marcar cada canto.</text>}
+      {doc.walls.length === 0 && tool.kind !== 'wall' && <text x={view.x + (size[0] * view.k) / 2} y={view.y + (size[1] * view.k) / 2} fontSize={16 * view.k} textAnchor="middle" className="tag">{tr('Choose “Wall” on the left and click to mark each corner.')}</text>}
     </svg>
   );
 }
@@ -778,7 +779,7 @@ function RoomName({ room }: { room: Room }): React.ReactNode {
 
   return (
     <g pointerEvents="none">
-      <text x={x} y={y + 38} textAnchor="middle" fontSize="17" className="roomname">{room.tag ? room.name : 'Sem nome'}</text>
+      <text x={x} y={y + 38} textAnchor="middle" fontSize="17" className="roomname">{room.tag ? room.name : tr('Unnamed')}</text>
       <text x={x} y={y + 55} textAnchor="middle" className="dim">{decimal(room.area, 2)} m²</text>
     </g>
   );

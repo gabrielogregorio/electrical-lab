@@ -15,7 +15,7 @@ import type { DocStore } from './store';
 /** Height of the board over the table, on its standoffs. */
 const LIFT = 8 * MM;
 
-const SUBSTRATE = { fr4: '#cfc79c', fenolite: '#a87d4a', ilhada: '#b5905c' };
+const SUBSTRATE = { fr4: '#cfc79c', phenolic: '#a87d4a', perfboard: '#b5905c' };
 
 /** Solder around a lead, from the board up, by state. */
 function jointShape(state: JointState, amount: number, scale: number): THREE.BufferGeometry | null {

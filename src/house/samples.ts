@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { baseSheet } from './sheets';
 import { newItem } from './items';
 import { devicePoint, emptyHouse, nextHouseId, type HouseDoc } from './model';
@@ -48,18 +49,18 @@ export function sampleHouse(): HouseDoc {
     ['P9', 'door', 70, 80, 210, 0], ['P10', 'door', 70, 80, 210, 0], ['P2', 'door', 620, 80, 210, 0], ['P4', 'window', 540, 150, 110, 100], ['P1', 'window', 715, 150, 110, 100],
     ['P1', 'window', 440, 60, 60, 160], ['P4', 'window', 190, 200, 110, 100], ['P3', 'window', 250, 120, 100, 115],
   ];
-  const rooms: [string, HouseDoc['rooms'][number]['use'], number, number][] = [['Quarto 1', 'quarto', 170, 160], ['Quarto 2', 'quarto', 715, 160], ['Banheiro', 'banheiro', 440, 110], ['Corredor', 'corredor', 440, 270], ['Sala', 'sala', 260, 510], ['Cozinha', 'cozinha', 650, 510], ['Serviço', 'servico', 840, 510]];
+  const rooms: [string, HouseDoc['rooms'][number]['use'], number, number][] = [[tr('Bedroom 1'), 'bedroom', 170, 160], [tr('Bedroom 2'), 'bedroom', 715, 160], [tr('Bathroom'), 'bathroom', 440, 110], [tr('Hallway'), 'hallway', 440, 270], [tr('Living room'), 'living', 260, 510], [tr('Kitchen'), 'kitchen', 650, 510], [tr('Laundry'), 'laundry', 840, 510]];
 
   return suggestDevices({
     kind: 'house',
     version: 1,
-    name: 'Casa de 63 m²',
+    name: tr('63 m² house'),
     walls: walls.map(([id, x1, y1, x2, y2, thick]) => ({ id, x1, y1, x2, y2, thick, structural: false, floor: 0 })),
     openings: openings.map(([wall, kind, at, width, height, sill], k) => ({ id: `A${k + 1}`, wall, kind, at, width, height, sill })),
     rooms: rooms.map(([name, use, x, y], k) => ({ id: `C${k + 1}`, name, use, x, y, floor: 0 })),
     devices: [],
     items: [],
-    floors: ['Térreo'],
+    floors: [tr('Ground floor')],
     overrides: { circuits: {}, conduits: {} },
     look: defaultLook(),
     sheets: [baseSheet()],
@@ -69,7 +70,7 @@ export function sampleHouse(): HouseDoc {
 
 /** Two floors: living areas below, bedrooms above, with furniture and gadgets plugged in. */
 export function sampleTwoFloors(): HouseDoc {
-  const { doc, wall, open, room, outline } = sketch('Sobrado de 126 m²', ['Térreo', '1º andar']);
+  const { doc, wall, open, room, outline } = sketch(tr('126 m² two-storey house'), [tr('Ground floor'), tr('1st floor')]);
   const g = outline(0, 900, 700);
   const g1 = wall(0, 540, 0, 540, 700);
   const g2 = wall(0, 540, 380, 900, 380);
@@ -81,10 +82,10 @@ export function sampleTwoFloors(): HouseDoc {
   open(g2, 'door', 90, 80);
   open(g2, 'door', 290, 70);
   open(g[2], 'window', 260, 120);
-  room(0, 'Sala', 'sala', 200, 300);
-  room(0, 'Cozinha', 'cozinha', 720, 190);
-  room(0, 'Serviço', 'servico', 640, 540);
-  room(0, 'Lavabo', 'banheiro', 820, 540);
+  room(0, tr('Living room'), 'living', 200, 300);
+  room(0, tr('Kitchen'), 'kitchen', 720, 190);
+  room(0, tr('Laundry'), 'laundry', 640, 540);
+  room(0, tr('Half bath'), 'bathroom', 820, 540);
   const u = outline(1, 900, 700);
   const u1 = wall(1, 0, 340, 900, 340);
   const u2 = wall(1, 0, 460, 640, 460);
@@ -101,18 +102,18 @@ export function sampleTwoFloors(): HouseDoc {
   open(u[2], 'window', 420, 120);
   open(u[1], 'window', 560, 60);
   open(u[2], 'window', 740, 100);
-  room(1, 'Quarto gamer', 'quarto', 230, 170);
-  room(1, 'Suíte', 'quarto', 680, 170);
-  room(1, 'Corredor', 'corredor', 400, 400);
-  room(1, 'Escada', 'corredor', 160, 580);
-  room(1, 'Escritório', 'quarto', 480, 580);
-  room(1, 'Banheiro', 'banheiro', 770, 540);
+  room(1, tr('Gamer bedroom'), 'bedroom', 230, 170);
+  room(1, tr('Suite'), 'bedroom', 680, 170);
+  room(1, tr('Hallway'), 'hallway', 400, 400);
+  room(1, tr('Stairs'), 'hallway', 160, 580);
+  room(1, tr('Office'), 'bedroom', 480, 580);
+  room(1, tr('Bathroom'), 'bathroom', 770, 540);
   const full = suggestDevices(doc);
   // The ground floor bathroom is only a toilet.
-  full.devices = full.devices.filter((d) => !(d.floor === 0 && d.name === 'Chuveiro'));
+  full.devices = full.devices.filter((d) => !(d.floor === 0 && d.name === tr('Shower')));
   fitBathroom(full, 1, [880, 640], [655, 660]);
-  furnish(full, 0, [['escada', 75, 540, 0], ['sofa', 330, 480, 180], ['tv', 330, 40, 0], ['videogame', 430, 35, 0], ['som', 230, 35, 0], ['geladeira', 850, 60, 90], ['fogao', 850, 300, 90], ['airfryer', 700, 40, 0], ['mesa', 690, 210, 0], ['vaso', 850, 640, 90], ['roteador', 500, 420, 90]]);
-  furnish(full, 1, [['camasolteiro', 70, 120, 0], ['pcgamer', 340, 50, 0], ['ventilador', 410, 270, 0], ['videogame', 180, 35, 0], ['cama', 780, 120, 0], ['ventiladorteto', 680, 170, 0], ['notebook', 480, 660, 180], ['box', 840, 630, 0], ['vaso', 850, 420, 90], ['secador', 700, 660, 0]]);
+  furnish(full, 0, [['stairs', 75, 540, 0], ['sofa', 330, 480, 180], ['tv', 330, 40, 0], ['videogame', 430, 35, 0], ['speaker', 230, 35, 0], ['fridge', 850, 60, 90], ['stove', 850, 300, 90], ['airfryer', 700, 40, 0], ['table', 690, 210, 0], ['toilet', 850, 640, 90], ['router', 500, 420, 90]]);
+  furnish(full, 1, [['singlebed', 70, 120, 0], ['pcgamer', 340, 50, 0], ['fan', 410, 270, 0], ['videogame', 180, 35, 0], ['doublebed', 780, 120, 0], ['ceilingfan', 680, 170, 0], ['notebook', 480, 660, 180], ['showerbox', 840, 630, 0], ['toilet', 850, 420, 90], ['hairdryer', 700, 660, 0]]);
 
   return full;
 }
@@ -126,13 +127,13 @@ function fitBathroom(doc: HouseDoc, floor: number, shower: [number, number], out
     doc.devices = doc.devices.map((d) => (d.id === id ? { ...d, wall: spot.wall.id, at: spot.at, side: spot.side } : d));
   };
   const own = here.devices.filter((d) => inside(room.polygon, ...devicePoint(here, d, 12)));
-  place(own.find((d) => d.name === 'Chuveiro')?.id, shower);
+  place(own.find((d) => d.name === tr('Shower'))?.id, shower);
   place(own.find((d) => d.kind === 'outlet')?.id, outlet);
 }
 
 /** One room and a bathroom, with too much on a single outlet on purpose. */
 export function sampleStudio(): HouseDoc {
-  const { doc, wall, open, room, outline } = sketch('Kitnet de 30 m²', ['Térreo']);
+  const { doc, wall, open, room, outline } = sketch(tr('30 m² studio'), [tr('Ground floor')]);
   const o = outline(0, 640, 480);
   const a = wall(0, 420, 0, 420, 480);
   wall(0, 420, 220, 640, 220);
@@ -142,21 +143,21 @@ export function sampleStudio(): HouseDoc {
   open(a, 'gap', 350, 100);
   open(o[1], 'window', 110, 60);
   open(o[1], 'window', 350, 120);
-  room(0, 'Quarto e sala', 'quarto', 210, 240);
-  room(0, 'Banheiro', 'banheiro', 530, 110);
-  room(0, 'Cozinha', 'cozinha', 530, 350);
+  room(0, tr('Bedroom and living'), 'bedroom', 210, 240);
+  room(0, tr('Bathroom'), 'bathroom', 530, 110);
+  room(0, tr('Kitchen'), 'kitchen', 530, 350);
   const full = suggestDevices(doc);
   fitBathroom(full, 0, [620, 180], [435, 185]);
-  furnish(full, 0, [['cama', 90, 130, 0], ['armario', 330, 440, 180], ['pcgamer', 330, 50, 0], ['monitor', 330, 25, 0], ['videogame', 235, 35, 0], ['aquecedor', 380, 190, 0], ['ventiladorteto', 210, 240, 0], ['geladeira', 590, 270, 90], ['fogao', 590, 350, 90], ['airfryer', 500, 455, 0], ['cafeteira', 460, 455, 0], ['vaso', 600, 50, 90], ['box', 580, 160, 0], ['secador', 450, 40, 0]]);
+  furnish(full, 0, [['doublebed', 90, 130, 0], ['cabinet', 330, 440, 180], ['pcgamer', 330, 50, 0], ['monitor', 330, 25, 0], ['videogame', 235, 35, 0], ['heater', 380, 190, 0], ['ceilingfan', 210, 240, 0], ['fridge', 590, 270, 90], ['stove', 590, 350, 90], ['airfryer', 500, 455, 0], ['coffeemaker', 460, 455, 0], ['toilet', 600, 50, 90], ['showerbox', 580, 160, 0], ['hairdryer', 450, 40, 0]]);
   const pc = full.items.find((i) => i.type === 'pcgamer')!;
-  full.items = full.items.map((i) => (['monitor', 'videogame', 'aquecedor'].includes(i.type) ? { ...i, plug: pc.plug } : i));
+  full.items = full.items.map((i) => (['monitor', 'videogame', 'heater'].includes(i.type) ? { ...i, plug: pc.plug } : i));
 
   return full;
 }
 
 /** Garage below, living areas in the middle, bedrooms on top. */
 export function sampleThreeFloors(): HouseDoc {
-  const { doc, wall, open, room, outline } = sketch('Casa de 3 andares, 168 m²', ['Garagem', '1º andar', '2º andar']);
+  const { doc, wall, open, room, outline } = sketch(tr('3-storey house, 168 m²'), [tr('Garage'), tr('1st floor'), tr('2nd floor')]);
   const g = outline(0, 800, 700);
   const g1 = wall(0, 560, 0, 560, 700);
   wall(0, 560, 330, 800, 330);
@@ -164,9 +165,9 @@ export function sampleThreeFloors(): HouseDoc {
   open(g1, 'door', 160, 80);
   open(g1, 'door', 520, 80);
   open(g[1], 'window', 160, 100);
-  room(0, 'Garagem', 'garagem', 280, 350);
-  room(0, 'Serviço', 'servico', 680, 160);
-  room(0, 'Escada da garagem', 'corredor', 680, 510);
+  room(0, tr('Garage'), 'garage', 280, 350);
+  room(0, tr('Laundry'), 'laundry', 680, 160);
+  room(0, tr('Garage stairs'), 'hallway', 680, 510);
   const m = outline(1, 800, 700);
   const m1 = wall(1, 0, 330, 560, 330);
   const m2 = wall(1, 560, 0, 560, 700);
@@ -177,10 +178,10 @@ export function sampleThreeFloors(): HouseDoc {
   open(m[0], 'window', 280, 180);
   open(m[2], 'window', 500, 220);
   open(m[1], 'window', 160, 60);
-  room(1, 'Cozinha', 'cozinha', 280, 160);
-  room(1, 'Sala', 'sala', 280, 510);
-  room(1, 'Lavabo', 'banheiro', 680, 160);
-  room(1, 'Escada', 'corredor', 680, 510);
+  room(1, tr('Kitchen'), 'kitchen', 280, 160);
+  room(1, tr('Living room'), 'living', 280, 510);
+  room(1, tr('Half bath'), 'bathroom', 680, 160);
+  room(1, tr('Stairs'), 'hallway', 680, 510);
   const t = outline(2, 800, 700);
   const t1 = wall(2, 0, 330, 560, 330);
   const t2 = wall(2, 560, 0, 560, 700);
@@ -191,16 +192,16 @@ export function sampleThreeFloors(): HouseDoc {
   open(t[0], 'window', 250, 160);
   open(t[2], 'window', 520, 160);
   open(t[1], 'window', 160, 60);
-  room(2, 'Quarto de jogos', 'quarto', 280, 160);
-  room(2, 'Suíte', 'quarto', 280, 510);
-  room(2, 'Banheiro', 'banheiro', 680, 160);
-  room(2, 'Escada de cima', 'corredor', 680, 510);
+  room(2, tr('Games room'), 'bedroom', 280, 160);
+  room(2, tr('Suite'), 'bedroom', 280, 510);
+  room(2, tr('Bathroom'), 'bathroom', 680, 160);
+  room(2, tr('Upper stairs'), 'hallway', 680, 510);
   const full = suggestDevices(doc);
-  full.devices = full.devices.filter((d) => !(d.floor === 1 && d.name === 'Chuveiro'));
+  full.devices = full.devices.filter((d) => !(d.floor === 1 && d.name === tr('Shower')));
   fitBathroom(full, 2, [780, 60], [780, 215]);
-  furnish(full, 0, [['carro', 200, 440, 0], ['aspirador', 500, 60, 0], ['ferro', 690, 60, 0], ['escada', 740, 510, 0]]);
-  furnish(full, 1, [['geladeira', 55, 60, 0], ['fogao', 150, 50, 0], ['cafeteira', 420, 40, 0], ['mesa', 290, 200, 0], ['sofa', 280, 600, 180], ['tv', 200, 365, 0], ['som', 90, 365, 0], ['videogame', 320, 360, 0], ['roteador', 520, 670, 0], ['vaso', 740, 60, 90], ['escada', 740, 510, 0]]);
-  furnish(full, 2, [['pcgamer', 120, 55, 0], ['pcgamer', 430, 55, 0], ['tv', 200, 295, 180], ['videogame', 330, 300, 0], ['ventilador', 510, 200, 0], ['cama', 100, 560, 0], ['armario', 460, 660, 180], ['ventiladorteto', 280, 510, 0], ['abajur', 200, 670, 0], ['box', 740, 60, 0], ['vaso', 740, 250, 90], ['secador', 600, 60, 0]]);
+  furnish(full, 0, [['car', 200, 440, 0], ['vacuum', 500, 60, 0], ['iron', 690, 60, 0], ['stairs', 740, 510, 0]]);
+  furnish(full, 1, [['fridge', 55, 60, 0], ['stove', 150, 50, 0], ['coffeemaker', 420, 40, 0], ['table', 290, 200, 0], ['sofa', 280, 600, 180], ['tv', 200, 365, 0], ['speaker', 90, 365, 0], ['videogame', 320, 360, 0], ['router', 520, 670, 0], ['toilet', 740, 60, 90], ['stairs', 740, 510, 0]]);
+  furnish(full, 2, [['pcgamer', 120, 55, 0], ['pcgamer', 430, 55, 0], ['tv', 200, 295, 180], ['videogame', 330, 300, 0], ['fan', 510, 200, 0], ['doublebed', 100, 560, 0], ['cabinet', 460, 660, 180], ['ceilingfan', 280, 510, 0], ['lamp', 200, 670, 0], ['showerbox', 740, 60, 0], ['toilet', 740, 250, 90], ['hairdryer', 600, 60, 0]]);
 
   return full;
 }

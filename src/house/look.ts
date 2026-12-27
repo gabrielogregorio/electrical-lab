@@ -1,3 +1,5 @@
+import { tr } from '../i18n';
+import { FINISHES, current } from './legacy';
 import type { RoomUse } from './model';
 
 /** Covering of a surface: a pattern and the colour that tints it. */
@@ -6,11 +8,11 @@ export interface Finish {
   color: string;
 }
 
-export type RoofKind = 'quatro' | 'duas' | 'uma' | 'platibanda' | 'laje' | 'nenhum';
+export type RoofKind = 'hip' | 'gable' | 'shed' | 'parapet' | 'slab' | 'none';
 
 export interface Roof {
   kind: RoofKind;
-  tile: 'ceramica' | 'concreto' | 'metal';
+  tile: 'clay' | 'concrete' | 'metal';
   color: string;
   /** Slope, %. */
   pitch: number;
@@ -43,27 +45,27 @@ export interface Look {
   sun: Sun;
 }
 
-export const WALL_FINISHES: [string, string][] = [['tinta', 'Tinta lisa'], ['tijolo', 'Tijolo à vista'], ['azulejo', 'Azulejo'], ['madeira', 'Ripado de madeira'], ['concreto', 'Concreto aparente'], ['pedra', 'Pedra'], ['listras', 'Papel de parede listrado']];
-export const FLOOR_FINISHES: [string, string][] = [['taco', 'Tábua de madeira'], ['porcelanato', 'Porcelanato 60 x 60'], ['ladrilho', 'Ladrilho xadrez'], ['concreto', 'Cimento queimado'], ['carpete', 'Carpete'], ['pedra', 'Pedra'], ['grama', 'Grama']];
-export const ROOFS: [RoofKind, string][] = [['quatro', 'Quatro águas'], ['duas', 'Duas águas'], ['uma', 'Uma água'], ['platibanda', 'Laje com platibanda'], ['laje', 'Laje com beiral'], ['nenhum', 'Sem telhado']];
-export const TILES: [Roof['tile'], string][] = [['ceramica', 'Telha cerâmica'], ['concreto', 'Telha plana de concreto'], ['metal', 'Telha metálica']];
+export const WALL_FINISHES: [string, string][] = [['paint', tr('Plain paint')], ['brick', tr('Exposed brick')], ['tile', tr('Wall tile')], ['wood', tr('Wood slats')], ['concrete', tr('Exposed concrete')], ['stone', tr('Stone')], ['stripes', tr('Striped wallpaper')]];
+export const FLOOR_FINISHES: [string, string][] = [['parquet', tr('Wood planks')], ['porcelain', tr('Porcelain tile 60 x 60')], ['checker', tr('Checkered tile')], ['concrete', tr('Polished concrete')], ['carpet', tr('Carpet')], ['stone', tr('Stone')], ['grass', tr('Grass')]];
+export const ROOFS: [RoofKind, string][] = [['hip', tr('Hip roof')], ['gable', tr('Gable roof')], ['shed', tr('Shed roof')], ['parapet', tr('Flat slab with parapet')], ['slab', tr('Flat slab with eaves')], ['none', tr('No roof')]];
+export const TILES: [Roof['tile'], string][] = [['clay', tr('Clay tile')], ['concrete', tr('Flat concrete tile')], ['metal', tr('Metal tile')]];
 /** Natural colour of each pattern, offered when it is picked. */
-export const NATURAL: Record<string, string> = { tijolo: '#b5644a', madeira: '#a9764a', concreto: '#a9aaa5', pedra: '#a59c8c', azulejo: '#eef1ef', taco: '#b07d4f', porcelanato: '#dcd8cf', ladrilho: '#c9c4ba', carpete: '#8b8f98', grama: '#7f9e5c' };
-export const PALETTE: [string, string][] = [['#f4f1ea', 'Branco gelo'], ['#e8dcc6', 'Areia'], ['#d9b98c', 'Palha'], ['#e3b04b', 'Mostarda'], ['#cf7a4a', 'Terracota'], ['#b34a3c', 'Vermelho tijolo'], ['#d99aa0', 'Rosa'], ['#a58fb8', 'Lilás'], ['#6f93b5', 'Azul'], ['#3e5c76', 'Azul petróleo'], ['#8fb0a0', 'Verde água'], ['#6f8a5e', 'Verde sálvia'], ['#c9ccc8', 'Cinza claro'], ['#7d8482', 'Cinza'], ['#4a4f50', 'Grafite'], ['#a9764a', 'Madeira']];
+export const NATURAL: Record<string, string> = { brick: '#b5644a', wood: '#a9764a', concrete: '#a9aaa5', stone: '#a59c8c', tile: '#eef1ef', parquet: '#b07d4f', porcelain: '#dcd8cf', checker: '#c9c4ba', carpet: '#8b8f98', grass: '#7f9e5c' };
+export const PALETTE: [string, string][] = [['#f4f1ea', tr('Off-white')], ['#e8dcc6', tr('Sand')], ['#d9b98c', tr('Straw')], ['#e3b04b', tr('Mustard')], ['#cf7a4a', tr('Terracotta')], ['#b34a3c', tr('Brick red')], ['#d99aa0', tr('Pink')], ['#a58fb8', tr('Lilac')], ['#6f93b5', tr('Blue')], ['#3e5c76', tr('Petrol blue')], ['#8fb0a0', tr('Aqua green')], ['#6f8a5e', tr('Sage green')], ['#c9ccc8', tr('Light grey')], ['#7d8482', tr('Grey')], ['#4a4f50', tr('Graphite')], ['#a9764a', tr('Wood')]];
 /** Approximate, for a start; any latitude can be typed. */
 export const CITIES: [string, number][] = [['Porto Alegre', -30], ['Curitiba', -25.4], ['São Paulo', -23.5], ['Rio de Janeiro', -22.9], ['Belo Horizonte', -19.9], ['Brasília', -15.8], ['Salvador', -13], ['Recife', -8], ['Fortaleza', -3.7], ['Manaus', -3.1]];
 
-export const defaultLook = (): Look => ({ walls: {}, floors: {}, facade: { kind: 'tinta', color: '#e8dcc6' }, frames: '#f4f1ea', doors: '#a9764a', ground: { kind: 'grama', color: '#7f9e5c' }, roof: { kind: 'quatro', tile: 'ceramica', color: '#b8623f', pitch: 30, eave: 60, ridge: 'auto' }, sun: { north: 0, latitude: -23.5, month: 3, day: 21, hour: 9.5 } });
+export const defaultLook = (): Look => ({ walls: {}, floors: {}, facade: { kind: 'paint', color: '#e8dcc6' }, frames: '#f4f1ea', doors: '#a9764a', ground: { kind: 'grass', color: '#7f9e5c' }, roof: { kind: 'hip', tile: 'clay', color: '#b8623f', pitch: 30, eave: 60, ridge: 'auto' }, sun: { north: 0, latitude: -23.5, month: 3, day: 21, hour: 9.5 } });
 
 /** A wall face inside a room; an empty room means outdoors. */
 export const faceKey = (wall: string, side: number, room: string): string => `${wall}|${side}|${room}`;
 
 export function wallFinish(look: Look, key: string, use: RoomUse | null): Finish {
-  return look.walls[key] ?? (use === null ? look.facade : use === 'banheiro' ? { kind: 'azulejo', color: '#eef1ef' } : { kind: 'tinta', color: '#f4f1ea' });
+  return look.walls[key] ?? (use === null ? look.facade : use === 'bathroom' ? { kind: 'tile', color: '#eef1ef' } : { kind: 'paint', color: '#f4f1ea' });
 }
 
 export function floorFinish(look: Look, room: string, use: RoomUse): Finish {
-  const kind = use === 'quarto' || use === 'sala' || use === 'corredor' ? 'taco' : use === 'garagem' ? 'concreto' : use === 'varanda' ? 'pedra' : use === 'externo' ? 'grama' : 'porcelanato';
+  const kind = use === 'bedroom' || use === 'living' || use === 'hallway' ? 'parquet' : use === 'garage' ? 'concrete' : use === 'balcony' ? 'stone' : use === 'outdoor' ? 'grass' : 'porcelain';
 
   return look.floors[room] ?? { kind, color: NATURAL[kind] };
 }
@@ -75,7 +77,8 @@ export function readLook(data: unknown): Look {
   const base = defaultLook();
   const d = (data && typeof data === 'object' ? data : {}) as Partial<Look>;
   const finish = (v: unknown, kinds: [string, string][], or: Finish): Finish => {
-    const f = (v ?? {}) as Partial<Finish>;
+    const given = (v ?? {}) as Partial<Finish>;
+    const f = { ...given, kind: current(FINISHES, given.kind) };
 
     return { kind: kinds.some(([k]) => k === f.kind) ? f.kind! : or.kind, color: isColor(f.color) ? f.color : or.color };
   };
@@ -85,13 +88,13 @@ export function readLook(data: unknown): Look {
   const month = Math.round(within(d.sun?.month, 1, 12, base.sun.month));
 
   return {
-    walls: all(d.walls, WALL_FINISHES, { kind: 'tinta', color: '#f4f1ea' }),
-    floors: all(d.floors, FLOOR_FINISHES, { kind: 'taco', color: NATURAL.taco }),
+    walls: all(d.walls, WALL_FINISHES, { kind: 'paint', color: '#f4f1ea' }),
+    floors: all(d.floors, FLOOR_FINISHES, { kind: 'parquet', color: NATURAL.parquet }),
     facade: finish(d.facade, WALL_FINISHES, base.facade),
     frames: isColor(d.frames) ? d.frames : base.frames,
     doors: isColor(d.doors) ? d.doors : base.doors,
     ground: finish(d.ground, FLOOR_FINISHES, base.ground),
-    roof: { kind: one(d.roof?.kind, ROOFS.map(([k]) => k), base.roof.kind), tile: one(d.roof?.tile, TILES.map(([k]) => k), base.roof.tile), color: isColor(d.roof?.color) ? d.roof.color : base.roof.color, pitch: within(d.roof?.pitch, 5, 100, base.roof.pitch), eave: within(d.roof?.eave, 0, 150, base.roof.eave), ridge: one(d.roof?.ridge, ['auto', 'x', 'y'] as const, base.roof.ridge) },
+    roof: { kind: one(current(FINISHES, d.roof?.kind), ROOFS.map(([k]) => k), base.roof.kind), tile: one(current(FINISHES, d.roof?.tile), TILES.map(([k]) => k), base.roof.tile), color: isColor(d.roof?.color) ? d.roof.color : base.roof.color, pitch: within(d.roof?.pitch, 5, 100, base.roof.pitch), eave: within(d.roof?.eave, 0, 150, base.roof.eave), ridge: one(d.roof?.ridge, ['auto', 'x', 'y'] as const, base.roof.ridge) },
     sun: { north: within(d.sun?.north, -360, 360, base.sun.north), latitude: within(d.sun?.latitude, -66, 66, base.sun.latitude), month, day: Math.round(within(d.sun?.day, 1, monthDays(month), base.sun.day)), hour: within(d.sun?.hour, 0, 24, base.sun.hour) },
   };
 }
@@ -150,5 +153,5 @@ export function sunHours(s: Sun, nx: number, ny: number): number {
   return hours;
 }
 
-const WINDS = ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'];
+const WINDS = [tr('north'), tr('northeast'), tr('east'), tr('southeast'), tr('south'), tr('southwest'), tr('west'), tr('northwest')];
 export const windName = (bearing: number): string => WINDS[Math.round((((bearing % 360) + 360) % 360) / 45) % 8];

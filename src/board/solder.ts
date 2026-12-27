@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { CircuitDoc, Extraction } from '../circuit/document';
 import type { NetPart } from '../engine/types';
 import { footprint } from './footprints';
@@ -55,7 +56,7 @@ export function applySolder(ex: Extraction, doc: CircuitDoc): Extraction {
       const other = neighbour(part, pin);
 
       if (other >= 0 && parts[k].nodes[pin] !== parts[k].nodes[other]) {
-        link(`solda ${key}`, parts[k].nodes[pin], parts[k].nodes[other], 0.01);
+        link(tr('solder {0}', key), parts[k].nodes[pin], parts[k].nodes[other], 0.01);
       }
 
       continue;
@@ -65,7 +66,7 @@ export function applySolder(ex: Extraction, doc: CircuitDoc): Extraction {
     nodes += 1;
 
     if (state === 'cold') {
-      link(`solda ${key}`, parts[k].nodes[pin], cut, board.coldOhms);
+      link(tr('solder {0}', key), parts[k].nodes[pin], cut, board.coldOhms);
     }
 
     parts[k] = { ...parts[k], nodes: parts[k].nodes.map((n, i) => (i === pin ? cut : n)) };

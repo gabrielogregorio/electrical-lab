@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useState } from 'react';
 import type { Project } from '../house/electrical';
 import type { HouseDoc, Overrides } from '../house/model';
@@ -10,7 +11,7 @@ function Fill({ share, limit }: { share: number; limit: number }): React.ReactNo
   return (
     <span className={share > limit ? 'fill fail' : 'fill'}>
       <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="8" fill="#dbe0d6" /><rect width={Math.min(share * 100, 100)} height="8" fill={share > limit ? '#b4402a' : '#178a5f'} /><path d={`M${limit * 100} 0V8`} stroke="#1c2a24" strokeWidth="1" vectorEffect="non-scaling-stroke" /></svg>
-      {Math.round(share * 100)}% de {Math.round(limit * 100)}%
+      {Math.round(share * 100)}{tr('% of ')}{Math.round(limit * 100)}%
     </span>
   );
 }
@@ -24,13 +25,13 @@ function Calculator({ doc }: { doc: HouseDoc }): React.ReactNode {
   const [temperature, setTemperature] = useState(doc.settings.temperature);
   const [grouped, setGrouped] = useState(1);
   const [poles, setPoles] = useState('2');
-  const [use, setUse] = useState('forca');
+  const [use, setUse] = useState('power');
   const [sheathed, setSheathed] = useState(false);
   const [section, setSection] = useState('auto');
   const three = poles === '3';
   const v = Number(volts);
   const current = watts / v / (three ? Math.sqrt(3) : 1);
-  const load: LoadCase = { va: watts, volts: v, minSection: use === 'luz' ? 1.5 : 2.5, minBreaker: use === 'luz' ? 10 : 16, temperature, grouped, ampMetres: current * length, threePhase: three, sheathed };
+  const load: LoadCase = { va: watts, volts: v, minSection: use === 'light' ? 1.5 : 2.5, minBreaker: use === 'light' ? 10 : 16, temperature, grouped, ampMetres: current * length, threePhase: three, sheathed };
   const best = sizeCircuit(load);
   const breaker = BREAKERS.find((b) => b >= Math.max(current, load.minBreaker)) ?? BREAKERS[BREAKERS.length - 1];
   const chosen = section === 'auto' ? best && { sizing: best, faults: [] as string[] } : judge(load, Number(section) as Section, breaker);
@@ -42,33 +43,33 @@ function Calculator({ doc }: { doc: HouseDoc }): React.ReactNode {
 
   return (
     <section>
-      <h2>Calculadora</h2>
-      <p className="hint">Para uma conta solta, sem mexer no projeto.</p>
+      <h2>{tr('Calculator')}</h2>
+      <p className="hint">{tr('For a one-off calculation, without touching the project.')}</p>
       <div className="calc">
-        <ValueField label="Potência" unit="W" value={watts} min={1} max={100000} onChange={setWatts} />
-        <SelectField label="Tensão" value={volts} options={[['127', '127 V'], ['220', '220 V'], ['380', '380 V']]} onChange={setVolts} />
-        <SelectField label="Ligação" value={poles} options={[['2', 'Fase + neutro ou 2 fases, com terra'], ['3', '3 fases com terra']]} onChange={setPoles} />
-        <ValueField label="Distância até o quadro" unit="m" value={length} min={0.5} max={500} onChange={setLength} />
-        <SelectField label="Uso" value={use} options={[['forca', 'Tomadas ou equipamento'], ['luz', 'Iluminação']]} onChange={setUse} />
-        <ValueField label="Temperatura" tip="Do ar em volta do eletroduto. Forro sem ventilação passa fácil de 40 °C." unit="°C" value={temperature} min={10} max={50} onChange={setTemperature} />
-        <ValueField label="Circuitos no mesmo eletroduto" tip="Um esquenta o outro: a capacidade cai pela tabela 42." value={grouped} min={1} max={9} onChange={(n) => setGrouped(Math.round(n))} />
-        <SelectField label="Cabo" value={section} options={[['auto', 'O menor que atende'], ...SECTIONS.map((q): [string, string] => [String(q), mm(q)])]} onChange={setSection} />
-        <CheckField label="Cabo PP (com capa)" tip="Um cabo multipolar por circuito. Dissipa pior que fios soltos: método B2." value={sheathed} onChange={setSheathed} />
+        <ValueField label={tr('Power')} unit="W" value={watts} min={1} max={100000} onChange={setWatts} />
+        <SelectField label={tr('Voltage')} value={volts} options={[['127', '127 V'], ['220', '220 V'], ['380', '380 V']]} onChange={setVolts} />
+        <SelectField label={tr('Connection')} value={poles} options={[['2', tr('Phase + neutral or 2 phases, with ground')], ['3', tr('3 phases with ground')]]} onChange={setPoles} />
+        <ValueField label={tr('Distance to the panel')} unit="m" value={length} min={0.5} max={500} onChange={setLength} />
+        <SelectField label={tr('Use')} value={use} options={[['power', tr('Outlets or equipment')], ['light', tr('Lighting')]]} onChange={setUse} />
+        <ValueField label={tr('Temperature')} tip={tr('Of the air around the conduit. An unventilated ceiling easily passes 40 °C.')} unit="°C" value={temperature} min={10} max={50} onChange={setTemperature} />
+        <ValueField label={tr('Circuits in the same conduit')} tip={tr('They heat each other: the ampacity falls by table 42.')} value={grouped} min={1} max={9} onChange={(n) => setGrouped(Math.round(n))} />
+        <SelectField label={tr('Cable')} value={section} options={[['auto', tr('The smallest that is enough')], ...SECTIONS.map((q): [string, string] => [String(q), mm(q)])]} onChange={setSection} />
+        <CheckField label={tr('Sheathed cable')} tip={tr('One multicore cable per circuit. It sheds heat worse than loose wires: method B2.')} value={sheathed} onChange={setSheathed} />
       </div>
-      {!s ? <p className="fail">Nenhuma seção até 50 mm² atende.</p> : (
+      {!s ? <p className="fail">{tr('No section up to 50 mm² is enough.')}</p> : (
         <>
           <dl className="totals">
-            <div><dt>Corrente (IB)</dt><dd>{decimal(s.current)} A</dd></div>
-            <div><dt>Cabo</dt><dd>{mm(s.section)}</dd></div>
-            <div><dt>Disjuntor (In)</dt><dd>{s.breaker} A</dd></div>
-            <div><dt>O cabo aguenta (Iz)</dt><dd>{decimal(s.iz)} A</dd></div>
-            <div><dt>Queda</dt><dd>{decimal(s.dropShare * 100)}%, {decimal(s.dropVolts)} V</dd></div>
-            <div><dt>Terra</dt><dd>{mm(earthSection(s.section))}</dd></div>
-            <div><dt>Eletroduto</dt><dd>{tube.fits ? `DN ${tube.dn}` : 'dividir'}</dd></div>
-            <div><dt>Ocupação</dt><dd><Fill share={tube.fill} limit={maxFill(diameters.length)} /></dd></div>
+            <div><dt>{tr('Current (IB)')}</dt><dd>{decimal(s.current)} A</dd></div>
+            <div><dt>{tr('Cable')}</dt><dd>{mm(s.section)}</dd></div>
+            <div><dt>{tr('Breaker (In)')}</dt><dd>{s.breaker} A</dd></div>
+            <div><dt>{tr('The cable takes (Iz)')}</dt><dd>{decimal(s.iz)} A</dd></div>
+            <div><dt>{tr('Drop')}</dt><dd>{decimal(s.dropShare * 100)}%, {decimal(s.dropVolts)} V</dd></div>
+            <div><dt>{tr('Ground')}</dt><dd>{mm(earthSection(s.section))}</dd></div>
+            <div><dt>{tr('Conduit')}</dt><dd>{tube.fits ? `DN ${tube.dn}` : tr('split')}</dd></div>
+            <div><dt>{tr('Fill')}</dt><dd><Fill share={tube.fill} limit={maxFill(diameters.length)} /></dd></div>
           </dl>
-          {chosen!.faults.map((f) => <p key={f} className="fail">Não atende: {f}.</p>)}
-          <p className="hint">{section === 'auto' ? `Quem decidiu a seção: ${s.reason}. ` : ''}{decimal(length * cores)} m de fio, somando os {cores} condutores.</p>
+          {chosen!.faults.map((f) => <p key={f} className="fail">{tr('Not enough: ')}{f}.</p>)}
+          <p className="hint">{section === 'auto' ? tr('What decided the section: {0}. ', s.reason) : ''}{decimal(length * cores)}{tr(' m of wire, adding the ')}{cores}{tr(' conductors.')}</p>
         </>
       )}
     </section>
@@ -103,14 +104,14 @@ export function SizingSheet({ doc, project: p, commit, show }: { doc: HouseDoc; 
 
   return (
     <div className="sheets sizing">
-      {p.circuits.length === 0 ? <p className="empty">Coloque os pontos e o quadro na aba Planta para dimensionar os circuitos. A calculadora e as normas já funcionam.</p> : (
+      {p.circuits.length === 0 ? <p className="empty">{tr('Place the points and the panel on the Plan tab to size the circuits. The calculator and the standards already work.')}</p> : (
         <>
           <section>
-            <h2>Fiação por circuito {changed > 0 && <button type="button" onClick={() => set({ circuits: {}, conduits: {} })}>Voltar tudo ao automático</button>}</h2>
-            <p className="hint">Escolha a bitola e o disjuntor que quiser. A regra é corrente ≤ disjuntor ≤ capacidade do cabo, com queda de até 4%.</p>
+            <h2>{tr('Wiring by circuit ')}{changed > 0 && <button type="button" onClick={() => set({ circuits: {}, conduits: {} })}>{tr('Back to automatic')}</button>}</h2>
+            <p className="hint">{tr('Choose any cable and breaker. The rule is current ≤ breaker ≤ cable ampacity, with a drop of up to 4%.')}</p>
             <div className="wide">
               <table>
-                <thead><tr><th>Circuito</th><th className="n">Corrente (IB)</th><th>Cabo</th><th>Disjuntor (In)</th><th className="n">Cabo aguenta (Iz)</th><th className="n">Queda</th><th className="n">Mais longe</th><th className="n">Juntos</th><th>Situação</th></tr></thead>
+                <thead><tr><th>{tr('Circuit')}</th><th className="n">{tr('Current (IB)')}</th><th>{tr('Cable')}</th><th>{tr('Breaker (In)')}</th><th className="n">{tr('Cable takes (Iz)')}</th><th className="n">{tr('Drop')}</th><th className="n">{tr('Farthest')}</th><th className="n">{tr('Together')}</th><th>{tr('Status')}</th></tr></thead>
                 <tbody>{p.circuits.map((c) => {
                   const mine = doc.overrides.circuits[c.key];
 
@@ -118,13 +119,13 @@ export function SizingSheet({ doc, project: p, commit, show }: { doc: HouseDoc; 
                     <tr key={c.id} className={c.faults.length > 0 || !c.sizing ? 'bad' : undefined}>
                       <td>{c.id} {c.name}</td>
                       <td className="n">{c.sizing ? `${decimal(c.sizing.current)} A` : ''}</td>
-                      <td><select aria-label={`Cabo do circuito ${c.id}`} value={mine?.section ?? 'auto'} onChange={(e) => circuit(c.key, 'section', e.target.value)}><option value="auto">Automático{c.suggested ? `: ${mm(c.suggested.section)}` : ''}</option>{SECTIONS.map((s) => <option key={s} value={s}>{mm(s)}</option>)}</select></td>
-                      <td><select aria-label={`Disjuntor do circuito ${c.id}`} value={mine?.breaker ?? 'auto'} onChange={(e) => circuit(c.key, 'breaker', e.target.value)}><option value="auto">Automático{c.suggested ? `: ${c.suggested.breaker} A` : ''}</option>{BREAKERS.map((b) => <option key={b} value={b}>{b} A</option>)}</select></td>
+                      <td><select aria-label={tr('Cable of circuit {0}', c.id)} value={mine?.section ?? 'auto'} onChange={(e) => circuit(c.key, 'section', e.target.value)}><option value="auto">{tr('Automatic')}{c.suggested ? `: ${mm(c.suggested.section)}` : ''}</option>{SECTIONS.map((s) => <option key={s} value={s}>{mm(s)}</option>)}</select></td>
+                      <td><select aria-label={tr('Breaker of circuit {0}', c.id)} value={mine?.breaker ?? 'auto'} onChange={(e) => circuit(c.key, 'breaker', e.target.value)}><option value="auto">{tr('Automatic')}{c.suggested ? `: ${c.suggested.breaker} A` : ''}</option>{BREAKERS.map((b) => <option key={b} value={b}>{b} A</option>)}</select></td>
                       <td className="n">{c.sizing ? `${decimal(c.sizing.iz)} A` : ''}</td>
                       <td className="n">{c.sizing ? `${decimal(c.sizing.dropShare * 100)}%` : ''}</td>
                       <td className="n">{decimal(c.length)} m</td>
                       <td className="n">{c.grouped}</td>
-                      <td>{!c.sizing ? <strong className="fail">Sem solução até 50 mm²</strong> : c.faults.length > 0 ? c.faults.map((f) => <div key={f} className="fail">Não atende: {f}.</div>) : `Atende (${c.sizing.reason})`}</td>
+                      <td>{!c.sizing ? <strong className="fail">{tr('No solution up to 50 mm²')}</strong> : c.faults.length > 0 ? c.faults.map((f) => <div key={f} className="fail">{tr('Not enough: ')}{f}.</div>) : tr('Enough ({0})', c.sizing.reason)}</td>
                     </tr>
                   );
                 })}</tbody>
@@ -132,11 +133,11 @@ export function SizingSheet({ doc, project: p, commit, show }: { doc: HouseDoc; 
             </div>
           </section>
           <section>
-            <h2>Ocupação dos eletrodutos</h2>
-            <p className="hint">O traço preto na barra é o limite: 53% com um cabo, 31% com dois, 40% com três ou mais.</p>
+            <h2>{tr('Fill of the conduits')}</h2>
+            <p className="hint">{tr('The black mark on the bar is the limit: 53% with one cable, 31% with two, 40% with three or more.')}</p>
             <div className="wide">
               <table>
-                <thead><tr><th>Trecho</th><th>De, até</th><th>Fios dentro</th><th>Diâmetro</th><th>Ocupação</th><th className="n">Comprimento</th><th className="n">Curvas</th><th className="n">Máximo sem caixa</th></tr></thead>
+                <thead><tr><th>{tr('Conduit run')}</th><th>{tr('From, to')}</th><th>{tr('Wires inside')}</th><th>{tr('Diameter')}</th><th>{tr('Fill')}</th><th className="n">{tr('Length')}</th><th className="n">{tr('Bends')}</th><th className="n">{tr('Maximum without a box')}</th></tr></thead>
                 <tbody>{p.conduits.map((e) => {
                   const wires = e.wires.reduce((n, w) => n + w.count, 0);
 
@@ -144,8 +145,8 @@ export function SizingSheet({ doc, project: p, commit, show }: { doc: HouseDoc; 
                     <tr key={e.id} className={!e.fits || e.length > maxPull(e.bends) ? 'bad' : undefined}>
                       <td><button type="button" className="link" onClick={() => show(e.id)}>{e.id}</button></td>
                       <td>{e.a}, {e.b}</td>
-                      <td>{wires} fios{e.cables.length > 0 ? ` em ${e.cables.length} ${e.cables.length === 1 ? 'cabo PP' : 'cabos PP'}` : ''}, {e.circuits.length} {e.circuits.length === 1 ? 'circuito' : 'circuitos'}</td>
-                      <td><select aria-label={`Diâmetro do trecho ${e.id}`} value={doc.overrides.conduits[e.key] ?? 'auto'} onChange={(q) => conduit(e.key, q.target.value)}><option value="auto">Automático: DN {e.suggested}</option>{CONDUITS.map(([dn, bore]) => <option key={dn} value={dn}>DN {dn} (furo {decimal(bore)} mm)</option>)}</select></td>
+                      <td>{wires}{tr(' wires')}{e.cables.length > 0 ? tr(' in {0} {1}', e.cables.length, e.cables.length === 1 ? tr('sheathed cable') : tr('sheathed cables')) : ''}, {e.circuits.length} {e.circuits.length === 1 ? tr('circuit') : tr('circuits')}</td>
+                      <td><select aria-label={tr('Diameter of run {0}', e.id)} value={doc.overrides.conduits[e.key] ?? 'auto'} onChange={(q) => conduit(e.key, q.target.value)}><option value="auto">{tr('Automatic: DN ')}{e.suggested}</option>{CONDUITS.map(([dn, bore]) => <option key={dn} value={dn}>DN {dn}{tr(' (bore ')}{decimal(bore)} mm)</option>)}</select></td>
                       <td><Fill share={e.fill} limit={e.limit} /></td>
                       <td className="n">{metres(e.length * 100, 1)} m</td>
                       <td className="n">{e.bends}</td>
@@ -160,28 +161,28 @@ export function SizingSheet({ doc, project: p, commit, show }: { doc: HouseDoc; 
       )}
       <Calculator doc={doc} />
       <section>
-        <h2>Regras aplicadas (NBR 5410:2004)</h2>
+        <h2>{tr('Rules applied (NBR 5410:2004)')}</h2>
         <div className="wide">
           <table>
-            <thead><tr><th>Item</th><th>Regra</th><th>O que define</th><th>Neste projeto</th></tr></thead>
+            <thead><tr><th>Item</th><th>{tr('Rule')}</th><th>{tr('What it defines')}</th><th>{tr('In this project')}</th></tr></thead>
             <tbody>{RULES.map((r) => {
               const now = r.now(doc, p);
 
-              return <tr key={r.title}><td className="item-no">{r.item}</td><td>{r.title}</td><td>{r.defines}</td><td className={now.ok === false ? 'fail' : undefined}>{now.ok === true ? 'Atende: ' : now.ok === false ? 'Não atende: ' : ''}{now.text}</td></tr>;
+              return <tr key={r.title}><td className="item-no">{r.item}</td><td>{r.title}</td><td>{r.defines}</td><td className={now.ok === false ? 'fail' : undefined}>{now.ok === true ? tr('Enough: ') : now.ok === false ? tr('Not enough: ') : ''}{now.text}</td></tr>;
             })}</tbody>
           </table>
         </div>
       </section>
       <section>
-        <h2>Normas e datas</h2>
-        <p className="hint">Situação conferida em {CHECKED_ON}. O texto completo é vendido pela ABNT; aqui há só o resumo do que cada uma define.</p>
+        <h2>{tr('Standards and dates')}</h2>
+        <p className="hint">{tr('Status checked on ')}{CHECKED_ON}{tr('. The full text is sold by ABNT; here there is only a summary of what each one defines.')}</p>
         <div className="wide">
           <table>
-            <thead><tr><th>Norma</th><th>Edição</th><th>Situação</th><th>O que define</th></tr></thead>
-            <tbody>{EDITIONS.map((e) => <tr key={e.code}><td><strong>{e.code}</strong><br />{e.title}</td><td>{e.date}</td><td>{e.status}{e.link && <> <a href={e.link} target="_blank" rel="noreferrer">Fonte</a></>}</td><td>{e.defines}</td></tr>)}</tbody>
+            <thead><tr><th>{tr('Standard')}</th><th>{tr('Editing')}</th><th>{tr('Status')}</th><th>{tr('What it defines')}</th></tr></thead>
+            <tbody>{EDITIONS.map((e) => <tr key={e.code}><td><strong>{e.code}</strong><br />{e.title}</td><td>{e.date}</td><td>{e.status}{e.link && <> <a href={e.link} target="_blank" rel="noreferrer">{tr('Source')}</a></>}</td><td>{e.defines}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="hint">Os números das tabelas vieram da edição de 2004. A capacidade dos cabos foi conferida com o guia da Prysmian; os limites de ocupação e de comprimento e o número de cada item não foram conferidos no texto da norma, que é pago. O furo dos eletrodutos é valor típico de catálogo ({decimal(fillOf([WIRE_DIAMETER[2.5], WIRE_DIAMETER[2.5], WIRE_DIAMETER[2.5]], 20) * 100, 0)}% é a ocupação de três fios de 2,5 mm² em DN 20, capacidade de {decimal(ampacity(2.5))} A).</p>
+        <p className="hint">{tr('The numbers of the tables come from the 2004 edition. Cable ampacity was checked against the Prysmian guide; the limits of fill and length and the number of each item were not checked against the text of the standard, which is paid. The bore of the conduits is a typical catalogue value (')}{decimal(fillOf([WIRE_DIAMETER[2.5], WIRE_DIAMETER[2.5], WIRE_DIAMETER[2.5]], 20) * 100, 0)}{tr('% is the fill of three 2.5 mm² wires in DN 20, ampacity of ')}{decimal(ampacity(2.5))} A).</p>
       </section>
     </div>
   );

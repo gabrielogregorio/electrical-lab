@@ -4,7 +4,7 @@ import { expect, test } from './support';
 test('exports: files of the circuit and of the house', async ({ page }) => {
   await page.goto('/');
 
-  for (const [hash, names] of [['', ['Projeto (JSON)', 'Lista de peças (CSV)', 'Netlist SPICE (.cir)', 'Osciloscópio (CSV)', 'Imagem do esquema (PNG)', 'Modelo 3D (GLB)', 'Imagem 3D (PNG)']], ['#casa', ['Projeto (JSON)', 'Circuitos (CSV)', 'Eletrodutos e fios (CSV)', 'Onde quebrar (CSV)', 'Materiais (CSV)', 'Planta (SVG)', 'Planta (PNG)', 'Imagem 3D (PNG)', 'Modelo 3D (GLB)', 'Arquitetura (PNG)', 'Arquitetura (GLB)']]] as [string, string[]][]) {
+  for (const [hash, names] of [['', ['Projeto (JSON)', 'Lista de peças (CSV)', 'Netlist SPICE (.cir)', 'Osciloscópio (CSV)', 'Imagem do esquema (PNG)', 'Modelo 3D (GLB)', 'Imagem 3D (PNG)']], ['#house', ['Projeto (JSON)', 'Circuitos (CSV)', 'Eletrodutos e fios (CSV)', 'Onde quebrar (CSV)', 'Materiais (CSV)', 'Planta (SVG)', 'Planta (PNG)', 'Imagem 3D (PNG)', 'Modelo 3D (GLB)', 'Arquitetura (PNG)', 'Arquitetura (GLB)']]] as [string, string[]][]) {
     await page.goto(`/${hash}`);
     await page.getByRole('button', { name: 'Exportar' }).click();
 
