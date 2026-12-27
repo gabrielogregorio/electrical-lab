@@ -14,6 +14,12 @@ Circuit simulator and house wiring designer that run entirely in the browser.
 
 </div>
 
+## Demo
+
+<img src="docs/demo-circuits.gif" alt="A 555 blinker running with its oscilloscope, then the same parts in 3D and soldered on a printed circuit board. Next, a switch is closed on an LED without a resistor and the LED burns" width="820">
+
+<img src="docs/demo-house.gif" alt="Four walls and a door are drawn, and the app places the electrical points and the conduits. Then a two-storey house is shown as a plan, in 3D with its conduits, and from outside while the sun goes from morning to night" width="820">
+
 ## About
 
 Two modules on the same page, in English or Brazilian Portuguese. The page starts in the language of the browser and has a selector at the top. There is no server: the calculation runs in the browser, the simulation in a Web Worker, and the drawings stay in IndexedDB and in JSON files.
