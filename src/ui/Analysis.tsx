@@ -7,7 +7,6 @@ import { acSweep, dcSweep, truthTable, type BodePoint } from '../engine/analysis
 import { TRACE_COLORS } from './Scope';
 import { SelectField, ValueField } from './widgets';
 
-/** Nodes a person can name: labels, scope points and pins of parts. */
 function outputs(doc: CircuitDoc): { key: string; label: string; node: number }[] {
   const ex = extract(doc);
   const list: { key: string; label: string; node: number }[] = [];
@@ -36,7 +35,6 @@ interface Series {
   unit: string;
 }
 
-/** One measure per plot: gain and phase get their own axes, stacked. */
 function Plot({ series, log, xUnit, height = 190 }: { series: Series; log: boolean; xUnit: string; height?: number }): React.ReactNode {
   const [at, setAt] = useState<number | null>(null);
   const [w, left, top, bottom] = [760, 64, 14, 26];

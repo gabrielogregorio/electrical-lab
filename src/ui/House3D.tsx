@@ -169,7 +169,6 @@ function build(doc: HouseDoc, project: Project, shown: Shown, picked: string): T
       if (o.kind === 'window') {
         box(w, o.at - o.width / 2, o.at + o.width / 2, o.sill, o.sill + o.height, 0, 2, glass);
       } else if (o.kind === 'door') {
-        // Leaf standing open, hinged at the start of the opening.
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(3.5 * M, o.height * M, o.width * M), wood);
         const [x, y] = wallPoint(w, o.at - o.width / 2 + 2, w.thick / 2 + o.width / 2);
         leaf.position.set(x * M, (o.height / 2) * M, y * M);
@@ -191,7 +190,6 @@ function build(doc: HouseDoc, project: Project, shown: Shown, picked: string): T
       group.add(mesh);
     }
 
-    // Slab under the walls, visible at doors and gaps.
     for (const w of walls) {
       box(w, -w.thick / 2, wallLength(w) + w.thick / 2, -2, 0.2, 0, w.thick, slab).receiveShadow = true;
     }
@@ -260,7 +258,6 @@ function build(doc: HouseDoc, project: Project, shown: Shown, picked: string): T
 
     return new THREE.Vector3(x * M, (level(d.floor) + h) * M, y * M);
   };
-  /** From the point to the slab above it. */
   const rise = (d: Device): THREE.Vector3[] => {
     if (onCeiling(d)) {
       return [new THREE.Vector3(d.x * M, (level(d.floor) + H + 6) * M, d.y * M)];

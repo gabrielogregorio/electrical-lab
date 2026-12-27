@@ -3,7 +3,6 @@ import { addPart, addWires, copy, cutWires, elbow, snips, move, paste, remove, r
 import { emptyCircuit, extract, type CircuitDoc } from '../src/circuit/document';
 import { EXAMPLES } from '../src/circuit/examples';
 
-/** Which pins share a net, independent of numbering. */
 function connectivity(doc: CircuitDoc): string {
   const groups = new Map<number, string[]>();
   extract(doc).pins.forEach((nets, id) => nets.forEach((n, k) => groups.set(n, [...(groups.get(n) ?? []), `${id}.${k}`])));

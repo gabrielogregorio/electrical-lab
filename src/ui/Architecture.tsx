@@ -46,7 +46,6 @@ type Commit = (d: HouseDoc, quiet?: boolean) => void;
 
 const GROUPS = [...new Set(Object.values(ITEMS).map((i) => i.group))].map((group) => ({ group, items: Object.entries(ITEMS).filter(([, i]) => i.group === group) }));
 
-/** Brushes and furniture. */
 export function ArchTools({ tool, onPick }: { tool: ArchTool; onPick: (t: ArchTool) => void }): React.ReactNode {
   const [query, setQuery] = useState('');
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(([, i]) => matches(query, `${i.label} ${g.group}`)) })).filter((g) => g.items.length > 0);
@@ -97,7 +96,6 @@ export function ArchTools({ tool, onPick }: { tool: ArchTool; onPick: (t: ArchTo
   );
 }
 
-/** Roof, façade and sun of the whole house. */
 export function ArchPanel({ doc, commit }: { doc: HouseDoc; commit: Commit }): React.ReactNode {
   const { look } = doc;
   const set = (change: Partial<Look>, quiet = false): void => commit({ ...doc, look: { ...look, ...change } }, quiet);

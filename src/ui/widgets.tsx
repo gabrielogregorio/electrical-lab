@@ -152,7 +152,6 @@ function FileIcon({ label }: { label: string }): React.ReactNode {
   return <Mark />;
 }
 
-/** Every file the module can write, with what each one is for. */
 export function ExportDialog({ rows, onClose }: { rows: ExportRow[]; onClose: () => void }): React.ReactNode {
   const [state, setState] = useState('');
 
@@ -195,7 +194,6 @@ export function matches(query: string, text: string): boolean {
   return plain(query).split(/\s+/).every((word) => where.includes(word));
 }
 
-/** Search at the top of a menu. Esc clears it. */
 export function MenuFilter({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): React.ReactNode {
   return (
     <input type="search" placeholder={label} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => {

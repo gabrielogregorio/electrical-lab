@@ -14,7 +14,6 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-/** Document with undo, autosave and subscribers. */
 export class DocStore<T> {
   private past: T[] = [];
   private future: T[] = [];

@@ -52,7 +52,6 @@ export interface CircuitDoc {
   aging: number;
   /** Scope window in seconds. */
   window: number;
-  /** Circuit board of the 3D view. */
   board: Board;
 }
 
@@ -136,7 +135,6 @@ export interface Extraction {
   segments: Segment[];
   /** Points where three or more ends meet and deserve a dot. */
   junctions: [number, number][];
-  /** Pins that touch nothing. */
   open: { part: string; pin: number }[];
   /** Fills `out` with the current of each segment, positive from `from` to `to`. */
   wireCurrents: (pinCurrents: ArrayLike<number>, out: Float64Array) => void;
@@ -367,7 +365,6 @@ function currentSpreader(points: number, pieces: { a: number; b: number }[], pin
   };
 }
 
-/** Checks and repairs a file coming from outside. */
 export function readCircuit(data: unknown): CircuitDoc {
   const d = data as Partial<CircuitDoc>;
 

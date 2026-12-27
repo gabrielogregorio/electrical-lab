@@ -24,7 +24,6 @@ export interface Health {
   reading: number;
 }
 
-/** Why a part stopped working, in one sentence. */
 export function failureText(type: string, props: Props, h: Health): string {
   if (h.failure === LIFE_OVER) {
     return tr('reached the end of its life');
@@ -43,7 +42,6 @@ export function scopeLabel(s: ScopeSpec): string {
   return s.kind === 'point' ? tr('V at ({0}, {1})', s.x, s.y) : `${s.kind === 'current' ? 'I' : 'V'}(${s.part})`;
 }
 
-/** Talks to the simulation worker and keeps the last frame. */
 export class SimClient {
   private worker = new Worker(new URL('../circuit/sim.worker.ts', import.meta.url), { type: 'module', name: language() });
   private structure = '';
@@ -194,7 +192,6 @@ export class SimClient {
     this.send({ type: 'pace', screenHeat, aging });
   }
 
-  /** Puts a new part in place of a worn or burnt one; without an id, all of them. */
   repair(id?: string): void {
     this.send({ type: 'repair', id });
   }
@@ -220,7 +217,6 @@ export class SimClient {
     return { v: nodes.map((n) => f.voltages[n]), i: nodes.map((_, k) => f.currents[at + k]) };
   }
 
-  /** Ids of everything that burnt, in drawing order. */
   burnt(): string[] {
     const h = this.frame?.health;
 
@@ -231,7 +227,6 @@ export class SimClient {
     this.send({ type: 'step' });
   }
 
-  /** Voltage, current and power of a two-pin part. */
   reading(id: string): { v: number; i: number; p: number } | null {
     const at = this.pinOffset.get(id);
     const nodes = this.extraction.pins.get(id);

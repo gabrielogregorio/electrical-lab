@@ -48,7 +48,6 @@ export function removeSheet(doc: HouseDoc, id: string): HouseDoc {
 
 export const assign = (doc: HouseDoc, ids: Set<string>, sheet: string): HouseDoc => withLists(doc, (q) => (ids.has(q.id) ? { ...q, sheet } : q));
 
-/** New things are born in the layer in use. */
 export function stamp(before: HouseDoc, next: HouseDoc, sheet: string): HouseDoc {
   if (!sheet) {
     return next;
@@ -59,7 +58,6 @@ export function stamp(before: HouseDoc, next: HouseDoc, sheet: string): HouseDoc
   return withLists(next, (q) => (old.has(q.id) || q.sheet ? q : { ...q, sheet }));
 }
 
-/** One layer for the building, one for the wiring and one for the furniture. */
 export function sheetsByKind(doc: HouseDoc): HouseDoc {
   let next = doc;
   const named = (name: string): string => {

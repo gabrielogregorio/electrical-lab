@@ -6,7 +6,6 @@ import { PT_BR } from '../src/i18n/pt-BR';
 const SOURCES = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !f.startsWith('i18n'));
 const PORTUGUESE = /[ãõçáéíóúâêô]|\b(de(?!-)|para|não|com|sem|uma|tomada|disjuntor|quadro)\b/i;
 
-/** Every text given to `tr`, and how many values go with it. */
 function texts(): { text: string; values: number; file: string }[] {
   return SOURCES.flatMap((file) => {
     const found: { text: string; values: number; file: string }[] = [];

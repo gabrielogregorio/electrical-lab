@@ -1,6 +1,5 @@
 import { tr } from '../i18n';
 
-/** What each part is for, in one sentence. */
 export const PART_HELP: Record<string, string> = {
   ground: tr('The 0 V point. Every voltage on the screen is measured against it.'),
   rail: tr('A fixed voltage tied to ground internally, so you don\'t run a wire back to the source.'),
@@ -86,7 +85,6 @@ export const PART_HELP: Record<string, string> = {
   bcd7seg: tr('Converts a 4-bit number into the display segments.'),
 };
 
-/** What each specification means. */
 export const PROP_HELP: Record<string, string> = {
   pmax: tr('Heat the part can shed without passing its maximum temperature. A heatsink raises it.'),
   imax: tr('Largest continuous current the part takes.'),

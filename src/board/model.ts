@@ -49,7 +49,6 @@ export interface Board {
   coldOhms: number;
   /** Joints that are not good, by `part.pin`. */
   joints: Record<string, JointState>;
-  /** Parts moved by hand. */
   place: Record<string, Place>;
 }
 
@@ -69,7 +68,6 @@ export function defaultBoard(): Board {
   return { on: false, kind: 'fr4', color: 'green', finish: 'hasl', copper: 35, thickness: 1.6, trace: 0.5, spread: 0.8, corner: 2, holes: true, silk: true, pour: false, alloy: 'snpb', amount: 1, coldOhms: 100, joints: {}, place: {} };
 }
 
-/** Checks what comes from a file. */
 export function readBoard(data: unknown): Board {
   const base = defaultBoard();
   const d = (data && typeof data === 'object' ? data : {}) as Partial<Board>;

@@ -4,7 +4,6 @@ import { newDevice, nextHouseId, wallLength, wallPoint, type Device, type HouseD
 import { minimumOutlets, isWet } from './norm';
 import { detectRooms, inside, type Point, type Room } from './rooms';
 
-/** Wall and position behind a point of the room outline. */
 export function wallBehind(doc: HouseDoc, x: number, y: number, room?: Room): { wall: Wall; at: number; side: 1 | -1; distance: number } | null {
   let best: { wall: Wall; at: number; side: 1 | -1; distance: number } | null = null;
 

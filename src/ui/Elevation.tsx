@@ -8,7 +8,6 @@ import { metres } from './Plan';
 
 const CUT_NAMES = { vertical: tr('Vertical groove'), horizontal: tr('Horizontal groove'), box: tr('4x2 box'), board: tr('Panel') };
 
-/** One wall seen from the room, with every cut measured from its left end and from the floor. */
 export function Elevation({ doc: house, project, wall: id, side, onWall, onSide }: { doc: HouseDoc; project: Project; wall: string; side: 1 | -1; onWall: (id: string) => void; onSide: (s: 1 | -1) => void }): React.ReactNode {
   const wall = house.walls.find((w) => w.id === id) ?? house.walls[0];
 

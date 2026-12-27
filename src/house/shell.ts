@@ -244,7 +244,6 @@ export function roofHeight(rects: Rect[], roof: Roof, x: number, y: number): num
   }));
 }
 
-/** Slopes of the roof over one rectangle, with the eaves. */
 export function slopes(r: Rect, rects: Rect[], roof: Roof): Vertex[][] {
   const s = roof.pitch / 100;
   const o = roof.eave;

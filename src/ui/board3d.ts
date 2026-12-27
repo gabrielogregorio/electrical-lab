@@ -17,7 +17,6 @@ const LIFT = 8 * MM;
 
 const SUBSTRATE = { fr4: '#cfc79c', phenolic: '#a87d4a', perfboard: '#b5905c' };
 
-/** Solder around a lead, from the board up, by state. */
 function jointShape(state: JointState, amount: number, scale: number): THREE.BufferGeometry | null {
   if (state === 'open') {
     return null;
@@ -64,7 +63,6 @@ export interface BoardOptions {
 
 export class BoardScene {
   readonly stage: Stage;
-  /** The board and what is soldered to it; turns over as one piece. */
   private readonly root = new THREE.Group();
   private readonly flip = new THREE.Group();
   private readonly table = new THREE.Group();
@@ -124,7 +122,6 @@ export class BoardScene {
     this.stage.dispose();
   }
 
-  /** Frames the whole board, or one part. */
   fit(id = ''): void {
     const l = this.board.layout;
 
@@ -200,7 +197,6 @@ export class BoardScene {
       this.plate.add(m);
     }
 
-    // Brass standoffs with a screw on top.
     const brass = new THREE.MeshStandardMaterial({ color: '#cfa650', metalness: 0.85, roughness: 0.3 });
     const steel = new THREE.MeshStandardMaterial({ color: '#cfd2d0', metalness: 0.85, roughness: 0.3 });
     l.holes.forEach((h) => {
@@ -290,7 +286,6 @@ export class BoardScene {
     }
   }
 
-  /** Sources, motors and meters on the table, with their cables. */
   private syncRemotes(l: Layout): void {
     const { parts, logicVoltage } = this.store.doc;
     const wanted = l.items.filter((i) => i.foot.remote);
@@ -474,7 +469,6 @@ export class BoardScene {
     return { id: '', joint: null };
   }
 
-  /** Point of the component side under the mouse, in board coordinates. */
   private ground(e: PointerEvent): THREE.Vector3 | null {
     const c = this.stage.canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
@@ -616,7 +610,6 @@ export class BoardScene {
       }
 
       this.flip.rotation.x = this.angle;
-      // Clear of the table while it turns and with the parts hanging down.
       this.flip.position.y = LIFT + Math.sin(this.angle) * ((l.edge[3] - l.edge[1]) / 2) + (1 - Math.cos(this.angle)) * 0.5 * Math.max(this.tallest + 0.6 - LIFT, 0);
       const view = this.view();
       const byId = new Map(this.store.doc.parts.map((p): [string, Part] => [p.id, p]));

@@ -26,7 +26,6 @@ function sketch(name: string, floors: string[]) {
   const room = (floor: number, label: string, use: HouseDoc['rooms'][number]['use'], x: number, y: number): void => {
     doc.rooms.push({ id: nextHouseId(doc, 'C'), name: label, use, x, y, floor });
   };
-  /** Outer walls in the order top, right, bottom, left. */
   const outline = (floor: number, w: number, h: number): string[] => [wall(floor, 0, 0, w, 0, 20), wall(floor, w, 0, w, h, 20), wall(floor, w, h, 0, h, 20), wall(floor, 0, h, 0, 0, 20)];
 
   return { doc, wall, open, room, outline };
@@ -68,7 +67,6 @@ export function sampleHouse(): HouseDoc {
   });
 }
 
-/** Two floors: living areas below, bedrooms above, with furniture and gadgets plugged in. */
 export function sampleTwoFloors(): HouseDoc {
   const { doc, wall, open, room, outline } = sketch(tr('126 m² two-storey house'), [tr('Ground floor'), tr('1st floor')]);
   const g = outline(0, 900, 700);
@@ -118,7 +116,6 @@ export function sampleTwoFloors(): HouseDoc {
   return full;
 }
 
-/** Puts the shower inside the box and the bathroom outlet away from it. */
 function fitBathroom(doc: HouseDoc, floor: number, shower: [number, number], outlet: [number, number]): void {
   const here = onFloor(doc, floor);
   const room = detectRooms(here).find((r) => inside(r.polygon, ...shower))!;
@@ -131,7 +128,6 @@ function fitBathroom(doc: HouseDoc, floor: number, shower: [number, number], out
   place(own.find((d) => d.kind === 'outlet')?.id, outlet);
 }
 
-/** One room and a bathroom, with too much on a single outlet on purpose. */
 export function sampleStudio(): HouseDoc {
   const { doc, wall, open, room, outline } = sketch(tr('30 m² studio'), [tr('Ground floor')]);
   const o = outline(0, 640, 480);
@@ -155,7 +151,6 @@ export function sampleStudio(): HouseDoc {
   return full;
 }
 
-/** Garage below, living areas in the middle, bedrooms on top. */
 export function sampleThreeFloors(): HouseDoc {
   const { doc, wall, open, room, outline } = sketch(tr('3-storey house, 168 m²'), [tr('Garage'), tr('1st floor'), tr('2nd floor')]);
   const g = outline(0, 800, 700);

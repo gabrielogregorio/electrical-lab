@@ -9,7 +9,6 @@ import { ITEMS, usage } from '../src/house/items';
 import { sampleHouse, sampleStudio, sampleThreeFloors, sampleTwoFloors } from '../src/house/samples';
 import { suggestDevices } from '../src/house/suggest';
 
-/** One 4 x 3 m kitchen (inner measures) with the board on the left wall. */
 function kitchen(): HouseDoc {
   const doc = emptyHouse();
   doc.walls = [[0, 0, 420, 0], [420, 0, 420, 320], [420, 320, 0, 320], [0, 320, 0, 0]].map(([x1, y1, x2, y2], k) => ({ id: `P${k + 1}`, x1, y1, x2, y2, thick: 20, structural: false, floor: 0 }));
@@ -375,7 +374,6 @@ describe('gadgets on the outlets', () => {
     expect(p.checks.filter((c) => c.level === 'error')).toEqual([]);
     expect(readHouse(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
 
-    // The shower is in the box and no outlet is closer than 60 cm to it.
     for (const box of doc.items.filter((i) => i.type === 'showerbox')) {
       const gap = (d: HouseDoc['devices'][number]): number => {
         const [x, y] = devicePoint(doc, d, 0);

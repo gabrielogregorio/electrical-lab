@@ -404,7 +404,6 @@ function mesh(side: number): CircuitDoc {
   return d.doc;
 }
 
-/** Several cells side by side, each one closed on its own. */
 function ledZoo(): CircuitDoc {
   const d = new Draft({ name: tr('Types of LED'), speed: 1, window: 2 });
   const names = [tr('Red 5 mm'), tr('Green 5 mm'), tr('Blue 5 mm'), tr('White 5 mm high brightness'), tr('Ultraviolet 5 mm'), tr('SMD 2835 white 0.2 W'), tr('Power 1 W white')];

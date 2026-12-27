@@ -16,7 +16,6 @@ interface Paint {
 
 const SUBSTRATE = { fr4: '#c9bd8a', phenolic: '#b98d58', perfboard: '#c39a63' };
 
-/** What is printed next to a part: name and value. */
 export function silkText(part: Part | undefined, id: string): string[] {
   if (!part) {
     return [id];
@@ -120,7 +119,6 @@ export interface FaceArt {
   bump: THREE.CanvasTexture;
 }
 
-/** Paints one side of the board, always as seen from above. */
 export function faceArt(l: Layout, board: Board, side: 0 | 1, parts: Map<string, Part>, title: string): FaceArt {
   const [x0, y0, x1, y1] = l.edge;
   const k = Math.min(56, 4096 / Math.max(x1 - x0, y1 - y0));

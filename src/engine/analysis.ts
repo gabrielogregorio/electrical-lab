@@ -65,7 +65,6 @@ export function acSweep(net: Netlist, node: number, from: number, to: number, pe
   return points;
 }
 
-/** Repeats the operating point while one property of one part varies. */
 export function dcSweep(net: Netlist, partId: string, prop: string, from: number, to: number, count: number, read: (sim: Simulator) => number, options: SimOptions = {}): { x: number; y: number }[] {
   const sim = new Simulator(net, options);
   const part = net.parts.find((p) => p.id === partId);
@@ -89,7 +88,6 @@ export interface TruthTable {
   rows: { in: string; out: string }[];
 }
 
-/** Applies every combination of the logic inputs and reads the logic probes. */
 export function truthTable(net: Netlist, options: SimOptions = {}): TruthTable {
   const inputs = net.parts.filter((p) => p.type === 'logicin');
   const outputs = net.parts.filter((p) => p.type === 'probe');

@@ -13,7 +13,6 @@ export type Level = 0 | 1 | 2 | 3;
 export interface DigitalDef {
   inputs: (p: Props) => number;
   outputs: (p: Props) => number;
-  /** Numbers kept between evaluations. */
   memory?: (p: Props) => number;
   init?: (d: DigitalPart) => void;
   eval: (d: DigitalPart, sim: DigitalSim) => void;
@@ -23,7 +22,6 @@ export interface DigitalDef {
 export class DigitalPart {
   props: Props;
   inputs: number[];
-  /** Driver indices. */
   outputs: number[] = [];
   mem: Float64Array;
   delay = 1e-8;
@@ -268,7 +266,6 @@ export class DigitalSim {
     this.heap.push({ t: this.time + delay, seq: this.seq, driver, value, part: -1 });
   }
 
-  /** Level change coming from the analog side. */
   setExternal(net: number, level: Level): void {
     if (this.net[net] !== level) {
       this.net[net] = level;

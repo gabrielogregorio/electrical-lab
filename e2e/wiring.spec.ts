@@ -32,7 +32,6 @@ test('wiring by hand: board to outlet, outlet to outlet, two switches on one lig
   await page.waitForTimeout(600);
   expect(await one(t1)).toMatchObject({ feed: 'path', from: board });
 
-  // Lights from two places.
   const lamp = devices.find((d) => d.kind === 'light' && devices.filter((s) => s.controls.includes(d.id)).length === 1)!.id;
   const second = devices.find((d) => d.kind === 'switch' && !d.controls.includes(lamp))!.id;
   await pull(second, lamp);
@@ -50,7 +49,6 @@ test('wiring by hand: board to outlet, outlet to outlet, two switches on one lig
   await page.getByRole('button', { name: 'Desligar este ponto' }).click();
   await expect.poll(async () => (await one(t2)).feed).toBe('off');
 
-  // Cutting the run that gets to a point leaves it loose.
   const run = page.locator('.conduit', { has: page.locator('title', { hasText: new RegExp(`${board} a ${t1},`) }) });
   await run.first().dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await expect.poll(async () => (await one(t1)).feed).toBe('off');

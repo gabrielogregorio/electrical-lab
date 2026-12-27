@@ -108,7 +108,6 @@ function Reading({ sim, id }: { sim: SimClient; id: string }): React.ReactNode {
   ) : null;
 }
 
-/** Rated value, limit and present value of everything that can wear or break the part. */
 function Nameplate({ sim, part }: { sim: SimClient; part: Part }): React.ReactNode {
   useSyncExternalStore(sim.subscribe, () => Math.floor(sim.version / 8));
   const rating = RATINGS[part.type];
@@ -148,7 +147,6 @@ function Nameplate({ sim, part }: { sim: SimClient; part: Part }): React.ReactNo
   );
 }
 
-/** Charge of a capacitor and how long it still takes at the present current. */
 function Charge({ sim, part }: { sim: SimClient; part: Part }): React.ReactNode {
   useSyncExternalStore(sim.subscribe, () => Math.floor(sim.version / 8));
   const pins = sim.pins(part.id);
@@ -198,7 +196,6 @@ function PropField({ part, def, set }: { part: Part; def: PartDef['props'][numbe
   );
 }
 
-/** Tells what broke, why, and lets the user look at it or put a new one. */
 function Burnt({ sim, show }: { sim: SimClient; show: (id: string) => void }): React.ReactNode {
   useSyncExternalStore(sim.subscribe, () => sim.burnt().join());
   const ids = sim.burnt();
@@ -362,7 +359,6 @@ export function CircuitApp(): React.ReactNode {
     setMode('3d');
     window.setTimeout(() => setFocus(id), 300);
   };
-  /** Opens the 3D view when needed and waits for it. */
   const in3d = async (): Promise<Handle3D> => {
     setMode('3d');
 

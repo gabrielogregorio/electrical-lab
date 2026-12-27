@@ -14,7 +14,6 @@ export const test = base.extend<{ guard: void }>({
 
 export { expect };
 
-/** Opens one of the ready-made documents. */
 export async function example(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'Exemplos', exact: true }).click();
   await page.locator('.examples').getByRole('button', { name: title, exact: true }).click();
@@ -93,5 +92,4 @@ export async function drag(page: Page, from: [number, number], to: [number, numb
   await page.mouse.up();
 }
 
-/** A select of the side panel, by the start of its label. */
 export const choice = (page: Page, label: string): Locator => page.locator('.inspector label').filter({ hasText: new RegExp(`^${label}`) }).locator('select');

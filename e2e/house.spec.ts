@@ -80,7 +80,6 @@ test('house: feed by hand, splice, loose points, highlight, floor outlet, layers
   await page.getByLabel(/Avisos/).uncheck();
   await expect(page.locator(`[data-problem="${outlets[0]}"]`)).toHaveCount(0);
 
-  // Splice, then the shortcut.
   await field('Vem de').selectOption(outlets[1]);
   await field('Fios').selectOption('splice');
   await expect(page.locator(`[data-problem="${outlets[0]}"]`)).toBeVisible();
@@ -92,11 +91,9 @@ test('house: feed by hand, splice, loose points, highlight, floor outlet, layers
   await expect.poll(async () => (await one(outlets[2])).from).toBe(outlets[1]);
   expect((await one(outlets[2])).feed).toBe('path');
 
-  // Floor outlet.
   await field('Posição').selectOption('floor');
   await expect.poll(async () => (await one(outlets[2])).place).toBe('floor');
 
-  // Group editing.
   await page.keyboard.press('Escape');
   const before = await saved();
   await page.keyboard.press('Control+a');
@@ -112,7 +109,6 @@ test('house: feed by hand, splice, loose points, highlight, floor outlet, layers
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Escape');
 
-  // Layers: hidden points leave the drawing and stay in the project.
   await page.getByRole('button', { name: 'Separar por tipo' }).click();
   const circuits = await page.locator('.inspector dt', { hasText: 'Circuitos' }).locator('xpath=..').textContent();
   const wiring = page.locator('.sheet').nth(1);

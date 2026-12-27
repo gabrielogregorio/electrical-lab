@@ -351,7 +351,6 @@ export function buildPackage(part: Part, foot: Foot, thickness: number): Model {
       });
       const shape = new THREE.Shape();
       const r = 2.3 * MM;
-      // Round towards the top of the drawing, flat face to the viewer.
       shape.absarc(0, 0, r, -0.62, Math.PI + 0.62, false);
       shape.closePath();
       b.add(new THREE.ExtrudeGeometry(shape, { depth: 4.6 * MM, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2, curveSegments: 28 }), plastic(), 0, 4.8 * MM, 0, [-Math.PI / 2, 0, 0]);
@@ -487,7 +486,6 @@ function capCode(farads: number): string {
   return digits >= 100 ? `10${zeros + 1}` : `${digits}${zeros}`;
 }
 
-/** Box with softened vertical edges, centred. */
 function rounded(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
   const [x, y] = [w / 2 - r, d / 2 - r];
@@ -594,7 +592,6 @@ export interface Remote extends Model {
   depth: number;
 }
 
-/** What stays off the board, on the table, with its two connections facing +x. */
 export function buildRemote(part: Part | null, volts: number): Remote {
   const b = new Builder();
   const type = part?.type ?? 'supply';

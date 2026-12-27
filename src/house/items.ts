@@ -18,7 +18,6 @@ export interface ItemKind {
   ceiling?: boolean;
   /** Bottom of the object above the floor, cm. */
   lift?: number;
-  /** Hangs on a wall. */
   onWall?: boolean;
 }
 

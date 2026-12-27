@@ -5,7 +5,6 @@ import type { Device, HouseDoc } from './model';
 export type Feed = 'auto' | 'path' | 'splice' | 'off';
 
 export interface Feeds {
-  /** Points without power and the reason. */
   dead: Map<string, string>;
   /** Point → point its conduit has to come from. */
   parent: Map<string, string>;
@@ -222,7 +221,6 @@ export function unjoin(doc: HouseDoc, a: string, b: string, runs: { a: string; b
   return end ? detach(doc, end) : null;
 }
 
-/** Leaves a point without wires, or a gadget out of the socket. */
 export function detach(doc: HouseDoc, id: string): HouseDoc {
   return {
     ...doc,

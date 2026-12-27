@@ -12,7 +12,6 @@ export function onFloor(doc: HouseDoc, floor: number): HouseDoc {
   return { ...doc, ...here, reserved: [...doc.walls, ...doc.openings, ...doc.rooms, ...doc.devices, ...doc.items].map((q) => q.id).filter((id) => !kept.has(id)) };
 }
 
-/** Puts an edited floor back in the house. */
 export function withFloor(doc: HouseDoc, floor: number, edited: HouseDoc): HouseDoc {
   const rest = doc.walls.filter((w) => w.floor !== floor);
   const elsewhere = new Set(rest.map((w) => w.id));
@@ -34,7 +33,6 @@ export function withFloor(doc: HouseDoc, floor: number, edited: HouseDoc): House
 
 const ordinal = (k: number): string => (k === 0 ? tr('Ground floor') : tr('Floor {0}', k));
 
-/** New floor on top. `copy` brings the walls, openings and room names of the last one, without the points. */
 export function addFloor(doc: HouseDoc, copy: boolean): HouseDoc {
   const last = doc.floors.length - 1;
   const next: HouseDoc = { ...doc, floors: [...doc.floors, ordinal(last + 1)] };

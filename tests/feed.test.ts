@@ -288,7 +288,6 @@ describe('joining by hand', () => {
     for (const e of plain.conduits) {
       const doc = unjoin(base, e.a, e.b, plain.conduits)!;
       const lost = base.devices.some((d, k) => d.controls.length > doc.devices[k].controls.length);
-      // Either a switch stops commanding that light, or the far end goes dark.
       expect(lost || designProject(doc).dead.has(e.b), e.id).toBe(true);
     }
   });
@@ -308,7 +307,6 @@ describe('joining by hand', () => {
       const last = p.conduits.find((e) => e.a === sw.id && e.b === lamp)!;
       expect(last.wires.map((w) => w.role).sort()).toEqual(['earth', 'neutral', 'switched']);
       connected(doc, p);
-      // Back on the board, the lamp gets its own circuit again.
       const back = designProject(change(doc, sw.id, { feed: 'auto', from: '' }));
       expect(back.dead.size).toBe(0);
       expect(circuitOf(back, lamp)!.kind).toBe('lighting');

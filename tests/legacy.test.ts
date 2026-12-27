@@ -7,7 +7,6 @@ import { sampleHouse, sampleThreeFloors, sampleTwoFloors } from '../src/house/sa
 const back = (names: Record<string, string>): Map<string, string> => new Map(Object.entries(names).map(([old, now]) => [now, old]));
 const [roles, uses, kinds, finishes] = [ROLES, USES, KINDS, FINISHES].map(back);
 
-/** The same house as an older version wrote it. */
 function aged(doc: ReturnType<typeof sampleHouse>): unknown {
   const old = JSON.parse(JSON.stringify(doc)) as ReturnType<typeof sampleHouse>;
   const rename = <T extends string>(names: Map<string, string>, value: T): T => (names.get(value) ?? value) as T;

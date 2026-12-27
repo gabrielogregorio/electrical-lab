@@ -707,7 +707,6 @@ function drawBody(g: G, part: Pick<Part, 'type' | 'props'>, ink: Ink, live: Live
   }
 }
 
-/** Heat, smoke, soot and wear over the symbol. Drawn upright: smoke rises whatever the rotation. */
 function damage(g: G, part: Part, live: Live, scale: number): void {
   const { strain = 0, wear = 0, failure = 0 } = live;
   const [x0, y0, x1, y1] = CATALOG[part.type].box(part.props);

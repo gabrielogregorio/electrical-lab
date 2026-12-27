@@ -11,7 +11,6 @@ import { LED_COLORS, LETTERS, LEVEL_COLORS, type Live } from './symbols';
 
 export interface Model {
   group: THREE.Group;
-  /** Follows the simulation. */
   update: (live: Live | null, now: number) => void;
   height: number;
 }
@@ -98,7 +97,6 @@ export class Builder {
   }
 }
 
-/** LED body of the chosen shape; returns the materials that shine. */
 function ledBody(b: Builder, color: string, body: string, x = 0, z = 0): Mat {
   const shine = b.mat(color, { transparent: true, opacity: 0.82, roughness: 0.2, emissive: color, emissiveIntensity: 0 });
 
@@ -545,7 +543,6 @@ export function buildPart(part: Part): Model {
   return alive(b, update, height, (Math.max(x0, -2.5) + Math.min(x1, 2.5)) / 2);
 }
 
-/** Soot, smoke and heat come on top of whatever the model does. */
 export function alive(b: Builder, own: Model['update'], height: number, cx: number): Model {
   const base = b.owned.map((m) => ({ m, color: m.color.clone(), emissive: m.emissive.clone() }));
   const soot = new THREE.Color('#3b342f');

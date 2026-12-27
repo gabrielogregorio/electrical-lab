@@ -10,9 +10,7 @@ import { SimulationError, num, type Netlist, type NetPart, type Probe, type Prop
 export interface SimOptions {
   /** Maximum time step in seconds; 0 picks one from the sources. */
   maxStep?: number;
-  /** Voltage of a high logic level. */
   logicVoltage?: number;
-  /** Parts heat up, wear out and burn. */
   damage?: boolean;
 }
 
@@ -480,7 +478,6 @@ export class Simulator {
     this.discontinuity();
   }
 
-  /** Advances one accepted time step. */
   step(): void {
     if (!this.hasAnalog) {
       const target = this.time + this.hMax;
@@ -646,7 +643,6 @@ export class Simulator {
     return e ? e.visual(this.ctx) : 0;
   }
 
-  /** Strain, wear and failure of a part; null when damage is off or the part has no limits. */
   health(id: string): Rated | null {
     const e = this.byId.get(id);
 

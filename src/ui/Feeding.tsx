@@ -8,7 +8,6 @@ import { CheckField, SelectField } from './widgets';
 const NAMES: Record<Device['kind'], string> = { light: tr('lamp'), sconce: tr('wall light'), switch: tr('toggle'), outlet: tr('outlet'), appliance: tr('equipment'), board: tr('panel') };
 const mm = (v: number): string => `${localMark(v)} mm²`;
 
-/** Where the point takes its power from and which wires it uses. */
 export function Feeding({ doc, d, project, circuit: c, set, commit }: { doc: HouseDoc; d: Device; project: Project; circuit?: Circuit; set: (change: Partial<Device>) => void; commit: (d: HouseDoc) => void }): React.ReactNode {
   if (d.kind === 'board') {
     return null;
@@ -77,7 +76,6 @@ export function Feeding({ doc, d, project, circuit: c, set, commit }: { doc: Hou
   );
 }
 
-/** Every place a light can be turned on and off from. */
 export function LightSwitches({ doc, d, project, commit }: { doc: HouseDoc; d: Device; project: Project; commit: (d: HouseDoc) => void }): React.ReactNode {
   const all = doc.devices.filter((q) => q.kind === 'switch');
   const mine = all.filter((q) => q.controls.includes(d.id));

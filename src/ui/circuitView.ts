@@ -350,7 +350,6 @@ export class CircuitView {
     }
   };
 
-  /** A click without dragging operates switches and logic inputs. */
   click(id: string): void {
     const p = this.store.doc.parts.find((q) => q.id === id);
 
@@ -384,7 +383,6 @@ export class CircuitView {
     this.drag = chain && !landed && pieces.length > 0 ? { kind: 'wire', x, y, clicked: true } : null;
   }
 
-  // Commands shared by the keyboard and the toolbar.
 
   cancel(): void {
     if (this.drag) {
@@ -761,7 +759,6 @@ export class CircuitView {
     }
   }
 
-  /** Picture of the whole drawing, in high resolution. */
   async picture(): Promise<Blob> {
     const [a, b, c, d] = docBounds(this.store.doc);
     const scale = Math.min(32, 8000 / Math.max(c - a + 6, d - b + 6));

@@ -10,7 +10,6 @@ export interface LoadMessage {
   window: number;
   /** Carries charge and flip-flops over from the circuit that was running. */
   keep: boolean;
-  /** Starts from the DC operating point. */
   steady?: boolean;
   damage?: boolean;
   screenHeat?: boolean;

@@ -13,7 +13,6 @@ import { ProblemMarks, type Spot } from './Marks';
 export type HouseTool = { kind: 'select' | 'wall' | 'room' | 'measure' | 'link' | 'unlink' } | { kind: 'item'; item: string; turn: number } | { kind: 'opening'; opening: Opening['kind'] } | { kind: 'device'; device: DeviceKind; extra: Partial<Device> };
 export type Layer = 'dims' | 'points' | 'conduits' | 'wires' | 'lengths' | 'cuts' | 'items';
 
-/** What the drawing needs from a document, already cut to one floor. */
 export interface FloorStore {
   readonly doc: HouseDoc;
   selection: Set<string>;
@@ -166,7 +165,6 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
   const [start, setStart] = useState<Point | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [tape, setTape] = useState<Point[]>([]);
-  /** First end of a connection being made by hand. */
   const [end, setEnd] = useState<string | null>(null);
   const [frame, setFrame] = useState<Point | null>(null);
   const rooms = project.rooms.filter((q) => q.floor === floor);
@@ -236,7 +234,6 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
   };
   const reach = Math.max(12, 10 * view.k);
 
-  /** Where a thing of this floor is, whatever its type. */
   function spotOf(id: string): Omit<Spot, 'problems'> | null {
     const device = doc.devices.find((d) => d.id === id);
     const item = doc.items.find((i) => i.id === id);
@@ -265,7 +262,6 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
     return conduit ? spotOf(conduit.a) ?? spotOf(conduit.b) : null;
   }
 
-  /** The house with the thing of the current tool placed at a spot. */
   const placeAt = (p: Point): { doc: HouseDoc; id: string } | null => {
     const base = store.doc;
 
@@ -293,7 +289,6 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
   };
   const ghost = cursor && placeAt(cursor);
 
-  /** Ids whose place falls inside a rectangle drawn on the plan. */
   const within = (a: Point, b: Point): string[] => {
     const ok = ([x, y]: Point): boolean => x >= Math.min(a[0], b[0]) && x <= Math.max(a[0], b[0]) && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1]);
     const d = store.doc;
@@ -307,7 +302,6 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
     ].map((q) => q.id).filter((id) => !hidden.has(id) && !locked.has(id));
   };
 
-  /** Point or gadget closest to the pointer. */
   const terminal = (p: Point): string | null => {
     const d = store.doc;
     const list = [...d.devices.map((q): [string, Point] => [q.id, devicePoint(d, q, offWall(q) ? 0 : 8)]), ...(layers.has('items') ? d.items.filter((i) => i.watts > 0).map((i): [string, Point] => [i.id, [i.x, i.y]]) : [])].filter(([id]) => !hidden.has(id)).map(([id, q]): [string, number] => [id, Math.hypot(q[0] - p[0], q[1] - p[1])]).sort((a, b) => a[1] - b[1]);

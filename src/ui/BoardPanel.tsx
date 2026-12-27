@@ -12,7 +12,6 @@ import { CheckField, SelectField, ValueField } from './widgets';
 
 const mm = (v: number): string => (v * 2.54).toFixed(0);
 
-/** Settings of the whole board, shown when nothing is selected. */
 export function BoardPanel({ store, board: client, sim }: { store: DocStore<CircuitDoc>; board: BoardClient; sim: SimClient }): React.ReactNode {
   useSyncExternalStore(client.subscribe, () => client.version);
   useSyncExternalStore(sim.subscribe, () => Math.floor(sim.version / 12));
@@ -70,7 +69,6 @@ export function BoardPanel({ store, board: client, sim }: { store: DocStore<Circ
   );
 }
 
-/** Position and joints of the selected part. */
 export function BoardPart({ store, part, joint, turn }: { store: DocStore<CircuitDoc>; part: Part; joint: string; turn: () => void }): React.ReactNode {
   const { doc } = store;
   const { board } = doc;

@@ -80,7 +80,6 @@ export function move(doc: CircuitDoc, ids: Set<string>, dx: number, dy: number):
   return { ...doc, parts: doc.parts.map((p) => (ids.has(p.id) ? { ...p, x: p.x + dx, y: p.y + dy } : p)), wires };
 }
 
-/** Turns the selection around its centre. */
 export function rotate(doc: CircuitDoc, ids: Set<string>): CircuitDoc {
   const parts = doc.parts.filter((p) => ids.has(p.id));
 

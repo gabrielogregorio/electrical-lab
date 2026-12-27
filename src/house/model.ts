@@ -104,7 +104,6 @@ export interface HouseSettings {
   /** Whether a point just placed gets a circuit or stays loose. */
   newPoints: 'auto' | 'off';
   ceiling: number;
-  /** Thickness of the slab between floors. */
   slab: number;
   supply: '127/220-2' | '127/220-3' | '220-1' | '220/380-3';
   /** Ambient temperature used in the ampacity correction. */
@@ -114,7 +113,6 @@ export interface HouseSettings {
   cabling: 'single' | 'multi';
 }
 
-/** Choices that replace the calculated ones. */
 export interface Overrides {
   /** Circuit key: kind and first point. */
   circuits: Record<string, { section?: number; breaker?: number }>;

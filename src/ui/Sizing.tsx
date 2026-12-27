@@ -76,7 +76,6 @@ function Calculator({ doc }: { doc: HouseDoc }): React.ReactNode {
   );
 }
 
-/** Cable, breaker and conduit chosen by hand, checked against the standard, and the list of rules in use. */
 export function SizingSheet({ doc, project: p, commit, show }: { doc: HouseDoc; project: Project; commit: (doc: HouseDoc) => void; show: (id: string) => void }): React.ReactNode {
   const set = (change: Partial<Overrides>): void => commit({ ...doc, overrides: { ...doc.overrides, ...change } });
   const circuit = (key: string, field: 'section' | 'breaker', value: string): void => {

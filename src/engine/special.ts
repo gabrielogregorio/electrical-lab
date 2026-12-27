@@ -8,7 +8,6 @@ interface Child {
   props: (p: Props) => Props;
 }
 
-/** Several simple elements sold as one part. */
 class Composite extends Element {
   private readonly kids: Element[];
   private readonly buffers: Float64Array[];
@@ -280,7 +279,6 @@ class Photo extends Element {
   }
 }
 
-/** LED with a flasher chip inside. */
 class BlinkLed extends Diode {
   private edge = Infinity;
   private on = true;

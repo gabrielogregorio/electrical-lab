@@ -72,7 +72,6 @@ const boxBetween = (r: Rect, low: number, high: number, m: THREE.Material): THRE
   return mesh;
 };
 
-/** Closed solid under a set of roof slopes. */
 function roofMesh(faces: Vertex[][], base: number, m: THREE.Material): THREE.Mesh {
   const thick = 9;
   const at: number[] = [];
@@ -518,7 +517,6 @@ export class ArchScene {
     }
   }
 
-  /** Low wall around a flat roof, only on the sides that are really open. */
   private parapet(group: THREE.Group, g: Grid, base: number, high: number, m: THREE.Material, above: { has: (x: number, y: number) => boolean } | null): void {
     const T = 12;
 

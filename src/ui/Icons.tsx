@@ -19,7 +19,6 @@ function subscribe(f: () => void): () => void {
   return () => listeners.delete(f);
 }
 
-/** Picture of a piece of furniture or appliance, taken from its 3D model. */
 export function ModelIcon({ name }: { name: string }): React.ReactNode {
   const url = useSyncExternalStore(subscribe, () => pictures.get(name));
 
@@ -28,7 +27,6 @@ export function ModelIcon({ name }: { name: string }): React.ReactNode {
 
 const outlet = (dots: number, wall: React.ReactNode): React.ReactNode => <>{wall}<path d="M14 9V23L25 16Z" fill={dots === 2 ? 'currentColor' : 'none'} />{dots === 1 && <path d="M14 16V23L25 16Z" fill="currentColor" />}</>;
 const WALL = <path d="M9 5V27M9 16H14" />;
-/** Drawn like the symbols of the plan. */
 const DRAWN = {
   select: <path d="M10 6V25L15 20L18 27L21 25.500L18 19H25Z" />,
   wall: <path d="M5 25V9H27M9 25V13H27M5 25H9M27 9V13" />,

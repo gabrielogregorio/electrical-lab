@@ -14,12 +14,10 @@ export interface Circuit {
   key: string;
   /** What the calculation would pick, when the user picked something else. */
   suggested: Sizing | null;
-  /** Rules broken by a manual choice. */
   faults: string[];
   name: string;
   kind: CircuitKind;
   volts: number;
-  /** Phases that feed it. */
   poles: 1 | 2 | 3;
   neutral: boolean;
   earth: boolean;
@@ -108,9 +106,7 @@ export interface Project {
   roomOf: Map<string, Room | undefined>;
   floorOf: Map<string, number>;
   loads: Map<string, number>;
-  /** Points without power and why. */
   dead: Map<string, string>;
-  /** Points no conduit gets to. */
   lost: string[];
   circuits: Circuit[];
   conduits: Conduit[];
@@ -186,7 +182,6 @@ export function divideCircuits(doc: HouseDoc, roomOf: Map<string, Room | undefin
 
       const va = list.reduce((s, d) => s + loads.get(d.id)!, 0);
 
-      // Keeps a room together when it fits in one circuit.
       if (current && current.va + va > limitAmps * v.phase && va <= limitAmps * v.phase) {
         current = null;
       }
@@ -450,7 +445,6 @@ interface Net {
   count: number;
 }
 
-/** Electrical nets of a circuit: who must be joined by which conductor. */
 export function wiringNets(doc: HouseDoc, circuit: Circuit): Net[] {
   const board = doc.devices.find((d) => d.kind === 'board')!.id;
 
@@ -458,7 +452,6 @@ export function wiringNets(doc: HouseDoc, circuit: Circuit): Net[] {
 
   const byId = new Map(doc.devices.map((d) => [d.id, d]));
   const has = (id: string, role: Carried): boolean => carries(doc.settings, byId.get(id)!, role);
-  /** The board and every point that gets this conductor. */
   const reach = (role: Carried): string[] => [board, ...circuit.devices.filter((id) => has(id, role)), ...(role === 'phase' ? [] : doc.devices.filter((d) => d.kind === 'switch' && circuit.devices.includes(d.controls[0]) && has(d.id, role)).map((d) => d.id))];
   const rest: Net[] = [...(circuit.neutral ? [{ role: 'neutral' as const, points: reach('neutral'), count: 1 }] : []), ...(circuit.earth ? [{ role: 'earth' as const, points: reach('earth'), count: 1 }] : [])];
 
@@ -636,7 +629,6 @@ function checkRooms(doc: HouseDoc, p: Project): void {
   }
 }
 
-/** What the choices made by hand break. */
 function checkFeeds(doc: HouseDoc, p: Project, feeds: Feeds): void {
   const byId = new Map(doc.devices.map((d) => [d.id, d]));
 
@@ -778,7 +770,6 @@ function sizeOne(doc: HouseDoc, c: Circuit, tree: Tree, index: Map<string, numbe
     }
   }
 
-  /** Worst voltage drop, in ampere metres, and the longest way to the board. */
   function farthest(ids: string[]): { worst: number; length: number } {
     const flow = new Map<number, number>();
     let worst = 0;
@@ -965,7 +956,6 @@ function listMaterials(doc: HouseDoc, p: Project): Material[] {
     }
 
     for (const w of e.wires.filter((q) => !e.cables.some((c) => c.circuit === q.circuit))) {
-      // 30 cm of slack in each box.
       add(tr('Cables'), tr('Flexible wire 750 V {0} mm² {1}', localMark(w.section), COLOR[w.role]), w.count * (e.length + SLACK) * SPARE, 'm');
     }
   }
@@ -1052,7 +1042,6 @@ export function wireTotals(p: Project): WireTotal[] {
 
 export const VIA_NAMES: Record<Conduit['via'], string> = { ceiling: tr('ceiling'), wall: tr('wall'), riser: tr('between floors'), floor: tr('floor') };
 
-/** Conductors and cuts as the reader knows them. */
 export const ROLE_NAMES: Record<Role, string> = { phase: tr('phase'), neutral: tr('neutral'), earth: tr('ground'), switched: tr('switched'), traveler: tr('traveler') };
 const CUT_KINDS: Record<Cut['kind'], string> = { vertical: tr('vertical'), horizontal: tr('horizontal'), box: tr('box'), board: tr('panel') };
 const round = (v: number): number => Math.round(v * 100) / 100;

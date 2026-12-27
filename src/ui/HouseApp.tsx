@@ -399,7 +399,6 @@ function duplicateSelection(): void {
   }
 }
 
-/** The drawing alone, framed and with its styles inside, so it opens in any program. */
 function planSvg(doc: HouseDoc): string {
   const svg = document.querySelector<SVGSVGElement>('svg.plan')!.cloneNode(true) as SVGSVGElement;
   const [a, b, c, d] = planBounds(doc);

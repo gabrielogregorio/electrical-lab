@@ -11,7 +11,6 @@ export interface Problem {
   text: string;
 }
 
-/** Everything worth pointing at in the plan. A point can show up in more than one kind, but only once in each. */
 export function findProblems(doc: HouseDoc, p: Project): Problem[] {
   const list: Problem[] = [];
   const seen = new Set<string>();

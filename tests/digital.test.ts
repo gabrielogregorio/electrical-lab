@@ -11,7 +11,6 @@ function table(type: string, n = 2): string {
   return t.rows.map((r) => r.out).join('');
 }
 
-/** Drives a part with logic inputs and returns helpers to poke and read it. */
 function harness(type: string, inputs: number, outputs: number, props = {}): { set: (w: Record<number, number>) => void; out: (from?: number, count?: number) => number; level: (k: number) => number } {
   const rows: Row[] = Array.from({ length: inputs }, (_, k) => [`I${k}`, 'logicin', [k]]);
   rows.push(['U', type, Array.from({ length: inputs + outputs }, (_, k) => k), props]);

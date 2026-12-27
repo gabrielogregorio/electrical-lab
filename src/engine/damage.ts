@@ -2,7 +2,6 @@ import { Element, addG, reserveG, type Ctx, type Step } from './analog';
 import { FUSE_OPEN, LIFE_OVER, RATINGS, strain, temperature, type Limit, type Rating } from './ratings';
 import { num, type Props } from './types';
 
-/** Shared by all parts of one simulation. */
 export interface Pace {
   /** Seconds of heating per simulated second. */
   heat: number;
@@ -55,7 +54,6 @@ export class Rated extends Element {
     return this.state[3];
   }
 
-  /** True when the part no longer behaves as itself. */
   private get gone(): boolean {
     return this.state[2] > 0 && typeof this.rating.after !== 'function';
   }

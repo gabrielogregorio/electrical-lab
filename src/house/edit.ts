@@ -86,7 +86,6 @@ function refit(doc: HouseDoc): HouseDoc {
   };
 }
 
-/** Moves every wall end that sits on a corner. */
 export function moveCorner(doc: HouseDoc, x: number, y: number, nx: number, ny: number): HouseDoc {
   const same = (a: number, b: number): boolean => Math.abs(a - x) < 0.5 && Math.abs(b - y) < 0.5;
   const walls = doc.walls.map((w) => ({ ...w, ...(same(w.x1, w.y1) ? { x1: nx, y1: ny } : {}), ...(same(w.x2, w.y2) ? { x2: nx, y2: ny } : {}) }));
@@ -189,7 +188,6 @@ export function removeItems(doc: HouseDoc, ids: Set<string>): HouseDoc {
   };
 }
 
-/** Moves everything picked at once. Walls left behind stretch to stay joined. */
 export function moveMany(doc: HouseDoc, ids: Set<string>, dx: number, dy: number): HouseDoc {
   const picked = doc.walls.filter((w) => ids.has(w.id));
   const pulled = (x: number, y: number): boolean => picked.some((w) => (nearestWall([w], x, y)?.distance ?? 1) < 0.5);
@@ -275,7 +273,6 @@ export function duplicate(doc: HouseDoc, ids: Set<string>, dx = 50, dy = 50): { 
     next = { ...next, items: [...next.items, { ...i, id: made(i.id, prefix(i.id)), x: i.x + dx, y: i.y + dy }] };
   }
 
-  // Links between copied things point to the copies.
   const copies = new Set(names.values());
 
   return {
@@ -301,7 +298,6 @@ export function reshapeWall(doc: HouseDoc, id: string, length: number, degrees: 
   return moveCorner(doc, w.x2, w.y2, Math.round((w.x1 + Math.cos(rad) * length) * 10) / 10, Math.round((w.y1 + Math.sin(rad) * length) * 10) / 10);
 }
 
-/** Cuts a wall in two near its middle, away from doors, windows and points. */
 export function splitWall(doc: HouseDoc, id: string): HouseDoc {
   const w = doc.walls.find((q) => q.id === id);
 
@@ -328,7 +324,6 @@ export function splitWall(doc: HouseDoc, id: string): HouseDoc {
   return refit({ ...doc, walls: doc.walls.flatMap((q) => (q === w ? [{ ...w, x2: x, y2: y }, { ...w, id: fresh, x1: x, y1: y }] : [q])), openings: doc.openings.map(over), devices: doc.devices.map((d) => (offWall(d) ? d : over(d))), look: { ...doc.look, walls: { ...doc.look.walls, ...paint } } });
 }
 
-/** Moves an outlet between wall, ceiling and floor, staying as close as it can. */
 export function setPlace(doc: HouseDoc, d: Device, place: Device['place'], height = 30): Device {
   const [x, y] = devicePoint(doc, d, 25);
 

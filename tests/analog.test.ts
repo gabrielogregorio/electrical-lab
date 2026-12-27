@@ -153,7 +153,6 @@ describe('transient', () => {
     const a = r / (2 * l);
     const w = Math.sqrt(1 / (l * cap) - a * a);
     const exact = (t: number): number => 1 - Math.exp(-a * t) * (Math.cos(w * t) + (a / w) * Math.sin(w * t));
-    // Ten full cycles.
     expect(worst(sim, 6.3e-4, 3, exact)).toBeLessThan(0.06);
   });
 

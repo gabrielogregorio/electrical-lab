@@ -10,7 +10,6 @@ export interface Stage {
   controls: OrbitControls;
   canvas: HTMLCanvasElement;
   render: () => void;
-  /** What sits under a point of the screen, nearest first. */
   pick: (e: { clientX: number; clientY: number }, targets: THREE.Object3D[]) => THREE.Intersection[];
   png: () => Promise<Blob>;
   dispose: () => void;
@@ -215,7 +214,6 @@ export function textArt(lines: string[], color: string, ground: string | null = 
   return { texture, aspect: canvas.width / canvas.height, write };
 }
 
-/** Text that always faces the camera. */
 export function label(lines: string[], height: number, color = '#e4ece8', ground: string | null = 'rgba(24,32,28,.82)'): THREE.Sprite & { write?: (l: string[]) => void } {
   const art = textArt(lines, color, ground);
   const sprite: THREE.Sprite & { write?: (l: string[]) => void } = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.texture, depthTest: false, transparent: true }));

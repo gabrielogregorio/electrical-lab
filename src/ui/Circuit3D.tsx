@@ -22,7 +22,6 @@ export interface Handle3D {
   fit: () => void;
   png: () => Promise<Blob>;
   glb: () => Promise<Blob>;
-  /** Turns the selected part on the board. */
   turn: () => void;
 }
 
@@ -92,7 +91,6 @@ class Scene3D {
     this.stage.dispose();
   }
 
-  /** Frames the whole circuit, or one part. */
   fit(id = ''): void {
     const p = this.store.doc.parts.find((q) => q.id === id);
     const [a, b, c, d] = docBounds(this.store.doc);

@@ -4,7 +4,6 @@ import type { HouseDoc } from '../house/model';
 import { addSheet, removeSheet, sheetsByKind, type Sheet } from '../house/sheets';
 import { CheckField, TextField } from './widgets';
 
-/** Layers made by the user: which one receives new things, which show and which cannot be touched. */
 export function SheetList({ doc, active, onActive, commit }: { doc: HouseDoc; active: string; onActive: (id: string) => void; commit: (d: HouseDoc) => void }): React.ReactNode {
   const set = (id: string, change: Partial<Sheet>): void => commit({ ...doc, sheets: doc.sheets.map((s) => (s.id === id ? { ...s, ...change } : s)) });
   const count = (id: string): number => [doc.walls, doc.openings, doc.rooms, doc.devices, doc.items].flat().filter((q) => (q.sheet ?? '') === id).length;

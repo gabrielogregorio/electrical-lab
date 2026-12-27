@@ -72,7 +72,6 @@ export function floorFinish(look: Look, room: string, use: RoomUse): Finish {
 
 export const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 
-/** Look of a file, with whatever is missing or invalid replaced by the default. */
 export function readLook(data: unknown): Look {
   const base = defaultLook();
   const d = (data && typeof data === 'object' ? data : {}) as Partial<Look>;
