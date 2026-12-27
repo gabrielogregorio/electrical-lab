@@ -11,7 +11,7 @@ import { applianceModel, itemModel } from './items3d';
 import { planBounds } from './Plan';
 import { baked, createStage, label, release, toGlb, type Stage } from './stage3d';
 
-const M = 0.01;
+const METRES_PER_CM = 0.01;
 
 export type ArchTool = { kind: 'select' } | { kind: 'item'; item: string; turn: number } | { kind: 'paint'; surface: 'wall' | 'floor'; reach: 'face' | 'room'; finish: { kind: string; color: string } };
 
@@ -32,10 +32,10 @@ class Skin {
   private readonly uv: number[] = [];
 
   /** Corners in order around the face, seen from outside. */
-  quad(p: [number, number, number][], uv: [number, number][]): void {
-    [0, 1, 2, 0, 2, 3].forEach((k) => {
-      this.at.push(...p[k]);
-      this.uv.push(...uv[k]);
+  quad(corners: [number, number, number][], uv: [number, number][]): void {
+    [0, 1, 2, 0, 2, 3].forEach((corner) => {
+      this.at.push(...corners[corner]);
+      this.uv.push(...uv[corner]);
     });
   }
 
@@ -43,27 +43,27 @@ class Skin {
     return this.at.length === 0;
   }
 
-  mesh(m: THREE.Material): THREE.Mesh {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, m);
+  mesh(material: THREE.Material): THREE.Mesh {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
 
     return mesh;
   }
 }
 
-const boxBetween = (r: Rect, low: number, high: number, m: THREE.Material): THREE.Mesh => {
-  const g = new THREE.BoxGeometry((r[2] - r[0]) * M, (high - low) * M, (r[3] - r[1]) * M);
-  const mesh = new THREE.Mesh(g, m);
-  mesh.position.set(((r[0] + r[2]) / 2) * M, ((low + high) / 2) * M, ((r[1] + r[3]) / 2) * M);
-  const [at, n, uv] = [g.attributes.position, g.attributes.normal, g.attributes.uv];
+const boxBetween = (rect: Rect, low: number, high: number, material: THREE.Material): THREE.Mesh => {
+  const geometry = new THREE.BoxGeometry((rect[2] - rect[0]) * METRES_PER_CM, (high - low) * METRES_PER_CM, (rect[3] - rect[1]) * METRES_PER_CM);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(((rect[0] + rect[2]) / 2) * METRES_PER_CM, ((low + high) / 2) * METRES_PER_CM, ((rect[1] + rect[3]) / 2) * METRES_PER_CM);
+  const [at, normal, uv] = [geometry.attributes.position, geometry.attributes.normal, geometry.attributes.uv];
 
-  for (let k = 0; k < at.count; k += 1) {
-    const [x, y, z] = [at.getX(k) + mesh.position.x, at.getY(k) + mesh.position.y, at.getZ(k) + mesh.position.z];
-    uv.setXY(k, Math.abs(n.getX(k)) > 0.5 ? z : x, Math.abs(n.getY(k)) > 0.5 ? z : y);
+  for (let index = 0; index < at.count; index += 1) {
+    const [x, y, z] = [at.getX(index) + mesh.position.x, at.getY(index) + mesh.position.y, at.getZ(index) + mesh.position.z];
+    uv.setXY(index, Math.abs(normal.getX(index)) > 0.5 ? z : x, Math.abs(normal.getY(index)) > 0.5 ? z : y);
   }
 
   mesh.castShadow = true;
@@ -72,59 +72,59 @@ const boxBetween = (r: Rect, low: number, high: number, m: THREE.Material): THRE
   return mesh;
 };
 
-function roofMesh(faces: Vertex[][], base: number, m: THREE.Material): THREE.Mesh {
+function roofMesh(faces: Vertex[][], base: number, material: THREE.Material): THREE.Mesh {
   const thick = 9;
   const at: number[] = [];
   const uv: number[] = [];
-  const tri = (a: Vertex, b: Vertex, c: Vertex, map: (v: Vertex) => [number, number]): void => {
-    [a, b, c].forEach((v) => {
-      at.push(v[0] * M, (base + v[2]) * M, v[1] * M);
-      uv.push(...map(v));
+  const tri = (firstVertex: Vertex, secondVertex: Vertex, otherVertex: Vertex, map: (vertex: Vertex) => [number, number]): void => {
+    [firstVertex, secondVertex, otherVertex].forEach((vertex) => {
+      at.push(vertex[0] * METRES_PER_CM, (base + vertex[2]) * METRES_PER_CM, vertex[1] * METRES_PER_CM);
+      uv.push(...map(vertex));
     });
   };
   const edges = new Map<string, [Vertex, Vertex]>();
-  const name = (v: Vertex): string => v.map((q) => Math.round(q)).join(',');
+  const name = (vertex: Vertex): string => vertex.map((coordinate) => Math.round(coordinate)).join(',');
 
-  for (const f of faces) {
-    const lift = f.map(([x, y, h]): Vertex => [x, y, h + thick]);
+  for (const vertexes of faces) {
+    const lift = vertexes.map(([x, y, height]): Vertex => [x, y, height + thick]);
     // Uphill direction on the plan: tiles run along it.
-    const a = f[1].map((v, k) => v - f[0][k]);
-    const b = f[2].map((v, k) => v - f[0][k]);
-    const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    const flat = Math.hypot(n[0], n[1]) || 1;
-    const sign = n[2] > 0 ? -1 : 1;
-    const up = [(n[0] / flat) * sign, (n[1] / flat) * sign];
-    const stretch = Math.hypot(...n) / Math.abs(n[2] || 1);
-    const map = (v: Vertex): [number, number] => [(v[0] * up[1] - v[1] * up[0]) * M, (v[0] * up[0] + v[1] * up[1]) * stretch * M];
+    const uphill = vertexes[1].map((value, index) => value - vertexes[0][index]);
+    const sideways = vertexes[2].map((value, index) => value - vertexes[0][index]);
+    const normal = [uphill[1] * sideways[2] - uphill[2] * sideways[1], uphill[2] * sideways[0] - uphill[0] * sideways[2], uphill[0] * sideways[1] - uphill[1] * sideways[0]];
+    const flat = Math.hypot(normal[0], normal[1]) || 1;
+    const sign = normal[2] > 0 ? -1 : 1;
+    const up = [(normal[0] / flat) * sign, (normal[1] / flat) * sign];
+    const stretch = Math.hypot(...normal) / Math.abs(normal[2] || 1);
+    const map = (vertex: Vertex): [number, number] => [(vertex[0] * up[1] - vertex[1] * up[0]) * METRES_PER_CM, (vertex[0] * up[0] + vertex[1] * up[1]) * stretch * METRES_PER_CM];
 
-    for (let k = 1; k + 1 < f.length; k += 1) {
-      tri(lift[0], lift[k + 1], lift[k], map);
-      tri(f[0], f[k], f[k + 1], map);
+    for (let index = 1; index + 1 < vertexes.length; index += 1) {
+      tri(lift[0], lift[index + 1], lift[index], map);
+      tri(vertexes[0], vertexes[index], vertexes[index + 1], map);
     }
 
-    f.forEach((p, k) => {
-      const q = f[(k + 1) % f.length];
-      const back = `${name(q)}|${name(p)}`;
+    vertexes.forEach((otherVertex, index) => {
+      const vertex = vertexes[(index + 1) % vertexes.length];
+      const back = `${name(vertex)}|${name(otherVertex)}`;
 
       if (!edges.delete(back)) {
-        edges.set(`${name(p)}|${name(q)}`, [p, q]);
+        edges.set(`${name(otherVertex)}|${name(vertex)}`, [otherVertex, vertex]);
       }
     });
   }
 
-  for (const [p, q] of edges.values()) {
-    const [pp, qq]: Vertex[] = [[p[0], p[1], p[2] + thick], [q[0], q[1], q[2] + thick]];
+  for (const [vertex, otherVertex] of edges.values()) {
+    const [pp, qq]: Vertex[] = [[vertex[0], vertex[1], vertex[2] + thick], [otherVertex[0], otherVertex[1], otherVertex[2] + thick]];
     const plain = (): [number, number] => [0.3, 0.3];
-    tri(p, pp, qq, plain);
-    tri(p, qq, q, plain);
+    tri(vertex, pp, qq, plain);
+    tri(vertex, qq, otherVertex, plain);
   }
 
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  m.side = THREE.DoubleSide;
-  const mesh = new THREE.Mesh(g, m);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.computeVertexNormals();
+  material.side = THREE.DoubleSide;
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
 
@@ -149,20 +149,20 @@ export class ArchScene {
   private night = false;
   private tool: ArchTool = { kind: 'select' };
   private press: { x: number; y: number; id: string; from: THREE.Vector3 | null; moved: boolean; to: Item | null } | null = null;
-  onSpot: (s: Spot) => void = () => undefined;
+  onSpot: (spot: Spot) => void = () => undefined;
   onPlace: (type: string, x: number, y: number, turn: number, floor: number) => void = () => undefined;
-  onMove: (i: Item) => void = () => undefined;
+  onMove: (item: Item) => void = () => undefined;
   onMiss: () => void = () => undefined;
 
   constructor(el: HTMLElement, doc: HouseDoc) {
     this.doc = doc;
-    const [a, b, c, d] = planBounds(doc).map((v) => v * M);
-    this.center = [(a + c) / 2, (b + d) / 2];
-    this.span = Math.max(c - a, d - b, this.tall * 1.2, 5);
+    const [left, top, right, bottom] = planBounds(doc).map((value) => value * METRES_PER_CM);
+    this.center = [(left + right) / 2, (top + bottom) / 2];
+    this.span = Math.max(right - left, bottom - top, this.tall * 1.2, 5);
     const { center, span } = this;
     this.stage = createStage(el, { background: '#c6dbe4', center, span, sky: 1.5, reflections: 0.3 });
     const { scene, sun, camera, controls } = this.stage;
-    this.sky = scene.children.find((o): o is THREE.HemisphereLight => o instanceof THREE.HemisphereLight)!;
+    this.sky = scene.children.find((object): object is THREE.HemisphereLight => object instanceof THREE.HemisphereLight)!;
     sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.normalBias = 0.04;
     sun.shadow.bias = -0.0004;
@@ -173,8 +173,8 @@ export class ArchScene {
     const lawn = new THREE.CircleGeometry(span * 9, 72).rotateX(-Math.PI / 2);
     const [at, uv] = [lawn.attributes.position, lawn.attributes.uv];
 
-    for (let k = 0; k < at.count; k += 1) {
-      uv.setXY(k, at.getX(k), at.getZ(k));
+    for (let index = 0; index < at.count; index += 1) {
+      uv.setXY(index, at.getX(index), at.getZ(index));
     }
 
     this.ground = new THREE.Mesh(lawn, surface(doc.look.ground));
@@ -204,7 +204,7 @@ export class ArchScene {
   }
 
   private get tall(): number {
-    return this.doc.floors.length * this.storey * M;
+    return this.doc.floors.length * this.storey * METRES_PER_CM;
   }
 
   fit(from: 'corner' | 'front' | 'back' | 'left' | 'right' | 'above' | 'open' = 'corner'): void {
@@ -226,9 +226,9 @@ export class ArchScene {
     this.view = view;
     this.tool = tool;
     const { look } = doc;
-    const shell = [doc.walls, doc.openings, doc.devices, doc.settings, doc.floors, rooms, look.walls, look.floors, look.facade, look.frames, look.doors, look.roof, look.ground, view.open, view.doorsOpen, doc.items.filter((i) => i.type === 'stairs').map((i) => itemRect(i).join()).join()];
+    const shell = [doc.walls, doc.openings, doc.devices, doc.settings, doc.floors, rooms, look.walls, look.floors, look.facade, look.frames, look.doors, look.roof, look.ground, view.open, view.doorsOpen, doc.items.filter((otherItem) => otherItem.type === 'stairs').map((otherItem) => itemRect(otherItem).join()).join()];
     const furniture = [doc.items, rooms, doc.settings, view.open, view.furniture];
-    const same = (a: unknown[], b: unknown[]): boolean => a.length === b.length && a.every((v, k) => v === b[k]);
+    const same = (before: unknown[], after: unknown[]): boolean => before.length === after.length && before.every((value, index) => value === after[index]);
 
     if (!same(shell, this.made.shell)) {
       this.made.shell = shell;
@@ -249,16 +249,16 @@ export class ArchScene {
     }
 
     this.stage.canvas.style.cursor = tool.kind === 'select' ? '' : 'crosshair';
-    const item = doc.items.find((i) => i.id === picked);
+    const item = doc.items.find((otherItem) => otherItem.id === picked);
     this.outlineItem(item && view.furniture && this.visible(item.floor) ? item : null);
     this.setSun(sun);
   }
 
-  private clear(g: THREE.Group): void {
-    g.children.slice().forEach((o) => {
-      o.traverse((q) => q instanceof THREE.Mesh && [q.material].flat().forEach((m) => this.lit.delete(m)));
-      g.remove(o);
-      release(o);
+  private clear(group: THREE.Group): void {
+    group.children.slice().forEach((otherObject) => {
+      otherObject.traverse((object) => object instanceof THREE.Mesh && [object.material].flat().forEach((material) => this.lit.delete(material)));
+      group.remove(otherObject);
+      release(otherObject);
     });
   }
 
@@ -267,24 +267,24 @@ export class ArchScene {
   }
 
   /** Marks a material as lit by the lamps of its room at night. */
-  private lamp(m: THREE.Material, room: Room | null | undefined): void {
-    if (room && m instanceof THREE.MeshStandardMaterial && m.emissive.getHex() === 0 && this.doc.devices.some((d) => (d.kind === 'light' || d.kind === 'sconce') && d.floor === room.floor && this.roomAt(d.kind === 'light' ? d.x : this.spotOf(d.wall, d.at, d.side)[0], d.kind === 'light' ? d.y : this.spotOf(d.wall, d.at, d.side)[1], d.floor) === room)) {
-      m.emissive.copy(m.color).multiply(new THREE.Color('#ffe2b0'));
-      m.emissiveMap = m.map;
-      m.emissiveIntensity = 0;
-      this.lit.add(m);
+  private lamp(material: THREE.Material, room: Room | null | undefined): void {
+    if (room && material instanceof THREE.MeshStandardMaterial && material.emissive.getHex() === 0 && this.doc.devices.some((device) => (device.kind === 'light' || device.kind === 'sconce') && device.floor === room.floor && this.roomAt(device.kind === 'light' ? device.x : this.spotOf(device.wall, device.at, device.side)[0], device.kind === 'light' ? device.y : this.spotOf(device.wall, device.at, device.side)[1], device.floor) === room)) {
+      material.emissive.copy(material.color).multiply(new THREE.Color('#ffe2b0'));
+      material.emissiveMap = material.map;
+      material.emissiveIntensity = 0;
+      this.lit.add(material);
     }
   }
 
   private spotOf(wall: string, at: number, side: number): [number, number] {
-    const w = this.doc.walls.find((q) => q.id === wall)!;
+    const target = this.doc.walls.find((otherWall) => otherWall.id === wall)!;
 
-    return wallPoint(w, at, side * (w.thick / 2 + 8));
+    return wallPoint(target, at, side * (target.thick / 2 + 8));
   }
 
   private roomAt(x: number, y: number, floor: number): Room | undefined {
-    return this.rooms.find((r) => r.floor === floor && r.polygon.reduce((hit, [ax, ay], k, p) => {
-      const [bx, by] = p[(k + p.length - 1) % p.length];
+    return this.rooms.find((room) => room.floor === floor && room.polygon.reduce((hit, [ax, ay], index, points) => {
+      const [bx, by] = points[(index + points.length - 1) % points.length];
 
       return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !hit : hit;
     }, false));
@@ -293,7 +293,7 @@ export class ArchScene {
   private buildShell(): void {
     const { doc, rooms, view } = this;
     const { look } = doc;
-    const H = doc.settings.ceiling;
+    const ceiling = doc.settings.ceiling;
     const top = view.open < 0 ? doc.floors.length - 1 : view.open;
     const straight = square(doc);
     // Pushed back in depth, or the hidden sides of its blocks show through the paint as thin lines.
@@ -303,76 +303,76 @@ export class ArchScene {
     door.roughness = 0.6;
     const steel = new THREE.MeshStandardMaterial({ color: '#b8bdbc', metalness: 0.8, roughness: 0.3 });
     const glass = new THREE.MeshStandardMaterial({ color: '#a9c7cf', transparent: true, opacity: 0.32, roughness: 0.06, metalness: 0.2, depthWrite: false });
-    const covers = doc.floors.map((_, k) => footprint(doc, rooms, k));
-    const stairs = (floor: number): Rect[] => doc.items.filter((i) => i.type === 'stairs' && i.floor === floor).map(itemRect);
-    const within = (list: Rect[], x: number, y: number): boolean => list.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3]);
-    const lineOf = (list: Rect[]): { xs: number[]; ys: number[] } => ({ xs: list.flatMap((r) => [r[0], r[2]]), ys: list.flatMap((r) => [r[1], r[3]]) });
+    const covers = doc.floors.map((_, index) => footprint(doc, rooms, index));
+    const stairs = (floor: number): Rect[] => doc.items.filter((item) => item.type === 'stairs' && item.floor === floor).map(itemRect);
+    const within = (list: Rect[], x: number, y: number): boolean => list.some((rect) => x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3]);
+    const lineOf = (list: Rect[]): { xs: number[]; ys: number[] } => ({ xs: list.flatMap((rect) => [rect[0], rect[2]]), ys: list.flatMap((rect) => [rect[1], rect[3]]) });
 
     for (let floor = 0; floor <= top; floor += 1) {
       const base = floor * this.storey;
       const group = new THREE.Group();
-      group.position.y = base * M;
+      group.position.y = base * METRES_PER_CM;
       group.userData.floor = floor;
       this.shell.add(group);
-      const walls = doc.walls.filter((w) => w.floor === floor);
-      const put = (w: Wall, from: number, to: number, low: number, high: number, off: number, thick: number, m: THREE.Material): THREE.Mesh => {
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry((to - from) * M, (high - low) * M, thick * M), m);
-        const [x, y] = wallPoint(w, (from + to) / 2, off);
-        mesh.position.set(x * M, ((low + high) / 2) * M, y * M);
-        mesh.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+      const walls = doc.walls.filter((wall) => wall.floor === floor);
+      const put = (wall: Wall, from: number, to: number, low: number, high: number, off: number, thick: number, material: THREE.Material): THREE.Mesh => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry((to - from) * METRES_PER_CM, (high - low) * METRES_PER_CM, thick * METRES_PER_CM), material);
+        const [x, y] = wallPoint(wall, (from + to) / 2, off);
+        mesh.position.set(x * METRES_PER_CM, ((low + high) / 2) * METRES_PER_CM, y * METRES_PER_CM);
+        mesh.rotation.y = -Math.atan2(wall.y2 - wall.y1, wall.x2 - wall.x1);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         group.add(mesh);
 
         return mesh;
       };
-      const blocks = new Map(walls.map((w) => [w.id, wallBlocks(doc, w)]));
+      const blocks = new Map(walls.map((wall) => [wall.id, wallBlocks(doc, wall)]));
 
-      for (const w of walls) {
-        blocks.get(w.id)!.forEach(([from, to, low, high]) => put(w, from - 0.3, to + 0.3, low, high, 0, w.thick, core));
-        [[w.x1, w.y1], [w.x2, w.y2]].forEach(([x, y]) => {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(w.thick * M * 0.998, H * M, w.thick * M * 0.998), core);
-          post.position.set(x * M, (H * M) / 2, y * M);
-          post.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+      for (const wall of walls) {
+        blocks.get(wall.id)!.forEach(([from, to, low, high]) => put(wall, from - 0.3, to + 0.3, low, high, 0, wall.thick, core));
+        [[wall.x1, wall.y1], [wall.x2, wall.y2]].forEach(([x, y]) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(wall.thick * METRES_PER_CM * 0.998, ceiling * METRES_PER_CM, wall.thick * METRES_PER_CM * 0.998), core);
+          post.position.set(x * METRES_PER_CM, (ceiling * METRES_PER_CM) / 2, y * METRES_PER_CM);
+          post.rotation.y = -Math.atan2(wall.y2 - wall.y1, wall.x2 - wall.x1);
           post.castShadow = true;
           group.add(post);
         });
-        put(w, -w.thick / 2, wallLength(w) + w.thick / 2, -4, 0.2, 0, w.thick, core);
+        put(wall, -wall.thick / 2, wallLength(wall) + wall.thick / 2, -4, 0.2, 0, wall.thick, core);
       }
 
-      for (const f of wallFaces({ walls }, rooms.filter((r) => r.floor === floor))) {
+      for (const face of wallFaces({ walls }, rooms.filter((room) => room.floor === floor))) {
         const skin = new Skin();
-        const { wall: w, side } = f;
-        const len = wallLength(w);
-        const u = [(w.x2 - w.x1) / len, (w.y2 - w.y1) / len];
+        const { wall: otherWall, side } = face;
+        const len = wallLength(otherWall);
+        const along = [(otherWall.x2 - otherWall.x1) / len, (otherWall.y2 - otherWall.y1) / len];
         // Outdoors the paint wraps the corner; not where the wall simply goes on.
-        const goesOn = (x: number, y: number): boolean => walls.some((q) => q !== w && ((Math.hypot(q.x1 - x, q.y1 - y) < 1) || (Math.hypot(q.x2 - x, q.y2 - y) < 1)) && Math.abs((q.x2 - q.x1) * u[1] - (q.y2 - q.y1) * u[0]) < 1);
-        const from = !f.room && f.from <= 0 && !goesOn(w.x1, w.y1) ? -w.thick / 2 - 0.4 : f.from;
-        const to = !f.room && f.to >= len && !goesOn(w.x2, w.y2) ? len + w.thick / 2 + 0.4 : f.to;
-        const reach = blocks.get(w.id)!.map(([a, b, low, high]) => [a <= 0 ? Math.min(a, from) : a, b >= len ? Math.max(b, to) : b, low, high]);
+        const goesOn = (x: number, y: number): boolean => walls.some((wall) => wall !== otherWall && ((Math.hypot(wall.x1 - x, wall.y1 - y) < 1) || (Math.hypot(wall.x2 - x, wall.y2 - y) < 1)) && Math.abs((wall.x2 - wall.x1) * along[1] - (wall.y2 - wall.y1) * along[0]) < 1);
+        const from = !face.room && face.from <= 0 && !goesOn(otherWall.x1, otherWall.y1) ? -otherWall.thick / 2 - 0.4 : face.from;
+        const to = !face.room && face.to >= len && !goesOn(otherWall.x2, otherWall.y2) ? len + otherWall.thick / 2 + 0.4 : face.to;
+        const reach = blocks.get(otherWall.id)!.map(([start, end, low, high]) => [start <= 0 ? Math.min(start, from) : start, end >= len ? Math.max(end, to) : end, low, high]);
 
         // Cut at every height used on this wall, so neighbouring pieces share corners and no crack shows between them.
         const levels = [...new Set(reach.flatMap(([, , low, high]) => [low, high]))].sort((x, y) => x - y);
 
-        for (const [a, b, low, high] of reach.flatMap(([p, q, r, t]) => levels.filter((v) => v >= r && v < t).map((v, k, all) => [p, q, v, all[k + 1] ?? t]))) {
-          const [p, q] = [Math.max(a, from), Math.min(b, to)];
+        for (const [begin, finish, low, high] of reach.flatMap(([start, end, floorLine, minY]) => levels.filter((level) => level >= floorLine && level < minY).map((value, index, all) => [start, end, value, all[index + 1] ?? minY]))) {
+          const [start, end] = [Math.max(begin, from), Math.min(finish, to)];
 
-          if (q - p > 0.1) {
-            const at = (x: number, h: number): [number, number, number] => {
-              const [px, py] = wallPoint(w, x, side * (w.thick / 2 + 0.4));
+          if (end - start > 0.1) {
+            const at = (x: number, height: number): [number, number, number] => {
+              const [px, py] = wallPoint(otherWall, x, side * (otherWall.thick / 2 + 0.4));
 
-              return [px * M, h * M, py * M];
+              return [px * METRES_PER_CM, height * METRES_PER_CM, py * METRES_PER_CM];
             };
-            const [l, r] = side > 0 ? [p, q] : [q, p];
-            skin.quad([at(l, low), at(r, low), at(r, high), at(l, high)], [[l * M, low * M], [r * M, low * M], [r * M, high * M], [l * M, high * M]]);
+            const [left, right] = side > 0 ? [start, end] : [end, start];
+            skin.quad([at(left, low), at(right, low), at(right, high), at(left, high)], [[left * METRES_PER_CM, low * METRES_PER_CM], [right * METRES_PER_CM, low * METRES_PER_CM], [right * METRES_PER_CM, high * METRES_PER_CM], [left * METRES_PER_CM, high * METRES_PER_CM]]);
           }
         }
 
         if (!skin.empty) {
-          const m = surface(wallFinish(look, f.key, useOf(f)));
-          this.lamp(m, f.room);
-          const mesh = skin.mesh(m);
-          mesh.userData.spot = { kind: 'wall', key: f.key, wall: w.id, side, room: f.room?.id ?? '' } satisfies Spot;
+          const material = surface(wallFinish(look, face.key, useOf(face)));
+          this.lamp(material, face.room);
+          const mesh = skin.mesh(material);
+          mesh.userData.spot = { kind: 'wall', key: face.key, wall: otherWall.id, side, room: face.room?.id ?? '' } satisfies Spot;
           group.add(mesh);
         }
       }
@@ -380,111 +380,111 @@ export class ArchScene {
       // Free ends and tops of the walls keep the façade colour.
       core.color.set(look.facade.kind === 'paint' ? look.facade.color : '#d9d6cd');
 
-      for (const r of rooms.filter((q) => q.floor === floor)) {
-        const shape = new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x * M, y * M)));
+      for (const otherRoom of rooms.filter((room) => room.floor === floor)) {
+        const shape = new THREE.Shape(otherRoom.polygon.map(([x, y]) => new THREE.Vector2(x * METRES_PER_CM, y * METRES_PER_CM)));
 
-        for (const s of floor > 0 ? stairs(floor - 1) : []) {
-          const corners: [number, number][] = [[s[0], s[1]], [s[2], s[1]], [s[2], s[3]], [s[0], s[3]]];
+        for (const rect of floor > 0 ? stairs(floor - 1) : []) {
+          const corners: [number, number][] = [[rect[0], rect[1]], [rect[2], rect[1]], [rect[2], rect[3]], [rect[0], rect[3]]];
 
           // A hole that touches the outline would break the triangulation.
-          if (corners.every(([x, y]) => this.roomAt(x, y, floor) === r)) {
-            shape.holes.push(new THREE.Path(corners.map(([x, y]) => new THREE.Vector2(x * M, y * M))));
+          if (corners.every(([x, y]) => this.roomAt(x, y, floor) === otherRoom)) {
+            shape.holes.push(new THREE.Path(corners.map(([x, y]) => new THREE.Vector2(x * METRES_PER_CM, y * METRES_PER_CM))));
           }
         }
 
-        const m = surface(floorFinish(look, r.id, r.use));
-        m.side = THREE.DoubleSide;
-        this.lamp(m, r);
-        const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), m);
+        const material = surface(floorFinish(look, otherRoom.id, otherRoom.use));
+        material.side = THREE.DoubleSide;
+        this.lamp(material, otherRoom);
+        const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
         mesh.rotation.x = Math.PI / 2;
         mesh.position.y = 0.006;
         mesh.receiveShadow = true;
-        mesh.userData.spot = { kind: 'floor', room: r.id } satisfies Spot;
+        mesh.userData.spot = { kind: 'floor', room: otherRoom.id } satisfies Spot;
         group.add(mesh);
       }
 
-      for (const o of doc.openings) {
-        const w = walls.find((q) => q.id === o.wall);
+      for (const opening of doc.openings) {
+        const otherWall = walls.find((wall) => wall.id === opening.wall);
 
-        if (!w || o.kind === 'gap') {
+        if (!otherWall || opening.kind === 'gap') {
           continue;
         }
 
-        const [a, b, low, high] = [o.at - o.width / 2, o.at + o.width / 2, o.sill, o.sill + o.height];
-        const deep = Math.min(w.thick * 0.6, 9);
-        [[a, a + 5, low, high], [b - 5, b, low, high], [a + 5, b - 5, high - 5, high], ...(o.kind === 'window' ? [[a + 5, b - 5, low, low + 5]] : [])].forEach(([p, q, r, s]) => put(w, p, q, r, s, 0, deep, frame));
+        const [start, end, low, high] = [opening.at - opening.width / 2, opening.at + opening.width / 2, opening.sill, opening.sill + opening.height];
+        const deep = Math.min(otherWall.thick * 0.6, 9);
+        [[start, start + 5, low, high], [end - 5, end, low, high], [start + 5, end - 5, high - 5, high], ...(opening.kind === 'window' ? [[start + 5, end - 5, low, low + 5]] : [])].forEach(([from, to, floorLine, minY]) => put(otherWall, from, to, floorLine, minY, 0, deep, frame));
 
-        if (o.kind === 'window') {
-          const panes = Math.max(Math.round(o.width / 75), 1);
+        if (opening.kind === 'window') {
+          const panes = Math.max(Math.round(opening.width / 75), 1);
 
-          for (let k = 1; k < panes; k += 1) {
-            const x = a + (k * o.width) / panes;
-            put(w, x - 2.5, x + 2.5, low + 5, high - 5, 0, deep * 0.7, frame);
+          for (let index = 1; index < panes; index += 1) {
+            const x = start + (index * opening.width) / panes;
+            put(otherWall, x - 2.5, x + 2.5, low + 5, high - 5, 0, deep * 0.7, frame);
           }
 
-          const pane = put(w, a + 5, b - 5, low + 5, high - 5, 0, 1, glass);
+          const pane = put(otherWall, start + 5, end - 5, low + 5, high - 5, 0, 1, glass);
           // Clear glass: the sun comes in.
           pane.castShadow = false;
-          put(w, a - 4, b + 4, low - 3, low, 0, w.thick + 5, frame);
-        } else if (o.width >= 200) {
-          const n = Math.max(Math.round((o.height - 5) / 40), 2);
+          put(otherWall, start - 4, end + 4, low - 3, low, 0, otherWall.thick + 5, frame);
+        } else if (opening.width >= 200) {
+          const count = Math.max(Math.round((opening.height - 5) / 40), 2);
 
-          for (let k = 0; k < n; k += 1) {
-            const s = (o.height - 5) / n;
+          for (let index = 0; index < count; index += 1) {
+            const panel = (opening.height - 5) / count;
 
             // Rolled up, only the last panel shows.
-            if (!view.doorsOpen || k === n - 1) {
-              put(w, a + 5, b - 5, k * s + 0.8, (k + 1) * s, 0, 4, frame);
+            if (!view.doorsOpen || index === count - 1) {
+              put(otherWall, start + 5, end - 5, index * panel + 0.8, (index + 1) * panel, 0, 4, frame);
             }
           }
         } else {
-          const wide = o.width - 10;
+          const wide = opening.width - 10;
           const leaf = new THREE.Group();
-          const plate = new THREE.Mesh(new THREE.BoxGeometry(wide * M, (o.height - 6) * M, 3.5 * M).translate((wide / 2) * M, ((o.height - 6) / 2 + 1) * M, 0), door);
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(wide * METRES_PER_CM, (opening.height - 6) * METRES_PER_CM, 3.5 * METRES_PER_CM).translate((wide / 2) * METRES_PER_CM, ((opening.height - 6) / 2 + 1) * METRES_PER_CM, 0), door);
           plate.castShadow = true;
           plate.receiveShadow = true;
           leaf.add(plate);
-          [-1, 1].forEach((n) => {
+          [-1, 1].forEach((side) => {
             const knob = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.018, 0.022), steel);
-            knob.position.set((wide - 11) * M, 1.02, n * 0.042);
+            knob.position.set((wide - 11) * METRES_PER_CM, 1.02, side * 0.042);
             leaf.add(knob);
           });
-          const [x, y] = wallPoint(w, a + 5, view.doorsOpen ? w.thick / 2 : 0);
-          leaf.position.set(x * M, 0, y * M);
-          leaf.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1) - (view.doorsOpen ? Math.PI * 0.46 : 0);
+          const [x, y] = wallPoint(otherWall, start + 5, view.doorsOpen ? otherWall.thick / 2 : 0);
+          leaf.position.set(x * METRES_PER_CM, 0, y * METRES_PER_CM);
+          leaf.rotation.y = -Math.atan2(otherWall.y2 - otherWall.y1, otherWall.x2 - otherWall.x1) - (view.doorsOpen ? Math.PI * 0.46 : 0);
           group.add(leaf);
         }
       }
 
-      for (const d of doc.devices.filter((q) => q.floor === floor)) {
-        if (d.kind === 'outlet' && offWall(d)) {
-          const plate = new THREE.Mesh(new THREE.BoxGeometry(12 * M, 1.4 * M, 12 * M), new THREE.MeshStandardMaterial({ color: '#d8d9d4', roughness: 0.45 }));
-          plate.position.set(d.x * M, (onCeiling(d) ? H - 0.9 : 0.9) * M, d.y * M);
+      for (const otherDevice of doc.devices.filter((device) => device.floor === floor)) {
+        if (otherDevice.kind === 'outlet' && offWall(otherDevice)) {
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(12 * METRES_PER_CM, 1.4 * METRES_PER_CM, 12 * METRES_PER_CM), new THREE.MeshStandardMaterial({ color: '#d8d9d4', roughness: 0.45 }));
+          plate.position.set(otherDevice.x * METRES_PER_CM, (onCeiling(otherDevice) ? ceiling - 0.9 : 0.9) * METRES_PER_CM, otherDevice.y * METRES_PER_CM);
           group.add(plate);
-        } else if (onCeiling(d)) {
+        } else if (onCeiling(otherDevice)) {
           const lampHead = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.06, 24), new THREE.MeshStandardMaterial({ color: '#fff8e6' }));
-          lampHead.position.set(d.x * M, (H - 3) * M, d.y * M);
-          this.lamp(lampHead.material, this.roomAt(d.x, d.y, floor));
+          lampHead.position.set(otherDevice.x * METRES_PER_CM, (ceiling - 3) * METRES_PER_CM, otherDevice.y * METRES_PER_CM);
+          this.lamp(lampHead.material, this.roomAt(otherDevice.x, otherDevice.y, floor));
           group.add(lampHead);
-        } else if (d.kind === 'appliance') {
-          const w = walls.find((q) => q.id === d.wall)!;
-          const model = applianceModel(d, '#c9ccc8');
-          const [x, y] = wallPoint(w, d.at, d.side * (w.thick / 2));
-          const [nx, ny] = wallPoint(w, d.at, d.side * (w.thick / 2 + 10));
-          model.position.set(x * M, d.height * M, y * M);
+        } else if (otherDevice.kind === 'appliance') {
+          const otherWall = walls.find((wall) => wall.id === otherDevice.wall)!;
+          const model = applianceModel(otherDevice, '#c9ccc8');
+          const [x, y] = wallPoint(otherWall, otherDevice.at, otherDevice.side * (otherWall.thick / 2));
+          const [nx, ny] = wallPoint(otherWall, otherDevice.at, otherDevice.side * (otherWall.thick / 2 + 10));
+          model.position.set(x * METRES_PER_CM, otherDevice.height * METRES_PER_CM, y * METRES_PER_CM);
           model.rotation.y = Math.atan2(nx - x, ny - y);
           group.add(model);
         } else {
-          const w = walls.find((q) => q.id === d.wall)!;
-          const [a, b, t] = d.kind === 'board' ? [38, 45, 3] : d.kind === 'sconce' ? [14, 22, 9] : [8, 12, 1.2];
-          const m = new THREE.MeshStandardMaterial({ color: d.kind === 'sconce' ? '#fff1cf' : '#f1f0ea', roughness: 0.5 });
+          const otherWall = walls.find((wall) => wall.id === otherDevice.wall)!;
+          const [width, height, thickness] = otherDevice.kind === 'board' ? [38, 45, 3] : otherDevice.kind === 'sconce' ? [14, 22, 9] : [8, 12, 1.2];
+          const material = new THREE.MeshStandardMaterial({ color: otherDevice.kind === 'sconce' ? '#fff1cf' : '#f1f0ea', roughness: 0.5 });
 
-          if (d.kind === 'sconce') {
-            const [x, y] = this.spotOf(d.wall, d.at, d.side);
-            this.lamp(m, this.roomAt(x, y, floor));
+          if (otherDevice.kind === 'sconce') {
+            const [x, y] = this.spotOf(otherDevice.wall, otherDevice.at, otherDevice.side);
+            this.lamp(material, this.roomAt(x, y, floor));
           }
 
-          put(w, d.at - a / 2, d.at + a / 2, d.height - b / 2, d.height + b / 2, d.side * (w.thick / 2 + t / 2 + 0.4), t, m);
+          put(otherWall, otherDevice.at - width / 2, otherDevice.at + width / 2, otherDevice.height - height / 2, otherDevice.height + height / 2, otherDevice.side * (otherWall.thick / 2 + thickness / 2 + 0.4), thickness, material);
         }
       }
 
@@ -498,7 +498,7 @@ export class ArchScene {
       const slab = surface(look.facade.kind === 'paint' ? look.facade : { kind: 'paint', color: '#d9d6cd' });
 
       if (!straight) {
-        this.obliqueSlab(group, rooms.filter((r) => r.floor === floor && r.use !== 'outdoor'), walls, slab);
+        this.obliqueSlab(group, rooms.filter((room) => room.floor === floor && room.use !== 'outdoor'), walls, slab);
         continue;
       }
 
@@ -506,46 +506,46 @@ export class ArchScene {
       const roofed = makeGrid([covers[floor], ...(above ? [above] : [])], (x, y) => covers[floor].has(x, y) && !(above?.has(x, y) ?? false));
 
       if (floor < top || look.roof.kind !== 'none') {
-        tiles(covered).forEach((r) => group.add(boxBetween(r, H, H + doc.settings.slab, slab)));
+        tiles(covered).forEach((rect) => group.add(boxBetween(rect, ceiling, ceiling + doc.settings.slab, slab)));
       }
 
       if (floor < top) {
-        this.parapet(group, roofed, H + doc.settings.slab, 25, slab, above);
+        this.parapet(group, roofed, ceiling + doc.settings.slab, 25, slab, above);
       } else {
-        this.buildRoof(group, roofed, H + doc.settings.slab, slab);
+        this.buildRoof(group, roofed, ceiling + doc.settings.slab, slab);
       }
     }
   }
 
-  private parapet(group: THREE.Group, g: Grid, base: number, high: number, m: THREE.Material, above: { has: (x: number, y: number) => boolean } | null): void {
-    const T = 12;
+  private parapet(group: THREE.Group, grid: Grid, base: number, high: number, material: THREE.Material, above: { has: (x: number, y: number) => boolean } | null): void {
+    const THICKNESS = 12;
 
-    for (const e of outline(g)) {
-      const [mx, my] = [(e.a[0] + e.b[0]) / 2 - e.inward[0] * 3, (e.a[1] + e.b[1]) / 2 - e.inward[1] * 3];
+    for (const edge of outline(grid)) {
+      const [mx, my] = [(edge.a[0] + edge.b[0]) / 2 - edge.inward[0] * 3, (edge.a[1] + edge.b[1]) / 2 - edge.inward[1] * 3];
 
-      if (above?.has(mx, my) || Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) < 20) {
+      if (above?.has(mx, my) || Math.hypot(edge.b[0] - edge.a[0], edge.b[1] - edge.a[1]) < 20) {
         continue;
       }
 
-      const xs = [e.a[0], e.b[0], e.a[0] + e.inward[0] * T];
-      const ys = [e.a[1], e.b[1], e.a[1] + e.inward[1] * T];
-      group.add(boxBetween([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], base, base + high, m));
+      const xs = [edge.a[0], edge.b[0], edge.a[0] + edge.inward[0] * THICKNESS];
+      const ys = [edge.a[1], edge.b[1], edge.a[1] + edge.inward[1] * THICKNESS];
+      group.add(boxBetween([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], base, base + high, material));
     }
 
     // Inner corners, where the two runs only touch.
-    for (let i = 1; i < g.xs.length - 1; i += 1) {
-      for (let j = 1; j < g.ys.length - 1; j += 1) {
-        const near = [[-1, -1], [0, -1], [-1, 0], [0, 0]].filter(([a, b]) => !g.on(i + a, j + b));
+    for (let inner = 1; inner < grid.xs.length - 1; inner += 1) {
+      for (let index = 1; index < grid.ys.length - 1; index += 1) {
+        const near = [[-1, -1], [0, -1], [-1, 0], [0, 0]].filter(([stepX, stepY]) => !grid.on(inner + stepX, index + stepY));
 
         if (near.length === 1 && !above) {
-          const [sx, sy] = [near[0][0] === 0 ? -T : 0, near[0][1] === 0 ? -T : 0];
-          group.add(boxBetween([g.xs[i] + sx, g.ys[j] + sy, g.xs[i] + sx + T, g.ys[j] + sy + T], base, base + high, m));
+          const [sx, sy] = [near[0][0] === 0 ? -THICKNESS : 0, near[0][1] === 0 ? -THICKNESS : 0];
+          group.add(boxBetween([grid.xs[inner] + sx, grid.ys[index] + sy, grid.xs[inner] + sx + THICKNESS, grid.ys[index] + sy + THICKNESS], base, base + high, material));
         }
       }
     }
   }
 
-  private buildRoof(group: THREE.Group, g: Grid, base: number, plain: THREE.Material): void {
+  private buildRoof(group: THREE.Group, grid: Grid, base: number, plain: THREE.Material): void {
     const { roof, facade } = this.doc.look;
 
     if (roof.kind === 'none') {
@@ -553,20 +553,20 @@ export class ArchScene {
     }
 
     if (roof.kind === 'parapet') {
-      this.parapet(group, g, base, 60, plain, null);
+      this.parapet(group, grid, base, 60, plain, null);
 
       return;
     }
 
-    const rects = largestRects(g);
+    const rects = largestRects(grid);
 
     if (roof.kind === 'slab') {
-      rects.forEach((r, k) => group.add(boxBetween([r[0] - roof.eave, r[1] - roof.eave, r[2] + roof.eave, r[3] + roof.eave], base - 0.2 - k * 0.02, base + 8 + k * 0.02, plain)));
+      rects.forEach((rect, index) => group.add(boxBetween([rect[0] - roof.eave, rect[1] - roof.eave, rect[2] + roof.eave, rect[3] + roof.eave], base - 0.2 - index * 0.02, base + 8 + index * 0.02, plain)));
 
       return;
     }
 
-    rects.forEach((r) => group.add(roofMesh(slopes(r, rects, roof), base, roofSurface(roof))));
+    rects.forEach((rect) => group.add(roofMesh(slopes(rect, rects, roof), base, roofSurface(roof))));
 
     if (roof.kind === 'hip') {
       return;
@@ -575,77 +575,77 @@ export class ArchScene {
     // Gables: the wall goes up to meet the slope.
     const skin = new Skin();
 
-    for (const e of outline(g)) {
-      const len = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
-      const n = Math.max(Math.ceil(len / 10), 2);
-      const u = [(e.b[0] - e.a[0]) / len, (e.b[1] - e.a[1]) / len];
-      const at = (k: number): { x: number; y: number; h: number; t: number } => {
-        const t = (k * len) / n;
-        const [x, y] = [e.a[0] + u[0] * t, e.a[1] + u[1] * t];
+    for (const edge of outline(grid)) {
+      const len = Math.hypot(edge.b[0] - edge.a[0], edge.b[1] - edge.a[1]);
+      const count = Math.max(Math.ceil(len / 10), 2);
+      const along = [(edge.b[0] - edge.a[0]) / len, (edge.b[1] - edge.a[1]) / len];
+      const at = (step: number): { x: number; y: number; h: number; t: number } => {
+        const share = (step * len) / count;
+        const [x, y] = [edge.a[0] + along[0] * share, edge.a[1] + along[1] * share];
 
-        return { x, y, t, h: roofHeight(rects, roof, x + e.inward[0] * 0.5, y + e.inward[1] * 0.5) };
+        return { x, y, t: share, h: roofHeight(rects, roof, x + edge.inward[0] * 0.5, y + edge.inward[1] * 0.5) };
       };
 
-      for (let k = 0; k < n; k += 1) {
-        const [p, q] = [at(k), at(k + 1)];
+      for (let index = 0; index < count; index += 1) {
+        const [near, far] = [at(index), at(index + 1)];
 
-        if (p.h > 0.5 || q.h > 0.5) {
-          skin.quad([[p.x * M, base * M, p.y * M], [q.x * M, base * M, q.y * M], [q.x * M, (base + q.h) * M, q.y * M], [p.x * M, (base + p.h) * M, p.y * M]], [[p.t * M, base * M], [q.t * M, base * M], [q.t * M, (base + q.h) * M], [p.t * M, (base + p.h) * M]]);
+        if (near.h > 0.5 || far.h > 0.5) {
+          skin.quad([[near.x * METRES_PER_CM, base * METRES_PER_CM, near.y * METRES_PER_CM], [far.x * METRES_PER_CM, base * METRES_PER_CM, far.y * METRES_PER_CM], [far.x * METRES_PER_CM, (base + far.h) * METRES_PER_CM, far.y * METRES_PER_CM], [near.x * METRES_PER_CM, (base + near.h) * METRES_PER_CM, near.y * METRES_PER_CM]], [[near.t * METRES_PER_CM, base * METRES_PER_CM], [far.t * METRES_PER_CM, base * METRES_PER_CM], [far.t * METRES_PER_CM, (base + far.h) * METRES_PER_CM], [near.t * METRES_PER_CM, (base + near.h) * METRES_PER_CM]]);
         }
       }
     }
 
     if (!skin.empty) {
-      const m = surface(facade);
-      m.side = THREE.DoubleSide;
-      const mesh = skin.mesh(m);
+      const material = surface(facade);
+      material.side = THREE.DoubleSide;
+      const mesh = skin.mesh(material);
       mesh.castShadow = true;
       group.add(mesh);
     }
   }
 
   /** Plain slab for houses with slanted walls. */
-  private obliqueSlab(group: THREE.Group, rooms: Room[], walls: Wall[], m: THREE.Material): void {
-    const H = this.doc.settings.ceiling;
-    const S = this.doc.settings.slab;
-    const used = new Set(rooms.flatMap((r) => r.sides));
+  private obliqueSlab(group: THREE.Group, rooms: Room[], walls: Wall[], material: THREE.Material): void {
+    const ceiling = this.doc.settings.ceiling;
+    const slab = this.doc.settings.slab;
+    const used = new Set(rooms.flatMap((room) => room.sides));
 
-    for (const r of rooms) {
-      const shape = new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x * M, y * M)));
-      const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: S * M, bevelEnabled: false }), m);
+    for (const room of rooms) {
+      const shape = new THREE.Shape(room.polygon.map(([x, y]) => new THREE.Vector2(x * METRES_PER_CM, y * METRES_PER_CM)));
+      const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: slab * METRES_PER_CM, bevelEnabled: false }), material);
       mesh.rotation.x = Math.PI / 2;
-      mesh.position.y = (H + S) * M;
+      mesh.position.y = (ceiling + slab) * METRES_PER_CM;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       group.add(mesh);
     }
 
-    for (const w of walls.filter((q) => used.has(q.id))) {
-      const len = wallLength(w) + w.thick;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len * M, S * M, w.thick * M), m);
-      mesh.position.set(((w.x1 + w.x2) / 2) * M, (H + S / 2) * M, ((w.y1 + w.y2) / 2) * M);
-      mesh.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+    for (const otherWall of walls.filter((wall) => used.has(wall.id))) {
+      const len = wallLength(otherWall) + otherWall.thick;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len * METRES_PER_CM, slab * METRES_PER_CM, otherWall.thick * METRES_PER_CM), material);
+      mesh.position.set(((otherWall.x1 + otherWall.x2) / 2) * METRES_PER_CM, (ceiling + slab / 2) * METRES_PER_CM, ((otherWall.y1 + otherWall.y2) / 2) * METRES_PER_CM);
+      mesh.rotation.y = -Math.atan2(otherWall.y2 - otherWall.y1, otherWall.x2 - otherWall.x1);
       mesh.castShadow = true;
       group.add(mesh);
     }
   }
 
   private buildFurniture(): void {
-    for (const i of this.doc.items.filter((q) => this.visible(q.floor))) {
-      const model = itemModel(i, this.doc.settings.ceiling);
-      const room = this.roomAt(i.x, i.y, i.floor);
-      model.position.set(i.x * M, (i.floor * this.storey + (room ? 0.7 : -4)) * M, i.y * M);
-      model.rotation.y = (-i.turn * Math.PI) / 180;
-      model.userData.spot = { kind: 'item', id: i.id } satisfies Spot;
-      model.userData.id = i.id;
-      model.traverse((o) => o instanceof THREE.Mesh && this.lamp(o.material as THREE.Material, room));
+    for (const otherItem of this.doc.items.filter((item) => this.visible(item.floor))) {
+      const model = itemModel(otherItem, this.doc.settings.ceiling);
+      const room = this.roomAt(otherItem.x, otherItem.y, otherItem.floor);
+      model.position.set(otherItem.x * METRES_PER_CM, (otherItem.floor * this.storey + (room ? 0.7 : -4)) * METRES_PER_CM, otherItem.y * METRES_PER_CM);
+      model.rotation.y = (-otherItem.turn * Math.PI) / 180;
+      model.userData.spot = { kind: 'item', id: otherItem.id } satisfies Spot;
+      model.userData.id = otherItem.id;
+      model.traverse((object) => object instanceof THREE.Mesh && this.lamp(object.material as THREE.Material, room));
 
       // Unseen target, so that a click between slats or legs still finds the piece.
-      if (i.type !== 'tree') {
-        const k = ITEMS[i.type];
-        const low = k.ceiling ? this.doc.settings.ceiling - k.h : k.onWall ? k.lift! : 0;
-        const target = new THREE.Mesh(new THREE.BoxGeometry(k.w * M, (k.h - (k.onWall ? low : 0)) * M, k.d * M));
-        target.position.y = low * M + (target.geometry as THREE.BoxGeometry).parameters.height / 2;
+      if (otherItem.type !== 'tree') {
+        const kind = ITEMS[otherItem.type];
+        const low = kind.ceiling ? this.doc.settings.ceiling - kind.h : kind.onWall ? kind.lift! : 0;
+        const target = new THREE.Mesh(new THREE.BoxGeometry(kind.w * METRES_PER_CM, (kind.h - (kind.onWall ? low : 0)) * METRES_PER_CM, kind.d * METRES_PER_CM));
+        target.position.y = low * METRES_PER_CM + (target.geometry as THREE.BoxGeometry).parameters.height / 2;
         target.visible = false;
         model.add(target);
       }
@@ -654,24 +654,24 @@ export class ArchScene {
     }
   }
 
-  private outlineItem(i: Pick<Item, 'type' | 'x' | 'y' | 'turn' | 'floor'> | null): void {
-    this.frame.visible = i !== null;
+  private outlineItem(item: Pick<Item, 'type' | 'x' | 'y' | 'turn' | 'floor'> | null): void {
+    this.frame.visible = item !== null;
 
-    if (i) {
-      const k = ITEMS[i.type];
+    if (item) {
+      const kind = ITEMS[item.type];
       const { ceiling } = this.doc.settings;
-      const low = k.ceiling ? ceiling - k.h : k.onWall ? k.lift! : 0;
-      this.frame.position.set(i.x * M, (i.floor * this.storey + low) * M + 0.01, i.y * M);
-      this.frame.rotation.y = (-i.turn * Math.PI) / 180;
-      this.frame.scale.set((k.w + 4) * M, (k.h - (k.onWall ? k.lift! : 0) + 3) * M, (k.d + 4) * M);
+      const low = kind.ceiling ? ceiling - kind.h : kind.onWall ? kind.lift! : 0;
+      this.frame.position.set(item.x * METRES_PER_CM, (item.floor * this.storey + low) * METRES_PER_CM + 0.01, item.y * METRES_PER_CM);
+      this.frame.rotation.y = (-item.turn * Math.PI) / 180;
+      this.frame.scale.set((kind.w + 4) * METRES_PER_CM, (kind.h - (kind.onWall ? kind.lift! : 0) + 3) * METRES_PER_CM, (kind.d + 4) * METRES_PER_CM);
     }
   }
 
-  setSun(s: Sun): void {
+  setSun(otherSun: Sun): void {
     const { scene, sun } = this.stage;
     const [cx, cz] = this.center;
-    const [x, y, up] = sunVector(s);
-    const { altitude } = sunAt(s);
+    const [x, y, up] = sunVector(otherSun);
+    const { altitude } = sunAt(otherSun);
     const reach = this.span * 1.15 + this.tall;
     // The moon takes over at night, soft and from high up.
     const night = altitude < -1;
@@ -694,16 +694,16 @@ export class ArchScene {
     back.set('#3f4f68').lerp(new THREE.Color('#c6dbe4'), day);
     back.lerp(new THREE.Color('#edbd94'), night ? 0 : warm * 0.5);
     this.night = altitude < 4;
-    this.lit.forEach((m) => {
-      m.emissiveIntensity = this.night && this.view.lights ? 0.62 : 0;
+    this.lit.forEach((material) => {
+      material.emissiveIntensity = this.night && this.view.lights ? 0.62 : 0;
     });
-    this.drawCompass(s);
+    this.drawCompass(otherSun);
     this.stage.render();
   }
 
-  private drawCompass(s: Sun): void {
+  private drawCompass(sun: Sun): void {
     this.compass.visible = this.view.compass;
-    const text = `${s.north}|${s.latitude}|${s.month}|${s.day}`;
+    const text = `${sun.north}|${sun.latitude}|${sun.month}|${sun.day}`;
     const [cx, cz] = this.center;
     const radius = this.span * 0.95;
 
@@ -712,17 +712,17 @@ export class ArchScene {
       this.clear(this.compass);
       const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.05, radius + 0.05, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f4f1ea', transparent: true, opacity: 0.8 }));
       this.compass.add(ring);
-      ['N', tr('E'), 'S', tr('W')].forEach((t, k) => {
-        const a = ((k * 90 + s.north) * Math.PI) / 180;
-        const tag = label([t], this.span * 0.055, k === 0 ? '#ffb27a' : '#e4ece8');
-        tag.position.set(Math.sin(a) * radius * 1.06, 0.3, -Math.cos(a) * radius * 1.06);
+      ['N', tr('E'), 'S', tr('W')].forEach((letter, index) => {
+        const angle = ((index * 90 + sun.north) * Math.PI) / 180;
+        const tag = label([letter], this.span * 0.055, index === 0 ? '#ffb27a' : '#e4ece8');
+        tag.position.set(Math.sin(angle) * radius * 1.06, 0.3, -Math.cos(angle) * radius * 1.06);
         this.compass.add(tag);
       });
-      const [rise, set] = daylight(s);
+      const [rise, set] = daylight(sun);
 
       if (set > rise) {
-        const points = Array.from({ length: 65 }, (_, k) => {
-          const [x, y, z] = sunVector(s, rise + ((set - rise) * k) / 64);
+        const points = Array.from({ length: 65 }, (_, index) => {
+          const [x, y, z] = sunVector(sun, rise + ((set - rise) * index) / 64);
 
           return new THREE.Vector3(x, Math.max(z, 0), y).multiplyScalar(radius);
         });
@@ -736,103 +736,103 @@ export class ArchScene {
     }
 
     const ball = this.compass.getObjectByName('sun')!;
-    const [x, y, z] = sunVector(s);
+    const [x, y, z] = sunVector(sun);
     ball.visible = z > -0.01;
     ball.position.set(x * radius, z * radius, y * radius);
   }
 
-  private hit(e: PointerEvent): { spot: Spot; point: THREE.Vector3; floor: number } | null {
-    for (const h of this.stage.pick(e, [this.furniture, this.shell, this.ground])) {
+  private hit(event: PointerEvent): { spot: Spot; point: THREE.Vector3; floor: number } | null {
+    for (const hit of this.stage.pick(event, [this.furniture, this.shell, this.ground])) {
       let floor = 0;
       let spot: Spot = { kind: 'other' };
 
-      for (let o: THREE.Object3D | null = h.object; o; o = o.parent) {
-        spot = (o.userData.spot as Spot | undefined) ?? spot;
-        floor = (o.userData.floor as number | undefined) ?? floor;
+      for (let object: THREE.Object3D | null = hit.object; object; object = object.parent) {
+        spot = (object.userData.spot as Spot | undefined) ?? spot;
+        floor = (object.userData.floor as number | undefined) ?? floor;
       }
 
       if (spot.kind === 'item' && this.tool.kind !== 'select') {
         continue;
       }
 
-      return { spot, point: h.point, floor };
+      return { spot, point: hit.point, floor };
     }
 
     return null;
   }
 
-  private onPlane(e: PointerEvent, floor: number): THREE.Vector3 | null {
-    const r = this.stage.canvas.getBoundingClientRect();
+  private onPlane(event: PointerEvent, floor: number): THREE.Vector3 | null {
+    const bounds = this.stage.canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.stage.camera);
+    ray.setFromCamera(new THREE.Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, 1 - ((event.clientY - bounds.top) / bounds.height) * 2), this.stage.camera);
 
-    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -floor * this.storey * M), new THREE.Vector3());
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -floor * this.storey * METRES_PER_CM), new THREE.Vector3());
   }
 
   private settle(type: string, x: number, y: number, turn: number, floor: number): Pick<Item, 'type' | 'x' | 'y' | 'turn' | 'floor'> {
-    const snap = (v: number): number => Math.round(v / 5) * 5;
+    const snap = (value: number): number => Math.round(value / 5) * 5;
 
-    return { ...lean({ type, x: snap(x), y: snap(y), turn }, this.doc.walls.filter((w) => w.floor === floor)), floor };
+    return { ...lean({ type, x: snap(x), y: snap(y), turn }, this.doc.walls.filter((wall) => wall.floor === floor)), floor };
   }
 
-  private target(e: PointerEvent): ReturnType<ArchScene['settle']> | null {
+  private target(event: PointerEvent): ReturnType<ArchScene['settle']> | null {
     if (this.tool.kind !== 'item') {
       return null;
     }
 
-    const h = this.hit(e);
+    const hit = this.hit(event);
 
-    if (h?.spot.kind === 'wall') {
+    if (hit?.spot.kind === 'wall') {
       // On a wall, it goes to the floor in front of it, leaning on it.
-      const { wall, side } = h.spot;
-      const w = this.doc.walls.find((q) => q.id === wall)!;
-      const len = wallLength(w);
-      const n = [(-(w.y2 - w.y1) / len) * side, ((w.x2 - w.x1) / len) * side];
+      const { wall, side } = hit.spot;
+      const host = this.doc.walls.find((otherWall) => otherWall.id === wall)!;
+      const len = wallLength(host);
+      const normal = [(-(host.y2 - host.y1) / len) * side, ((host.x2 - host.x1) / len) * side];
       const box = itemRect({ type: this.tool.item, x: 0, y: 0, turn: this.tool.turn });
-      const reach = Math.abs(n[0]) * box[2] + Math.abs(n[1]) * box[3];
+      const reach = Math.abs(normal[0]) * box[2] + Math.abs(normal[1]) * box[3];
 
-      return this.settle(this.tool.item, h.point.x / M + n[0] * reach, h.point.z / M + n[1] * reach, this.tool.turn, w.floor);
+      return this.settle(this.tool.item, hit.point.x / METRES_PER_CM + normal[0] * reach, hit.point.z / METRES_PER_CM + normal[1] * reach, this.tool.turn, host.floor);
     }
 
-    return h && (h.spot.kind === 'floor' || h.spot.kind === 'ground') ? this.settle(this.tool.item, h.point.x / M, h.point.z / M, this.tool.turn, h.floor) : null;
+    return hit && (hit.spot.kind === 'floor' || hit.spot.kind === 'ground') ? this.settle(this.tool.item, hit.point.x / METRES_PER_CM, hit.point.z / METRES_PER_CM, this.tool.turn, hit.floor) : null;
   }
 
-  private down = (e: PointerEvent): void => {
-    if (e.button !== 0) {
+  private down = (event: PointerEvent): void => {
+    if (event.button !== 0) {
       return;
     }
 
-    const h = this.tool.kind === 'select' ? this.hit(e) : null;
-    const item = h?.spot.kind === 'item' ? this.doc.items.find((i) => i.id === (h.spot as { id: string }).id) : undefined;
-    this.press = { x: e.clientX, y: e.clientY, id: item?.id ?? '', from: item ? this.onPlane(e, item.floor) : null, moved: false, to: null };
+    const hit = this.tool.kind === 'select' ? this.hit(event) : null;
+    const item = hit?.spot.kind === 'item' ? this.doc.items.find((otherItem) => otherItem.id === (hit.spot as { id: string }).id) : undefined;
+    this.press = { x: event.clientX, y: event.clientY, id: item?.id ?? '', from: item ? this.onPlane(event, item.floor) : null, moved: false, to: null };
 
     if (item) {
       this.stage.controls.enabled = false;
     }
   };
 
-  private move = (e: PointerEvent): void => {
+  private move = (event: PointerEvent): void => {
     if (this.tool.kind === 'item' && !this.press) {
-      this.outlineItem(this.target(e));
+      this.outlineItem(this.target(event));
       this.stage.render();
 
       return;
     }
 
     const { press } = this;
-    const item = press?.from ? this.doc.items.find((i) => i.id === press.id) : undefined;
+    const item = press?.from ? this.doc.items.find((otherItem) => otherItem.id === press.id) : undefined;
 
-    if (!press || !item || (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5)) {
+    if (!press || !item || (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5)) {
       return;
     }
 
-    const p = this.onPlane(e, item.floor);
+    const vector = this.onPlane(event, item.floor);
 
-    if (p) {
+    if (vector) {
       press.moved = true;
-      press.to = { ...item, ...this.settle(item.type, item.x + (p.x - press.from!.x) / M, item.y + (p.z - press.from!.z) / M, item.turn, item.floor) };
-      const model = this.furniture.children.find((o) => o.userData.id === item.id);
-      model?.position.setX(press.to.x * M).setZ(press.to.y * M);
+      press.to = { ...item, ...this.settle(item.type, item.x + (vector.x - press.from!.x) / METRES_PER_CM, item.y + (vector.z - press.from!.z) / METRES_PER_CM, item.turn, item.floor) };
+      const model = this.furniture.children.find((object) => object.userData.id === item.id);
+      model?.position.setX(press.to.x * METRES_PER_CM).setZ(press.to.y * METRES_PER_CM);
 
       if (model) {
         model.rotation.y = (-press.to.turn * Math.PI) / 180;
@@ -843,7 +843,7 @@ export class ArchScene {
     }
   };
 
-  private up = (e: PointerEvent): void => {
+  private up = (event: PointerEvent): void => {
     const { press } = this;
     this.press = null;
     this.stage.controls.enabled = true;
@@ -854,17 +854,17 @@ export class ArchScene {
 
     if (press.moved && press.to) {
       this.onMove(press.to);
-    } else if (e.button === 0 && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) {
+    } else if (event.button === 0 && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) {
       if (this.tool.kind === 'item') {
-        const t = this.target(e);
+        const target = this.target(event);
 
-        if (t) {
-          this.onPlace(t.type, t.x, t.y, t.turn, t.floor);
+        if (target) {
+          this.onPlace(target.type, target.x, target.y, target.turn, target.floor);
         } else {
           this.onMiss();
         }
       } else {
-        this.onSpot(this.hit(e)?.spot ?? { kind: 'other' });
+        this.onSpot(this.hit(event)?.spot ?? { kind: 'other' });
       }
     }
   };

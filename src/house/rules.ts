@@ -35,36 +35,36 @@ export interface Rule {
   item: string;
   title: string;
   defines: string;
-  now: (doc: HouseDoc, p: Project) => RuleResult;
+  now: (doc: HouseDoc, project: Project) => RuleResult;
 }
 
-const percent = (v: number): string => `${localMark((v * 100).toFixed(1))}%`;
+const percent = (share: number): string => `${localMark((share * 100).toFixed(1))}%`;
 const tally = (bad: number, total: number, noun: string): RuleResult => (total === 0 ? { text: tr('nothing to check yet'), ok: null } : { text: bad === 0 ? tr('{0} {1}, all within', total, noun) : tr('{0} of {1} {2} out', bad, total, noun), ok: bad === 0 });
 
 export const RULES: Rule[] = [
-  { item: '9.5.2.1', title: tr('Lighting points and load'), defines: tr('At least one ceiling light per room, controlled by a switch. Up to 6 m² it is 100 VA; above that, 60 VA more for every full 4 m².'), now: (doc, p) => {
-    const rooms = p.rooms.filter((r) => r.tag && r.use !== 'outdoor');
+  { item: '9.5.2.1', title: tr('Lighting points and load'), defines: tr('At least one ceiling light per room, controlled by a switch. Up to 6 m² it is 100 VA; above that, 60 VA more for every full 4 m².'), now: (doc, project) => {
+    const rooms = project.rooms.filter((room) => room.tag && room.use !== 'outdoor');
 
-    return tally(rooms.filter((r) => !doc.devices.some((d) => d.kind === 'light' && !p.dead.has(d.id) && p.roomOf.get(d.id) === r)).length, rooms.length, tr('rooms'));
+    return tally(rooms.filter((room) => !doc.devices.some((device) => device.kind === 'light' && !project.dead.has(device.id) && project.roomOf.get(device.id) === room)).length, rooms.length, tr('rooms'));
   } },
-  { item: '9.5.2.2', title: tr('Number and load of outlets'), defines: tr('Kitchen and laundry: one every 3.5 m of perimeter, 600 VA on the first three and 100 VA on the others. Living room and bedroom: one every 5 m, 100 VA each. Bathroom: at least one, 60 cm from the shower box.'), now: (doc, p) => {
-    const rooms = p.rooms.filter((r) => r.tag);
+  { item: '9.5.2.2', title: tr('Number and load of outlets'), defines: tr('Kitchen and laundry: one every 3.5 m of perimeter, 600 VA on the first three and 100 VA on the others. Living room and bedroom: one every 5 m, 100 VA each. Bathroom: at least one, 60 cm from the shower box.'), now: (doc, project) => {
+    const rooms = project.rooms.filter((room) => room.tag);
 
-    return tally(rooms.filter((r) => doc.devices.filter((d) => d.kind === 'outlet' && !p.dead.has(d.id) && p.roomOf.get(d.id) === r).length < minimumOutlets(r.use, r.area, r.perimeter)).length, rooms.length, tr('rooms'));
+    return tally(rooms.filter((room) => doc.devices.filter((device) => device.kind === 'outlet' && !project.dead.has(device.id) && project.roomOf.get(device.id) === room).length < minimumOutlets(room.use, room.area, room.perimeter)).length, rooms.length, tr('rooms'));
   } },
-  { item: '9.5.3', title: tr('Division of circuits'), defines: tr('Equipment above 10 A has a circuit of its own. Lighting apart from outlets. Kitchen, laundry and similar have dedicated outlet circuits.'), now: (_d, p) => ({ text: tr('{0} circuits, {1} dedicated', p.circuits.length, p.circuits.filter((c) => c.kind === 'dedicated').length), ok: null }) },
-  { item: tr('Table 47'), title: tr('Minimum copper section'), defines: tr('1.5 mm² for lighting and 2.5 mm² for outlets and power.'), now: (_d, p) => tally(p.circuits.filter((c) => (c.sizing?.section ?? 0) < (c.kind === 'lighting' ? 1.5 : 2.5)).length, p.circuits.length, tr('circuits')) },
-  { item: tr('Tables 36, 40 and 42'), title: tr('Cable ampacity (Iz)'), defines: tr('Current the cable takes without passing 70 °C, corrected by the ambient temperature and by how many circuits share the conduit.'), now: (doc, p) => ({ text: tr('temperature {0} °C: × {1}; up to {2} circuits together: × {3}', doc.settings.temperature, localMark(temperatureFactor(doc.settings.temperature).toFixed(2)), Math.max(1, ...p.circuits.map((c) => c.grouped)), localMark(groupingFactor(Math.max(1, ...p.circuits.map((c) => c.grouped))).toFixed(2))), ok: null }) },
-  { item: '5.3.4.1', title: tr('Breaker protects the cable'), defines: tr('Circuit current ≤ breaker current ≤ cable ampacity (IB ≤ In ≤ Iz).'), now: (_d, p) => tally(p.circuits.filter((c) => !c.sizing || c.sizing.current > c.sizing.breaker + 1e-9 || c.sizing.breaker > c.sizing.iz + 1e-9).length, p.circuits.length, tr('circuits')) },
-  { item: '6.2.7', title: tr('Voltage drop'), defines: tr('At most 4% on the circuits that reach the point of use, within a total of 5% from the low-voltage delivery point.'), now: (_d, p) => {
-    const worst = Math.max(0, ...p.circuits.map((c) => c.sizing?.dropShare ?? 0));
+  { item: '9.5.3', title: tr('Division of circuits'), defines: tr('Equipment above 10 A has a circuit of its own. Lighting apart from outlets. Kitchen, laundry and similar have dedicated outlet circuits.'), now: (_d, project) => ({ text: tr('{0} circuits, {1} dedicated', project.circuits.length, project.circuits.filter((circuit) => circuit.kind === 'dedicated').length), ok: null }) },
+  { item: tr('Table 47'), title: tr('Minimum copper section'), defines: tr('1.5 mm² for lighting and 2.5 mm² for outlets and power.'), now: (_d, project) => tally(project.circuits.filter((circuit) => (circuit.sizing?.section ?? 0) < (circuit.kind === 'lighting' ? 1.5 : 2.5)).length, project.circuits.length, tr('circuits')) },
+  { item: tr('Tables 36, 40 and 42'), title: tr('Cable ampacity (Iz)'), defines: tr('Current the cable takes without passing 70 °C, corrected by the ambient temperature and by how many circuits share the conduit.'), now: (doc, project) => ({ text: tr('temperature {0} °C: × {1}; up to {2} circuits together: × {3}', doc.settings.temperature, localMark(temperatureFactor(doc.settings.temperature).toFixed(2)), Math.max(1, ...project.circuits.map((circuit) => circuit.grouped)), localMark(groupingFactor(Math.max(1, ...project.circuits.map((circuit) => circuit.grouped))).toFixed(2))), ok: null }) },
+  { item: '5.3.4.1', title: tr('Breaker protects the cable'), defines: tr('Circuit current ≤ breaker current ≤ cable ampacity (IB ≤ In ≤ Iz).'), now: (_d, project) => tally(project.circuits.filter((circuit) => !circuit.sizing || circuit.sizing.current > circuit.sizing.breaker + 1e-9 || circuit.sizing.breaker > circuit.sizing.iz + 1e-9).length, project.circuits.length, tr('circuits')) },
+  { item: '6.2.7', title: tr('Voltage drop'), defines: tr('At most 4% on the circuits that reach the point of use, within a total of 5% from the low-voltage delivery point.'), now: (_d, project) => {
+    const worst = Math.max(0, ...project.circuits.map((circuit) => circuit.sizing?.dropShare ?? 0));
 
-    return p.circuits.length === 0 ? { text: tr('nothing to check yet'), ok: null } : { text: tr('worst case: {0}', percent(worst)), ok: worst <= 0.04 };
+    return project.circuits.length === 0 ? { text: tr('nothing to check yet'), ok: null } : { text: tr('worst case: {0}', percent(worst)), ok: worst <= 0.04 };
   } },
-  { item: '6.2.11.1.6', title: tr('Conduit fill'), defines: tr('The cables take at most 53% of the bore with one cable, 31% with two and 40% with three or more.'), now: (_d, p) => tally(p.conduits.filter((e) => !e.fits).length, p.conduits.length, tr('runs')) },
-  { item: '6.2.11.1.6', title: tr('Length and bends'), defines: tr('Up to 15 m between boxes, less 3 m per 90° bend, and at most three bends.'), now: (_d, p) => tally(p.conduits.filter((e) => e.length > maxPull(e.bends)).length, p.conduits.length, tr('runs')) },
-  { item: '5.1.3.2', title: tr('30 mA RCD'), defines: tr('Mandatory in bathroom, kitchen, laundry, garage, outdoors and outlets that feed equipment outside.'), now: (_d, p) => ({ text: tr('{0} circuits behind the RCD', p.circuits.filter((c) => c.residual).length), ok: null }) },
-  { item: tr('Table 58'), title: tr('Protective conductor'), defines: tr('Every circuit carries ground. Up to 16 mm² it has the same section as the phase; from 25 to 35 mm², 16 mm²; above that, half.'), now: (_d, p) => tally(p.circuits.filter((c) => !c.earth).length, p.circuits.length, tr('circuits')) },
+  { item: '6.2.11.1.6', title: tr('Conduit fill'), defines: tr('The cables take at most 53% of the bore with one cable, 31% with two and 40% with three or more.'), now: (_d, project) => tally(project.conduits.filter((conduit) => !conduit.fits).length, project.conduits.length, tr('runs')) },
+  { item: '6.2.11.1.6', title: tr('Length and bends'), defines: tr('Up to 15 m between boxes, less 3 m per 90° bend, and at most three bends.'), now: (_d, project) => tally(project.conduits.filter((conduit) => conduit.length > maxPull(conduit.bends)).length, project.conduits.length, tr('runs')) },
+  { item: '5.1.3.2', title: tr('30 mA RCD'), defines: tr('Mandatory in bathroom, kitchen, laundry, garage, outdoors and outlets that feed equipment outside.'), now: (_d, project) => ({ text: tr('{0} circuits behind the RCD', project.circuits.filter((circuit) => circuit.residual).length), ok: null }) },
+  { item: tr('Table 58'), title: tr('Protective conductor'), defines: tr('Every circuit carries ground. Up to 16 mm² it has the same section as the phase; from 25 to 35 mm², 16 mm²; above that, half.'), now: (_d, project) => tally(project.circuits.filter((circuit) => !circuit.earth).length, project.circuits.length, tr('circuits')) },
   { item: '6.1.5.3', title: tr('Wire colours'), defines: tr('Neutral light blue. Protective green and yellow, or green. The phase uses any other colour.'), now: () => ({ text: tr('applied to the drawings and to the material list'), ok: null }) },
 ];
 

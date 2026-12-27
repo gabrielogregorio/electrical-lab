@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PT_BR } from '../src/i18n/pt-BR';
 
-const SOURCES = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !f.startsWith('i18n'));
+const SOURCES = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !file.startsWith('i18n'));
 const PORTUGUESE = /[ãõçáéíóúâêô]|\b(de(?!-)|para|não|com|sem|uma|tomada|disjuntor|quadro)\b/i;
 
 function texts(): { text: string; values: number; file: string }[] {
@@ -31,19 +31,19 @@ describe('translations', () => {
 
   it('covers every text of the screens, and nothing is left over', () => {
     const same = ['vertical', 'horizontal', 'Item', 'Use DN {0}.', 'Mouse'];
-    const keys = new Set(used.map((u) => u.text));
+    const keys = new Set(used.map((use) => use.text));
     expect(keys.size).toBeGreaterThan(1500);
-    expect([...keys].filter((k) => !Object.hasOwn(PT_BR, k) && !same.includes(k))).toEqual([]);
-    expect(Object.keys(PT_BR).filter((k) => !keys.has(k))).toEqual([]);
+    expect([...keys].filter((index) => !Object.hasOwn(PT_BR, index) && !same.includes(index))).toEqual([]);
+    expect(Object.keys(PT_BR).filter((index) => !keys.has(index))).toEqual([]);
   });
 
   it('keeps the same values on both sides', () => {
     expect(Object.entries(PT_BR).filter(([en, pt]) => holes(en).join() !== holes(pt).join())).toEqual([]);
-    expect(used.filter((u) => holes(u.text).length !== u.values)).toEqual([]);
+    expect(used.filter((use) => holes(use.text).length !== use.values)).toEqual([]);
   });
 
   it('has no Portuguese in the code', () => {
-    expect(used.filter((u) => PORTUGUESE.test(u.text)).map((u) => u.text)).toEqual([]);
+    expect(used.filter((use) => PORTUGUESE.test(use.text)).map((use) => use.text)).toEqual([]);
   });
 });
 
@@ -62,15 +62,15 @@ describe('in English', () => {
     const { sampleHouse, sampleThreeFloors, sampleTwoFloors } = await import('../src/house/samples');
     const { designProject, materialsCsv, conduitsCsv, cutsCsv, circuitsCsv } = await import('../src/house/electrical');
     const { EDITIONS, RULES } = await import('../src/house/rules');
-    const all: string[] = [JSON.stringify([CATALOG, EXAMPLES.map((e) => [e.title, e.group, e.build()]), PART_HELP, PROP_HELP, ITEMS, APPLIANCES, ROOM_USES, EDITIONS.map((e) => [e.title, e.date, e.status, e.defines])])];
+    const all: string[] = [JSON.stringify([CATALOG, EXAMPLES.map((entry) => [entry.title, entry.group, entry.build()]), PART_HELP, PROP_HELP, ITEMS, APPLIANCES, ROOM_USES, EDITIONS.map((edition) => [edition.title, edition.date, edition.status, edition.defines])])];
 
     for (const build of [sampleHouse, sampleTwoFloors, sampleThreeFloors]) {
       const doc = build();
-      const p = designProject(doc);
-      all.push(JSON.stringify([doc, p.checks, p.materials]), materialsCsv(p), conduitsCsv(p), cutsCsv(p), circuitsCsv(p), ...RULES.map((r) => `${r.item} ${r.title} ${r.defines} ${r.now(doc, p).text}`));
+      const project = designProject(doc);
+      all.push(JSON.stringify([doc, project.checks, project.materials]), materialsCsv(project), conduitsCsv(project), cutsCsv(project), circuitsCsv(project), ...RULES.map((rule) => `${rule.item} ${rule.title} ${rule.defines} ${rule.now(doc, project).text}`));
     }
 
-    expect(all.flatMap((t) => t.match(new RegExp(`.{0,30}(?:${PORTUGUESE.source}).{0,30}`, 'gi')) ?? [])).toEqual([]);
+    expect(all.flatMap((time) => time.match(new RegExp(`.{0,30}(?:${PORTUGUESE.source}).{0,30}`, 'gi')) ?? [])).toEqual([]);
   });
 
   it('writes numbers and spreadsheets the English way', async () => {

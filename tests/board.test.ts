@@ -8,66 +8,66 @@ import { emptyCircuit, extract, readCircuit, type CircuitDoc } from '../src/circ
 import { EXAMPLES } from '../src/circuit/examples';
 import { Simulator } from '../src/engine/simulator';
 
-const small = EXAMPLES.map((e) => ({ title: e.title, doc: e.build() })).filter((e) => e.doc.parts.length <= MOST_PARTS);
+const small = EXAMPLES.map((entry) => ({ title: entry.title, doc: entry.build() })).filter((entry) => entry.doc.parts.length <= MOST_PARTS);
 const lay = (doc: CircuitDoc, over: Partial<Board> = {}): Layout => {
-  const d = { ...doc, board: { ...defaultBoard(), ...over } };
+  const device = { ...doc, board: { ...defaultBoard(), ...over } };
 
-  return buildLayout(boardInput(d, extract(d)));
+  return buildLayout(boardInput(device, extract(device)));
 };
 
 type Shape = { net: number | null; layer: number; a: [number, number]; b: [number, number]; r: number };
 
-function apart(s: Shape, t: Shape): number {
-  const point = (p: [number, number], a: [number, number], b: [number, number]): number => {
-    const d = [b[0] - a[0], b[1] - a[1]];
-    const n = d[0] ** 2 + d[1] ** 2;
-    const k = n === 0 ? 0 : Math.min(Math.max(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / n, 0), 1);
+function apart(shape: Shape, otherShape: Shape): number {
+  const point = (spot: [number, number], first: [number, number], second: [number, number]): number => {
+    const device = [second[0] - first[0], second[1] - first[1]];
+    const count = device[0] ** 2 + device[1] ** 2;
+    const index = count === 0 ? 0 : Math.min(Math.max(((spot[0] - first[0]) * device[0] + (spot[1] - first[1]) * device[1]) / count, 0), 1);
 
-    return Math.hypot(p[0] - a[0] - k * d[0], p[1] - a[1] - k * d[1]);
+    return Math.hypot(spot[0] - first[0] - index * device[0], spot[1] - first[1] - index * device[1]);
   };
-  const side = (p: [number, number], a: [number, number], b: [number, number]): number => Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+  const side = (spot: [number, number], first: [number, number], second: [number, number]): number => Math.sign((second[0] - first[0]) * (spot[1] - first[1]) - (second[1] - first[1]) * (spot[0] - first[0]));
 
-  if (side(s.a, t.a, t.b) * side(s.b, t.a, t.b) < 0 && side(t.a, s.a, s.b) * side(t.b, s.a, s.b) < 0) {
+  if (side(shape.a, otherShape.a, otherShape.b) * side(shape.b, otherShape.a, otherShape.b) < 0 && side(otherShape.a, shape.a, shape.b) * side(otherShape.b, shape.a, shape.b) < 0) {
     return -1;
   }
 
-  return Math.min(point(s.a, t.a, t.b), point(s.b, t.a, t.b), point(t.a, s.a, s.b), point(t.b, s.a, s.b)) - s.r - t.r;
+  return Math.min(point(shape.a, otherShape.a, otherShape.b), point(shape.b, otherShape.a, otherShape.b), point(otherShape.a, shape.a, shape.b), point(otherShape.b, shape.a, shape.b)) - shape.r - otherShape.r;
 }
 
 /** Smallest gap in mm between different nets, and nets left in more than one piece. */
-function audit(l: Layout, trace: number): { gap: number; broken: number[] } {
-  const w = (trace * MM) / 2;
+function audit(layout: Layout, trace: number): { gap: number; broken: number[] } {
+  const word = (trace * MM) / 2;
   const shapes: Shape[] = [
-    ...l.traces.flatMap((t) => t.points.slice(1).map((p, k): Shape => ({ net: t.net, layer: t.layer, a: t.points[k], b: p, r: w }))),
-    ...l.items.flatMap((i) => i.pads).map((p): Shape => ({ net: p.net, layer: -1, a: [p.x, p.y], b: [p.x, p.y], r: 0.8 * MM })),
-    ...l.vias.map((v): Shape => ({ net: v.net, layer: -1, a: [v.x, v.y], b: [v.x, v.y], r: 0.5 * MM })),
+    ...layout.traces.flatMap((otherTrace) => otherTrace.points.slice(1).map((point, index): Shape => ({ net: otherTrace.net, layer: otherTrace.layer, a: otherTrace.points[index], b: point, r: word }))),
+    ...layout.items.flatMap((item) => item.pads).map((pad): Shape => ({ net: pad.net, layer: -1, a: [pad.x, pad.y], b: [pad.x, pad.y], r: 0.8 * MM })),
+    ...layout.vias.map((via): Shape => ({ net: via.net, layer: -1, a: [via.x, via.y], b: [via.x, via.y], r: 0.5 * MM })),
   ];
-  const up = shapes.map((_, k) => k);
-  const find = (k: number): number => (up[k] === k ? k : (up[k] = find(up[k])));
+  const up = shapes.map((_, index) => index);
+  const find = (index: number): number => (up[index] === index ? index : (up[index] = find(up[index])));
   let gap = Infinity;
-  shapes.forEach((s, i) => shapes.forEach((t, j) => {
-    if (j <= i || (s.layer >= 0 && t.layer >= 0 && s.layer !== t.layer)) {
+  shapes.forEach((otherShape, position) => shapes.forEach((shape, index) => {
+    if (index <= position || (otherShape.layer >= 0 && shape.layer >= 0 && otherShape.layer !== shape.layer)) {
       return;
     }
 
-    const d = apart(s, t);
+    const device = apart(otherShape, shape);
 
-    if (s.net !== t.net || s.net === null) {
-      gap = Math.min(gap, d);
-    } else if (d < 1e-6) {
-      up[find(i)] = find(j);
+    if (otherShape.net !== shape.net || otherShape.net === null) {
+      gap = Math.min(gap, device);
+    } else if (device < 1e-6) {
+      up[find(position)] = find(index);
     }
   }));
 
-  for (const j of l.jumpers) {
-    const at = (x: number, y: number): number => shapes.findIndex((s) => s.layer === -1 && s.a[0] === x && s.a[1] === y);
-    up[find(at(j.x1, j.y1))] = find(at(j.x2, j.y2));
+  for (const jumper of layout.jumpers) {
+    const at = (x: number, y: number): number => shapes.findIndex((shape) => shape.layer === -1 && shape.a[0] === x && shape.a[1] === y);
+    up[find(at(jumper.x1, jumper.y1))] = find(at(jumper.x2, jumper.y2));
   }
 
   const groups = new Map<number, Set<number>>();
-  shapes.forEach((s, k) => s.net !== null && groups.set(s.net, (groups.get(s.net) ?? new Set()).add(find(k))));
+  shapes.forEach((shape, index) => shape.net !== null && groups.set(shape.net, (groups.get(shape.net) ?? new Set()).add(find(index))));
 
-  return { gap: gap / MM, broken: [...groups].filter(([, g]) => g.size > 1).map(([n]) => n) };
+  return { gap: gap / MM, broken: [...groups].filter(([, group]) => group.size > 1).map(([count]) => count) };
 }
 
 describe('board', () => {
@@ -76,42 +76,42 @@ describe('board', () => {
       const foot = footprint({ type, props: defaults(type) });
 
       if (foot) {
-        const pins = CATALOG[type].pins(defaults(type)).map((_, k) => k);
-        expect(foot.pads.filter((p) => p.pin >= 0).map((p) => p.pin).sort((a, b) => a - b), type).toEqual(pins);
-        expect(foot.pads.every((p) => Number.isInteger(p.x) && Number.isInteger(p.y)), type).toBe(true);
-        expect(new Set(foot.pads.map((p) => `${p.x},${p.y}`)).size, type).toBe(foot.pads.length);
+        const pins = CATALOG[type].pins(defaults(type)).map((_, index) => index);
+        expect(foot.pads.filter((pad) => pad.pin >= 0).map((pad) => pad.pin).sort((left, right) => left - right), type).toEqual(pins);
+        expect(foot.pads.every((pad) => Number.isInteger(pad.x) && Number.isInteger(pad.y)), type).toBe(true);
+        expect(new Set(foot.pads.map((pad) => `${pad.x},${pad.y}`)).size, type).toBe(foot.pads.length);
       }
     }
   });
 
-  it.each(small.map((s) => [s.title, s.doc] as const))('%s: everything connected, no short, on the three kinds of board', (_t, doc) => {
+  it.each(small.map((step) => [step.title, step.doc] as const))('%s: everything connected, no short, on the three kinds of board', (_t, doc) => {
     for (const over of [{}, { trace: 0.3 }, { trace: 1.2 }, { kind: 'phenolic' }, { kind: 'perfboard' }] as Partial<Board>[]) {
-      const l = lay(doc, over);
-      const { gap, broken } = audit(l, over.trace ?? 0.5);
+      const layout = lay(doc, over);
+      const { gap, broken } = audit(layout, over.trace ?? 0.5);
       const tag = JSON.stringify(over);
       expect(gap, tag).toBeGreaterThan(0.14);
       expect(broken, tag).toEqual([]);
-      expect(l.overlaps, tag).toEqual([]);
+      expect(layout.overlaps, tag).toEqual([]);
 
-      if (l.jumpers.length > 0 || l.ms > 800) {
-        console.log(`${_t} ${tag} fios ${l.jumpers.length} vias ${l.vias.length} ${Math.round(l.ms)} ms`);
+      if (layout.jumpers.length > 0 || layout.ms > 800) {
+        console.log(`${_t} ${tag} fios ${layout.jumpers.length} vias ${layout.vias.length} ${Math.round(layout.ms)} ms`);
       }
     }
   });
 
   it('the 555 follows the real pinout', () => {
-    const doc = EXAMPLES.find((e) => e.title === 'Pisca-pisca com 555')!.build();
-    const foot = footprint(doc.parts.find((p) => p.type === 'timer555')!)!;
-    const names = CATALOG.timer555.pins({}).map((p) => p.name);
-    expect(foot.pads.map((p) => names[p.pin])).toEqual(['GND', 'TRIG', 'OUT', 'RST', 'CTRL', 'THR', 'DIS', 'VCC']);
+    const doc = EXAMPLES.find((entry) => entry.title === 'Pisca-pisca com 555')!.build();
+    const foot = footprint(doc.parts.find((part) => part.type === 'timer555')!)!;
+    const names = CATALOG.timer555.pins({}).map((pin) => pin.name);
+    expect(foot.pads.map((pad) => names[pad.pin])).toEqual(['GND', 'TRIG', 'OUT', 'RST', 'CTRL', 'THR', 'DIS', 'VCC']);
     expect([foot.pads[0].x < foot.pads[7].x, foot.pads[0].y === foot.pads[7].y]).toEqual([true, true]);
   });
 
   it('a part moved by hand stays where it was put and overlaps are reported', () => {
-    const doc = EXAMPLES.find((e) => e.title === 'Pisca-pisca com 555')!.build();
-    const l = lay(doc, { place: { R1: { x: 40, y: 3, rot: 1 }, R2: { x: 40, y: 3, rot: 0 } } });
-    expect(l.items.find((i) => i.id === 'R1')).toMatchObject({ x: 40, y: 3, rot: 1 });
-    expect(l.overlaps).toEqual([['R1', 'R2']]);
+    const doc = EXAMPLES.find((entry) => entry.title === 'Pisca-pisca com 555')!.build();
+    const layout = lay(doc, { place: { R1: { x: 40, y: 3, rot: 1 }, R2: { x: 40, y: 3, rot: 0 } } });
+    expect(layout.items.find((item) => item.id === 'R1')).toMatchObject({ x: 40, y: 3, rot: 1 });
+    expect(layout.overlaps).toEqual([['R1', 'R2']]);
   });
 
   it('trace current matches the IPC-2221 formula and grows with copper', () => {
@@ -140,10 +140,10 @@ describe('solder', () => {
     const ex = applySolder(extract(doc), doc);
     const sim = new Simulator(ex.net);
     sim.operatingPoint();
-    const at = ex.net.parts.findIndex((p) => p.id === 'R1');
-    const [a, b] = ex.net.parts[at].nodes;
+    const at = ex.net.parts.findIndex((otherPart) => otherPart.id === 'R1');
+    const [first, second] = ex.net.parts[at].nodes;
 
-    return [Math.abs(sim.voltage(a) - sim.voltage(b))];
+    return [Math.abs(sim.voltage(first) - sim.voltage(second))];
   };
 
   it('missing opens, cold adds resistance, good and board off change nothing', () => {
@@ -154,15 +154,15 @@ describe('solder', () => {
     expect(divider({ 'R1.0': 'open' }, false)[0]).toBeCloseTo(10, 3);
   });
 
-  it.each(small.map((q) => [q.title, q.doc] as const))('%s keeps running with any bad joint', (_t, doc) => {
+  it.each(small.map((entity) => [entity.title, entity.doc] as const))('%s keeps running with any bad joint', (_t, doc) => {
     for (const state of ['cold', 'open', 'bridge'] as const) {
-      for (const part of doc.parts.filter((p) => footprint(p)).slice(0, 12)) {
-        const d = { ...doc, board: { ...defaultBoard(), on: true, joints: { [`${part.id}.0`]: state } } };
-        const ex = applySolder(extract(d), d);
-        const sim = new Simulator(ex.net, d);
+      for (const part of doc.parts.filter((otherPart) => footprint(otherPart)).slice(0, 12)) {
+        const device = { ...doc, board: { ...defaultBoard(), on: true, joints: { [`${part.id}.0`]: state } } };
+        const ex = applySolder(extract(device), device);
+        const sim = new Simulator(ex.net, device);
         sim.settle();
         sim.runUntil(1e-4);
-        expect(ex.net.parts.every((p) => p.nodes.every((k) => Number.isFinite(sim.voltage(k)))), `${part.id} ${state}`).toBe(true);
+        expect(ex.net.parts.every((otherPart) => otherPart.nodes.every((node) => Number.isFinite(sim.voltage(node)))), `${part.id} ${state}`).toBe(true);
       }
     }
   });

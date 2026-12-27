@@ -70,79 +70,79 @@ export function floorFinish(look: Look, room: string, use: RoomUse): Finish {
   return look.floors[room] ?? { kind, color: NATURAL[kind] };
 }
 
-export const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+export const isColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
 export function readLook(data: unknown): Look {
   const base = defaultLook();
-  const d = (data && typeof data === 'object' ? data : {}) as Partial<Look>;
-  const finish = (v: unknown, kinds: [string, string][], or: Finish): Finish => {
-    const given = (v ?? {}) as Partial<Finish>;
-    const f = { ...given, kind: current(FINISHES, given.kind) };
+  const raw = (data && typeof data === 'object' ? data : {}) as Partial<Look>;
+  const finish = (value: unknown, kinds: [string, string][], or: Finish): Finish => {
+    const given = (value ?? {}) as Partial<Finish>;
+    const known = { ...given, kind: current(FINISHES, given.kind) };
 
-    return { kind: kinds.some(([k]) => k === f.kind) ? f.kind! : or.kind, color: isColor(f.color) ? f.color : or.color };
+    return { kind: kinds.some(([name]) => name === known.kind) ? known.kind! : or.kind, color: isColor(known.color) ? known.color : or.color };
   };
-  const all = (v: unknown, kinds: [string, string][], or: Finish): Record<string, Finish> => Object.fromEntries(Object.entries((v ?? {}) as object).map(([k, f]) => [k, finish(f, kinds, or)]));
-  const within = (v: unknown, low: number, high: number, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(v, low), high) : or);
-  const one = <T extends string>(v: unknown, list: readonly T[], or: T): T => (list.includes(v as T) ? (v as T) : or);
-  const month = Math.round(within(d.sun?.month, 1, 12, base.sun.month));
+  const all = (value: unknown, kinds: [string, string][], or: Finish): Record<string, Finish> => Object.fromEntries(Object.entries((value ?? {}) as object).map(([name, entry]) => [name, finish(entry, kinds, or)]));
+  const within = (value: unknown, low: number, high: number, or: number): number => (typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, low), high) : or);
+  const one = <T extends string>(value: unknown, list: readonly T[], or: T): T => (list.includes(value as T) ? (value as T) : or);
+  const month = Math.round(within(raw.sun?.month, 1, 12, base.sun.month));
 
   return {
-    walls: all(d.walls, WALL_FINISHES, { kind: 'paint', color: '#f4f1ea' }),
-    floors: all(d.floors, FLOOR_FINISHES, { kind: 'parquet', color: NATURAL.parquet }),
-    facade: finish(d.facade, WALL_FINISHES, base.facade),
-    frames: isColor(d.frames) ? d.frames : base.frames,
-    doors: isColor(d.doors) ? d.doors : base.doors,
-    ground: finish(d.ground, FLOOR_FINISHES, base.ground),
-    roof: { kind: one(current(FINISHES, d.roof?.kind), ROOFS.map(([k]) => k), base.roof.kind), tile: one(current(FINISHES, d.roof?.tile), TILES.map(([k]) => k), base.roof.tile), color: isColor(d.roof?.color) ? d.roof.color : base.roof.color, pitch: within(d.roof?.pitch, 5, 100, base.roof.pitch), eave: within(d.roof?.eave, 0, 150, base.roof.eave), ridge: one(d.roof?.ridge, ['auto', 'x', 'y'] as const, base.roof.ridge) },
-    sun: { north: within(d.sun?.north, -360, 360, base.sun.north), latitude: within(d.sun?.latitude, -66, 66, base.sun.latitude), month, day: Math.round(within(d.sun?.day, 1, monthDays(month), base.sun.day)), hour: within(d.sun?.hour, 0, 24, base.sun.hour) },
+    walls: all(raw.walls, WALL_FINISHES, { kind: 'paint', color: '#f4f1ea' }),
+    floors: all(raw.floors, FLOOR_FINISHES, { kind: 'parquet', color: NATURAL.parquet }),
+    facade: finish(raw.facade, WALL_FINISHES, base.facade),
+    frames: isColor(raw.frames) ? raw.frames : base.frames,
+    doors: isColor(raw.doors) ? raw.doors : base.doors,
+    ground: finish(raw.ground, FLOOR_FINISHES, base.ground),
+    roof: { kind: one(current(FINISHES, raw.roof?.kind), ROOFS.map(([roofKind]) => roofKind), base.roof.kind), tile: one(current(FINISHES, raw.roof?.tile), TILES.map(([name]) => name), base.roof.tile), color: isColor(raw.roof?.color) ? raw.roof.color : base.roof.color, pitch: within(raw.roof?.pitch, 5, 100, base.roof.pitch), eave: within(raw.roof?.eave, 0, 150, base.roof.eave), ridge: one(raw.roof?.ridge, ['auto', 'x', 'y'] as const, base.roof.ridge) },
+    sun: { north: within(raw.sun?.north, -360, 360, base.sun.north), latitude: within(raw.sun?.latitude, -66, 66, base.sun.latitude), month, day: Math.round(within(raw.sun?.day, 1, monthDays(month), base.sun.day)), hour: within(raw.sun?.hour, 0, 24, base.sun.hour) },
   };
 }
 
 const RAD = Math.PI / 180;
 export const monthDays = (month: number): number => new Date(2025, month, 0).getDate();
 
-function declination(s: Sun): number {
-  const n = Array.from({ length: s.month - 1 }, (_, k) => monthDays(k + 1)).reduce((a, b) => a + b, 0) + s.day;
+function declination(sun: Sun): number {
+  const elapsed = Array.from({ length: sun.month - 1 }, (_, index) => monthDays(index + 1)).reduce((total, days) => total + days, 0) + sun.day;
 
   // Cooper's formula, good to about half a degree.
-  return 23.45 * RAD * Math.sin((2 * Math.PI * (284 + n)) / 365);
+  return 23.45 * RAD * Math.sin((2 * Math.PI * (284 + elapsed)) / 365);
 }
 
 /** Height above the horizon and bearing from north, clockwise, in degrees. */
-export function sunAt(s: Sun, hour = s.hour): { altitude: number; azimuth: number } {
-  const d = declination(s);
-  const f = s.latitude * RAD;
-  const h = (hour - 12) * 15 * RAD;
-  const altitude = Math.asin(Math.sin(f) * Math.sin(d) + Math.cos(f) * Math.cos(d) * Math.cos(h));
-  const azimuth = Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(f) - Math.tan(d) * Math.cos(f)) + Math.PI;
+export function sunAt(sun: Sun, hour = sun.hour): { altitude: number; azimuth: number } {
+  const tilt = declination(sun);
+  const latitude = sun.latitude * RAD;
+  const angle = (hour - 12) * 15 * RAD;
+  const altitude = Math.asin(Math.sin(latitude) * Math.sin(tilt) + Math.cos(latitude) * Math.cos(tilt) * Math.cos(angle));
+  const azimuth = Math.atan2(Math.sin(angle), Math.cos(angle) * Math.sin(latitude) - Math.tan(tilt) * Math.cos(latitude)) + Math.PI;
 
   return { altitude: altitude / RAD, azimuth: ((azimuth / RAD) % 360 + 360) % 360 };
 }
 
 /** Solar time of sunrise and sunset. */
-export function daylight(s: Sun): [number, number] {
-  const c = Math.min(Math.max(-Math.tan(s.latitude * RAD) * Math.tan(declination(s)), -1), 1);
-  const half = Math.acos(c) / RAD / 15;
+export function daylight(sun: Sun): [number, number] {
+  const cosine = Math.min(Math.max(-Math.tan(sun.latitude * RAD) * Math.tan(declination(sun)), -1), 1);
+  const half = Math.acos(cosine) / RAD / 15;
 
   return [12 - half, 12 + half];
 }
 
 /** Towards the sun: x and y of the plan, and height. */
-export function sunVector(s: Sun, hour = s.hour): [number, number, number] {
-  const { altitude, azimuth } = sunAt(s, hour);
-  const a = (azimuth + s.north) * RAD;
+export function sunVector(sun: Sun, hour = sun.hour): [number, number, number] {
+  const { altitude, azimuth } = sunAt(sun, hour);
+  const bearing = (azimuth + sun.north) * RAD;
   const flat = Math.cos(altitude * RAD);
 
-  return [Math.sin(a) * flat, -Math.cos(a) * flat, Math.sin(altitude * RAD)];
+  return [Math.sin(bearing) * flat, -Math.cos(bearing) * flat, Math.sin(altitude * RAD)];
 }
 
 /** Hours of direct sun that day on a wall that faces (nx, ny) on the plan, with nothing in front of it. */
-export function sunHours(s: Sun, nx: number, ny: number): number {
+export function sunHours(sun: Sun, nx: number, ny: number): number {
   const step = 0.1;
   let hours = 0;
 
-  for (let h = 0; h < 24; h += step) {
-    const [x, y, z] = sunVector(s, h);
+  for (let hour = 0; hour < 24; hour += step) {
+    const [x, y, z] = sunVector(sun, hour);
 
     if (z > 0 && x * nx + y * ny > 0.001) {
       hours += step;

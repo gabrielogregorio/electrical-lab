@@ -4,19 +4,19 @@ const pictures = new Map<string, string>();
 const listeners = new Set<() => void>();
 let asked = false;
 
-function subscribe(f: () => void): () => void {
-  listeners.add(f);
+function subscribe(notify: () => void): () => void {
+  listeners.add(notify);
 
   if (!asked) {
     asked = true;
     // Without WebGL the menu simply stays with the names.
     void import('./thumbs').then(({ drawThumbs }) => drawThumbs((batch) => {
       batch.forEach(([name, url]) => pictures.set(name, url));
-      listeners.forEach((g) => g());
+      listeners.forEach((listener) => listener());
     })).catch(() => undefined);
   }
 
-  return () => listeners.delete(f);
+  return () => listeners.delete(notify);
 }
 
 export function ModelIcon({ name }: { name: string }): React.ReactNode {

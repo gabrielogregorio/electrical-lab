@@ -15,27 +15,27 @@ export interface Face {
   to: number;
 }
 
-const alongWall = (w: Wall, [x, y]: Point): [number, number] => {
-  const len = wallLength(w);
-  const [ux, uy] = [(w.x2 - w.x1) / len, (w.y2 - w.y1) / len];
+const alongWall = (wall: Wall, [x, y]: Point): [number, number] => {
+  const len = wallLength(wall);
+  const [ux, uy] = [(wall.x2 - wall.x1) / len, (wall.y2 - wall.y1) / len];
 
-  return [(x - w.x1) * ux + (y - w.y1) * uy, (y - w.y1) * ux - (x - w.x1) * uy];
+  return [(x - wall.x1) * ux + (y - wall.y1) * uy, (y - wall.y1) * ux - (x - wall.x1) * uy];
 };
 
 /** Every visible wall face. What no room sees belongs to the outside. */
 export function wallFaces(doc: Pick<HouseDoc, 'walls'>, rooms: Room[]): Face[] {
   const faces: Face[] = [];
-  const byId = new Map(doc.walls.map((w) => [w.id, w]));
+  const byId = new Map(doc.walls.map((wall) => [wall.id, wall]));
 
   for (const room of rooms) {
-    room.polygon.forEach((p, k) => {
-      const wall = byId.get(room.sides[k])!;
-      const [a, off] = alongWall(wall, p);
-      const [b] = alongWall(wall, room.polygon[(k + 1) % room.polygon.length]);
+    room.polygon.forEach((point, index) => {
+      const wall = byId.get(room.sides[index])!;
+      const [start, off] = alongWall(wall, point);
+      const [end] = alongWall(wall, room.polygon[(index + 1) % room.polygon.length]);
       const side = off >= 0 ? 1 : -1;
 
-      if (Math.abs(b - a) > 1) {
-        faces.push({ key: faceKey(wall.id, side, room.id), wall, side, room, from: Math.min(a, b), to: Math.max(a, b) });
+      if (Math.abs(end - start) > 1) {
+        faces.push({ key: faceKey(wall.id, side, room.id), wall, side, room, from: Math.min(start, end), to: Math.max(start, end) });
       }
     });
   }
@@ -44,16 +44,16 @@ export function wallFaces(doc: Pick<HouseDoc, 'walls'>, rooms: Room[]): Face[] {
     const len = wallLength(wall);
 
     for (const side of [1, -1] as const) {
-      const seen = faces.filter((f) => f.room && f.wall === wall && f.side === side).sort((a, b) => a.from - b.from);
+      const seen = faces.filter((face) => face.room && face.wall === wall && face.side === side).sort((left, right) => left.from - right.from);
       let at = 0;
 
-      for (const f of [...seen, { from: len, to: len }]) {
+      for (const stretch of [...seen, { from: len, to: len }]) {
         // Less than this is only the end hidden inside the wall it meets.
-        if (f.from - at > 16) {
-          faces.push({ key: faceKey(wall.id, side, ''), wall, side, room: null, from: at, to: f.from });
+        if (stretch.from - at > 16) {
+          faces.push({ key: faceKey(wall.id, side, ''), wall, side, room: null, from: at, to: stretch.from });
         }
 
-        at = Math.max(at, f.to);
+        at = Math.max(at, stretch.to);
       }
     }
   }
@@ -67,77 +67,77 @@ export type Rect = [x0: number, y0: number, x1: number, y1: number];
 export interface Grid {
   xs: number[];
   ys: number[];
-  on: (i: number, j: number) => boolean;
+  on: (column: number, row: number) => boolean;
 }
 
 type Cover = { xs: number[]; ys: number[]; has: (x: number, y: number) => boolean };
 
 /** Area under a roof on one floor: rooms and the walls around them, without open-air areas. */
 export function footprint(doc: Pick<HouseDoc, 'walls'>, rooms: Room[], floor: number): Cover {
-  const polygons = rooms.filter((r) => r.floor === floor && r.use !== 'outdoor');
-  const byId = new Map(doc.walls.map((w) => [w.id, w]));
+  const polygons = rooms.filter((room) => room.floor === floor && room.use !== 'outdoor');
+  const byId = new Map(doc.walls.map((wall) => [wall.id, wall]));
   const rects: Rect[] = [];
 
-  for (const r of polygons) {
-    const n = r.polygon.length;
-    r.polygon.forEach((p, k) => {
-      const q = r.polygon[(k + 1) % n];
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-      const d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
-      const thick = byId.get(r.sides[k])!.thick;
-      const [before, after] = [byId.get(r.sides[(k + n - 1) % n])!.thick, byId.get(r.sides[(k + 1) % n])!.thick];
-      const xs = [p[0] - d[0] * before, q[0] + d[0] * after, p[0] + d[1] * thick - d[0] * before];
-      const ys = [p[1] - d[1] * before, q[1] + d[1] * after, p[1] - d[0] * thick - d[1] * before];
+  for (const room of polygons) {
+    const length = room.polygon.length;
+    room.polygon.forEach((otherPoint, index) => {
+      const point = room.polygon[(index + 1) % length];
+      const len = Math.hypot(point[0] - otherPoint[0], point[1] - otherPoint[1]) || 1;
+      const direction = [(point[0] - otherPoint[0]) / len, (point[1] - otherPoint[1]) / len];
+      const thick = byId.get(room.sides[index])!.thick;
+      const [before, after] = [byId.get(room.sides[(index + length - 1) % length])!.thick, byId.get(room.sides[(index + 1) % length])!.thick];
+      const xs = [otherPoint[0] - direction[0] * before, point[0] + direction[0] * after, otherPoint[0] + direction[1] * thick - direction[0] * before];
+      const ys = [otherPoint[1] - direction[1] * before, point[1] + direction[1] * after, otherPoint[1] - direction[0] * thick - direction[1] * before];
       rects.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
     });
   }
 
   return {
-    xs: [...rects.flatMap((r) => [r[0], r[2]]), ...polygons.flatMap((r) => r.polygon.map((p) => p[0]))],
-    ys: [...rects.flatMap((r) => [r[1], r[3]]), ...polygons.flatMap((r) => r.polygon.map((p) => p[1]))],
-    has: (x, y) => rects.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3]) || polygons.some((r) => inside(r.polygon, x, y)),
+    xs: [...rects.flatMap((rect) => [rect[0], rect[2]]), ...polygons.flatMap((room) => room.polygon.map((point) => point[0]))],
+    ys: [...rects.flatMap((rect) => [rect[1], rect[3]]), ...polygons.flatMap((room) => room.polygon.map((point) => point[1]))],
+    has: (x, y) => rects.some((rect) => x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3]) || polygons.some((room) => inside(room.polygon, x, y)),
   };
 }
 
-const lines = (v: number[]): number[] => [...v].sort((a, b) => a - b).filter((q, k, all) => k === 0 || q - all[k - 1] > 0.6);
+const lines = (values: number[]): number[] => [...values].sort((left, right) => left - right).filter((value, index, all) => index === 0 || value - all[index - 1] > 0.6);
 
 export function makeGrid(parts: { xs: number[]; ys: number[] }[], has: (x: number, y: number) => boolean): Grid {
-  const xs = lines(parts.flatMap((p) => p.xs));
-  const ys = lines(parts.flatMap((p) => p.ys));
-  const cells = xs.slice(1).map((x, i) => ys.slice(1).map((y, j) => has((x + xs[i]) / 2, (y + ys[j]) / 2)));
+  const xs = lines(parts.flatMap((part) => part.xs));
+  const ys = lines(parts.flatMap((part) => part.ys));
+  const cells = xs.slice(1).map((x, position) => ys.slice(1).map((y, index) => has((x + xs[position]) / 2, (y + ys[index]) / 2)));
 
-  return { xs, ys, on: (i, j) => cells[i]?.[j] ?? false };
+  return { xs, ys, on: (column, row) => cells[column]?.[row] ?? false };
 }
 
 /** Rectangles without overlap that fill the grid. */
-export function tiles(g: Grid): Rect[] {
+export function tiles(grid: Grid): Rect[] {
   const used = new Set<string>();
   const out: Rect[] = [];
-  const free = (i: number, j: number): boolean => g.on(i, j) && !used.has(`${i},${j}`);
+  const free = (column: number, row: number): boolean => grid.on(column, row) && !used.has(`${column},${row}`);
 
-  for (let i = 0; i < g.xs.length - 1; i += 1) {
-    for (let j = 0; j < g.ys.length - 1; j += 1) {
-      if (free(i, j)) {
-        let v = j;
+  for (let col = 0; col < grid.xs.length - 1; col += 1) {
+    for (let inner = 0; inner < grid.ys.length - 1; inner += 1) {
+      if (free(col, inner)) {
+        let bottom = inner;
 
-        while (free(i, v + 1)) {
-          v += 1;
+        while (free(col, bottom + 1)) {
+          bottom += 1;
         }
 
-        let u = i;
-        const column = (c: number): boolean => Array.from({ length: v - j + 1 }, (_, k) => free(c, j + k)).every(Boolean);
+        let right = col;
+        const column = (along: number): boolean => Array.from({ length: bottom - inner + 1 }, (_, index) => free(along, inner + index)).every(Boolean);
 
-        while (column(u + 1)) {
-          u += 1;
+        while (column(right + 1)) {
+          right += 1;
         }
 
-        for (let a = i; a <= u; a += 1) {
-          for (let b = j; b <= v; b += 1) {
-            used.add(`${a},${b}`);
+        for (let along = col; along <= right; along += 1) {
+          for (let row = inner; row <= bottom; row += 1) {
+            used.add(`${along},${row}`);
           }
         }
 
-        out.push([g.xs[i], g.ys[j], g.xs[u + 1], g.ys[v + 1]]);
+        out.push([grid.xs[col], grid.ys[inner], grid.xs[right + 1], grid.ys[bottom + 1]]);
       }
     }
   }
@@ -146,39 +146,39 @@ export function tiles(g: Grid): Rect[] {
 }
 
 /** Rectangles that cannot grow without leaving the grid. The hips of a roof are the upper envelope of theirs. */
-export function largestRects(g: Grid, least = 60): Rect[] {
-  const [n, m] = [g.xs.length - 1, g.ys.length - 1];
+export function largestRects(grid: Grid, least = 60): Rect[] {
+  const [columns, rows] = [grid.xs.length - 1, grid.ys.length - 1];
 
-  if (n < 1 || m < 1) {
+  if (columns < 1 || rows < 1) {
     return [];
   }
 
-  const sum = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  const sum = Array.from({ length: columns + 1 }, () => new Array<number>(rows + 1).fill(0));
 
-  for (let i = 0; i < n; i += 1) {
-    for (let j = 0; j < m; j += 1) {
-      sum[i + 1][j + 1] = sum[i][j + 1] + sum[i + 1][j] - sum[i][j] + (g.on(i, j) ? 1 : 0);
+  for (let inner = 0; inner < columns; inner += 1) {
+    for (let index = 0; index < rows; index += 1) {
+      sum[inner + 1][index + 1] = sum[inner][index + 1] + sum[inner + 1][index] - sum[inner][index] + (grid.on(inner, index) ? 1 : 0);
     }
   }
 
-  const full = (a: number, b: number, c: number, d: number): boolean => a >= 0 && b >= 0 && c <= n && d <= m && sum[c][d] - sum[a][d] - sum[c][b] + sum[a][b] === (c - a) * (d - b);
+  const full = (left: number, top: number, right: number, bottom: number): boolean => left >= 0 && top >= 0 && right <= columns && bottom <= rows && sum[right][bottom] - sum[left][bottom] - sum[right][top] + sum[left][top] === (right - left) * (bottom - top);
   const out: Rect[] = [];
 
-  for (let a = 0; a < n; a += 1) {
-    for (let c = a + 1; c <= n; c += 1) {
-      for (let b = 0; b < m; b += 1) {
-        if (!full(a, b, c, b + 1) || full(a, b - 1, c, b + 1)) {
+  for (let left = 0; left < columns; left += 1) {
+    for (let right = left + 1; right <= columns; right += 1) {
+      for (let top = 0; top < rows; top += 1) {
+        if (!full(left, top, right, top + 1) || full(left, top - 1, right, top + 1)) {
           continue;
         }
 
-        let d = b + 1;
+        let bottom = top + 1;
 
-        while (full(a, b, c, d + 1)) {
-          d += 1;
+        while (full(left, top, right, bottom + 1)) {
+          bottom += 1;
         }
 
-        if (!full(a - 1, b, c, d) && !full(a, b, c + 1, d) && g.xs[c] - g.xs[a] >= least && g.ys[d] - g.ys[b] >= least) {
-          out.push([g.xs[a], g.ys[b], g.xs[c], g.ys[d]]);
+        if (!full(left - 1, top, right, bottom) && !full(left, top, right + 1, bottom) && grid.xs[right] - grid.xs[left] >= least && grid.ys[bottom] - grid.ys[top] >= least) {
+          out.push([grid.xs[left], grid.ys[top], grid.xs[right], grid.ys[bottom]]);
         }
       }
     }
@@ -195,121 +195,121 @@ export interface Edge {
 }
 
 /** Outline of the covered area, one piece per straight run. */
-export function outline(g: Grid): Edge[] {
+export function outline(grid: Grid): Edge[] {
   const out: Edge[] = [];
-  const scan = (n: number, m: number, on: (i: number, j: number) => boolean, make: (i: number, from: number, to: number, side: number) => Edge): void => {
-    for (let i = 0; i <= n; i += 1) {
+  const scan = (outerCount: number, steps: number, on: (column: number, row: number) => boolean, make: (column: number, from: number, to: number, side: number) => Edge): void => {
+    for (let inner = 0; inner <= outerCount; inner += 1) {
       let start = 0;
       let kind = 0;
 
-      for (let j = 0; j <= m; j += 1) {
-        const next = j < m ? Number(on(i, j)) - Number(on(i - 1, j)) : 0;
+      for (let index = 0; index <= steps; index += 1) {
+        const next = index < steps ? Number(on(inner, index)) - Number(on(inner - 1, index)) : 0;
 
         if (next !== kind) {
           if (kind !== 0) {
-            out.push(make(i, start, j, kind));
+            out.push(make(inner, start, index, kind));
           }
 
-          start = j;
+          start = index;
           kind = next;
         }
       }
     }
   };
-  const [n, m] = [g.xs.length - 1, g.ys.length - 1];
-  scan(n, m, g.on, (i, from, to, side) => ({ a: [g.xs[i], g.ys[from]], b: [g.xs[i], g.ys[to]], inward: [side, 0] }));
-  scan(m, n, (j, i) => g.on(i, j), (j, from, to, side) => ({ a: [g.xs[from], g.ys[j]], b: [g.xs[to], g.ys[j]], inward: [0, side] }));
+  const [columns, rows] = [grid.xs.length - 1, grid.ys.length - 1];
+  scan(columns, rows, grid.on, (column, from, to, side) => ({ a: [grid.xs[column], grid.ys[from]], b: [grid.xs[column], grid.ys[to]], inward: [side, 0] }));
+  scan(rows, columns, (row, column) => grid.on(column, row), (row, from, to, side) => ({ a: [grid.xs[from], grid.ys[row]], b: [grid.xs[to], grid.ys[row]], inward: [0, side] }));
 
   return out;
 }
 
 export type Vertex = [x: number, y: number, h: number];
 
-const alongX = (r: Rect, roof: Roof): boolean => (roof.ridge === 'auto' ? r[2] - r[0] >= r[3] - r[1] : roof.ridge === 'x');
+const alongX = (rect: Rect, roof: Roof): boolean => (roof.ridge === 'auto' ? rect[2] - rect[0] >= rect[3] - rect[1] : roof.ridge === 'x');
 
 /** Height of a pitched roof over a point, measured from the top of the walls. */
 export function roofHeight(rects: Rect[], roof: Roof, x: number, y: number): number {
-  const s = roof.pitch / 100;
-  const low = [Math.min(...rects.map((r) => r[0])), Math.min(...rects.map((r) => r[1]))];
+  const slope = roof.pitch / 100;
+  const low = [Math.min(...rects.map((rect) => rect[0])), Math.min(...rects.map((rect) => rect[1]))];
 
-  return Math.max(0, ...rects.filter((r) => x >= r[0] - 0.7 && x <= r[2] + 0.7 && y >= r[1] - 0.7 && y <= r[3] + 0.7).map((r) => {
-    const dx = Math.min(x - r[0], r[2] - x);
-    const dy = Math.min(y - r[1], r[3] - y);
+  return Math.max(0, ...rects.filter((rect) => x >= rect[0] - 0.7 && x <= rect[2] + 0.7 && y >= rect[1] - 0.7 && y <= rect[3] + 0.7).map((rect) => {
+    const dx = Math.min(x - rect[0], rect[2] - x);
+    const dy = Math.min(y - rect[1], rect[3] - y);
 
     if (roof.kind === 'shed') {
-      return s * (roof.ridge === 'x' ? y - low[1] : x - low[0]);
+      return slope * (roof.ridge === 'x' ? y - low[1] : x - low[0]);
     }
 
-    return s * (roof.kind === 'hip' ? Math.min(dx, dy) : alongX(r, roof) ? dy : dx);
+    return slope * (roof.kind === 'hip' ? Math.min(dx, dy) : alongX(rect, roof) ? dy : dx);
   }));
 }
 
-export function slopes(r: Rect, rects: Rect[], roof: Roof): Vertex[][] {
-  const s = roof.pitch / 100;
-  const o = roof.eave;
-  const [x0, y0, x1, y1] = [r[0] - o, r[1] - o, r[2] + o, r[3] + o];
+export function slopes(otherRect: Rect, rects: Rect[], roof: Roof): Vertex[][] {
+  const slope = roof.pitch / 100;
+  const overhang = roof.eave;
+  const [x0, y0, x1, y1] = [otherRect[0] - overhang, otherRect[1] - overhang, otherRect[2] + overhang, otherRect[3] + overhang];
 
   if (roof.kind === 'shed') {
-    const low = [Math.min(...rects.map((q) => q[0])), Math.min(...rects.map((q) => q[1]))];
-    const h = (x: number, y: number): Vertex => [x, y, s * (roof.ridge === 'x' ? y - low[1] : x - low[0])];
+    const low = [Math.min(...rects.map((rect) => rect[0])), Math.min(...rects.map((rect) => rect[1]))];
+    const corner = (x: number, y: number): Vertex => [x, y, slope * (roof.ridge === 'x' ? y - low[1] : x - low[0])];
 
-    return [[h(x0, y0), h(x1, y0), h(x1, y1), h(x0, y1)]];
+    return [[corner(x0, y0), corner(x1, y0), corner(x1, y1), corner(x0, y1)]];
   }
 
-  const flat = roof.kind === 'hip' ? r[2] - r[0] >= r[3] - r[1] : alongX(r, roof);
+  const flat = roof.kind === 'hip' ? otherRect[2] - otherRect[0] >= otherRect[3] - otherRect[1] : alongX(otherRect, roof);
   // Worked out with the ridge along the first axis, then swapped if needed.
   const [a0, b0, a1, b1] = flat ? [x0, y0, x1, y1] : [y0, x0, y1, x1];
-  const put = (a: number, b: number, h: number): Vertex => (flat ? [a, b, h] : [b, a, h]);
+  const put = (along: number, across: number, height: number): Vertex => (flat ? [along, across, height] : [across, along, height]);
   const half = (b1 - b0) / 2;
   const mid = (b0 + b1) / 2;
-  const [eave, top] = [-s * o, s * (half - o)];
+  const [eave, top] = [-slope * overhang, slope * (half - overhang)];
   const cut = roof.kind === 'hip' ? half : 0;
-  const [p, q] = [put(a0 + cut, mid, top), put(a1 - cut, mid, top)];
-  const faces = [[put(a0, b0, eave), put(a1, b0, eave), q, p], [put(a1, b1, eave), put(a0, b1, eave), p, q]];
+  const [vertex, otherVertex] = [put(a0 + cut, mid, top), put(a1 - cut, mid, top)];
+  const faces = [[put(a0, b0, eave), put(a1, b0, eave), otherVertex, vertex], [put(a1, b1, eave), put(a0, b1, eave), vertex, otherVertex]];
 
   if (cut > 0) {
-    faces.push([put(a0, b1, eave), put(a0, b0, eave), p], [put(a1, b0, eave), put(a1, b1, eave), q]);
+    faces.push([put(a0, b1, eave), put(a0, b0, eave), vertex], [put(a1, b0, eave), put(a1, b1, eave), otherVertex]);
   }
 
   return faces;
 }
 
 /** Only straight angles can carry a pitched roof here. */
-export const square = (doc: Pick<HouseDoc, 'walls'>): boolean => doc.walls.every((w) => Math.abs(w.x1 - w.x2) < 0.5 || Math.abs(w.y1 - w.y2) < 0.5);
+export const square = (doc: Pick<HouseDoc, 'walls'>): boolean => doc.walls.every((wall) => Math.abs(wall.x1 - wall.x2) < 0.5 || Math.abs(wall.y1 - wall.y2) < 0.5);
 
 /** Plan rectangle taken by an item, for quarter turns. */
-export function itemRect(i: Pick<Item, 'type' | 'x' | 'y' | 'turn'>): Rect {
-  const k = ITEMS[i.type];
-  const [w, d] = Math.round(i.turn / 90) % 2 === 0 ? [k.w, k.d] : [k.d, k.w];
+export function itemRect(item: Pick<Item, 'type' | 'x' | 'y' | 'turn'>): Rect {
+  const kind = ITEMS[item.type];
+  const [width, depth] = Math.round(item.turn / 90) % 2 === 0 ? [kind.w, kind.d] : [kind.d, kind.w];
 
-  return [i.x - w / 2, i.y - d / 2, i.x + w / 2, i.y + d / 2];
+  return [item.x - width / 2, item.y - depth / 2, item.x + width / 2, item.y + depth / 2];
 }
 
 /** Pushes something dropped close to a wall against it. Pictures also turn their back to it. */
-export function lean<T extends Pick<Item, 'type' | 'x' | 'y' | 'turn'>>(i: T, walls: Wall[]): T {
-  const next = { ...i };
+export function lean<T extends Pick<Item, 'type' | 'x' | 'y' | 'turn'>>(item: T, walls: Wall[]): T {
+  const next = { ...item };
 
-  for (const w of walls) {
-    const len = wallLength(w);
+  for (const wall of walls) {
+    const len = wallLength(wall);
 
     if (len < 1) {
       continue;
     }
 
-    const [at, off] = alongWall(w, [next.x, next.y]);
+    const [at, off] = alongWall(wall, [next.x, next.y]);
     const side = off >= 0 ? 1 : -1;
-    const [nx, ny] = [(-(w.y2 - w.y1) / len) * side, ((w.x2 - w.x1) / len) * side];
+    const [nx, ny] = [(-(wall.y2 - wall.y1) / len) * side, ((wall.x2 - wall.x1) / len) * side];
     const axis = Math.abs(nx) > 0.999 ? 0 : Math.abs(ny) > 0.999 ? 1 : -1;
 
     if (axis < 0 || at < 0 || at > len) {
       continue;
     }
 
-    const picture = ITEMS[i.type].onWall === true;
+    const picture = ITEMS[item.type].onWall === true;
     const turn = picture ? (Math.round((Math.atan2(-nx, ny) * 180) / Math.PI) + 360) % 360 : next.turn;
     const box = itemRect({ ...next, turn });
     const reach = axis === 0 ? (box[2] - box[0]) / 2 : (box[3] - box[1]) / 2;
-    const gap = Math.abs(off) - w.thick / 2 - reach;
+    const gap = Math.abs(off) - wall.thick / 2 - reach;
 
     if (Math.abs(gap) < (picture ? 60 : 18)) {
       next.x -= nx * gap;
@@ -321,4 +321,4 @@ export function lean<T extends Pick<Item, 'type' | 'x' | 'y' | 'turn'>>(i: T, wa
   return next;
 }
 
-export const useOf = (f: Face): RoomUse | null => f.room?.use ?? null;
+export const useOf = (face: Face): RoomUse | null => face.room?.use ?? null;

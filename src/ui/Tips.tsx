@@ -24,15 +24,15 @@ export function Tips(): React.ReactNode {
       box.textContent = el.getAttribute('data-tip');
       // The top layer puts it above open dialogs too.
       box.showPopover();
-      const r = el.getBoundingClientRect();
-      const w = box.offsetWidth;
-      const h = box.offsetHeight;
-      const under = r.bottom + 8 + h < window.innerHeight;
-      box.style.left = `${Math.min(Math.max(r.left + r.width / 2 - w / 2, 8), window.innerWidth - w - 8)}px`;
-      box.style.top = `${under ? r.bottom + 8 : Math.max(r.top - h - 8, 8)}px`;
+      const bounds = el.getBoundingClientRect();
+      const offsetWidth = box.offsetWidth;
+      const offsetHeight = box.offsetHeight;
+      const under = bounds.bottom + 8 + offsetHeight < window.innerHeight;
+      box.style.left = `${Math.min(Math.max(bounds.left + bounds.width / 2 - offsetWidth / 2, 8), window.innerWidth - offsetWidth - 8)}px`;
+      box.style.top = `${under ? bounds.bottom + 8 : Math.max(bounds.top - offsetHeight - 8, 8)}px`;
     };
-    const enter = (e: Event): void => {
-      const el = (e.target as Element).closest?.('[data-tip]') ?? null;
+    const enter = (event: Event): void => {
+      const el = (event.target as Element).closest?.('[data-tip]') ?? null;
 
       if (el !== owner) {
         hide();
@@ -43,8 +43,8 @@ export function Tips(): React.ReactNode {
         }
       }
     };
-    const key = (e: KeyboardEvent): void => {
-      if (e.key !== 'Tab') {
+    const key = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab') {
         hide();
       }
     };

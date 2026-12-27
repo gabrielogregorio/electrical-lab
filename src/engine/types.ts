@@ -27,9 +27,9 @@ export class SimulationError extends Error {
 }
 
 export function num(props: Props, key: string, fallback: number): number {
-  const v = Number(props[key]);
+  const parsed = Number(props[key]);
 
-  return props[key] === undefined || props[key] === '' || !Number.isFinite(v) ? fallback : v;
+  return props[key] === undefined || props[key] === '' || !Number.isFinite(parsed) ? fallback : parsed;
 }
 
 export function bool(props: Props, key: string): boolean {

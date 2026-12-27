@@ -2,21 +2,21 @@ import { expect, it } from 'vitest';
 import { Simulator } from '../src/engine/simulator';
 import { netlist, type Row } from './helpers';
 
-function mesh(side: number, extra: (k: number) => Row[]): Row[] {
-  const at = (r: number, c: number): number => 1 + r * side + c;
+function mesh(side: number, extra: (index: number) => Row[]): Row[] {
+  const at = (row: number, circuit: number): number => 1 + row * side + circuit;
   const rows: Row[] = [['V', 'vac', [1, 0], { amp: 5, freq: 60 }]];
 
-  for (let r = 0; r < side; r += 1) {
-    for (let c = 0; c < side; c += 1) {
-      if (c + 1 < side) {
-        rows.push([`H${r}_${c}`, 'resistor', [at(r, c), at(r, c + 1)], { r: 1e3 }]);
+  for (let row = 0; row < side; row += 1) {
+    for (let circuit = 0; circuit < side; circuit += 1) {
+      if (circuit + 1 < side) {
+        rows.push([`H${row}_${circuit}`, 'resistor', [at(row, circuit), at(row, circuit + 1)], { r: 1e3 }]);
       }
 
-      if (r + 1 < side) {
-        rows.push([`W${r}_${c}`, 'resistor', [at(r, c), at(r + 1, c)], { r: 1e3 }]);
+      if (row + 1 < side) {
+        rows.push([`W${row}_${circuit}`, 'resistor', [at(row, circuit), at(row + 1, circuit)], { r: 1e3 }]);
       }
 
-      rows.push(...extra(at(r, c)));
+      rows.push(...extra(at(row, circuit)));
     }
   }
 
@@ -33,7 +33,7 @@ function report(name: string, sim: Simulator, build: number, seconds: number): v
 for (const side of [20, 50, 100]) {
   it(`RC mesh ${side}x${side}`, () => {
     const t0 = performance.now();
-    const sim = new Simulator(netlist(mesh(side, (k) => [[`C${k}`, 'capacitor', [k, 0], { c: 1e-8 }]])));
+    const sim = new Simulator(netlist(mesh(side, (index) => [[`C${index}`, 'capacitor', [index, 0], { c: 1e-8 }]])));
     report(`malha RC ${side}x${side}`, sim, performance.now() - t0, 1 / 60);
     expect(sim.time).toBeGreaterThan(0.016);
   });
@@ -41,7 +41,7 @@ for (const side of [20, 50, 100]) {
 
 it('diode mesh 40x40', () => {
   const t0 = performance.now();
-  const sim = new Simulator(netlist(mesh(40, (k) => [[`D${k}`, 'diode', [k, 0]]])));
+  const sim = new Simulator(netlist(mesh(40, (index) => [[`D${index}`, 'diode', [index, 0]]])));
   report('malha com 1600 diodos', sim, performance.now() - t0, 1 / 60);
   expect(sim.time).toBeGreaterThan(0.016);
 });
@@ -50,9 +50,9 @@ it('10 thousand flip-flops', () => {
   const rows: Row[] = [['K', 'clock', [0], { freq: 1e4 }], ['D', 'logicin', [1], { on: true }], ['Z', 'logicin', [2], { on: false }]];
   let from = 1;
 
-  for (let k = 0; k < 10000; k += 1) {
-    rows.push([`F${k}`, 'tff', [from, 0, 2, 3 + 2 * k, 4 + 2 * k]]);
-    from = k % 50 === 49 ? 1 : 3 + 2 * k;
+  for (let index = 0; index < 10000; index += 1) {
+    rows.push([`F${index}`, 'tff', [from, 0, 2, 3 + 2 * index, 4 + 2 * index]]);
+    from = index % 50 === 49 ? 1 : 3 + 2 * index;
   }
 
   const t0 = performance.now();

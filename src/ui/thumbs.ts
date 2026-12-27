@@ -17,13 +17,13 @@ export async function drawThumbs(done: (pictures: [string, string][]) => void): 
   scene.add(sun);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
   const jobs: [string, () => THREE.Object3D][] = [
-    ...APPLIANCES.map((a): [string, () => THREE.Object3D] => [a.name, () => applianceModel(newDevice('appliance', a), '#a8499c')]),
-    ...Object.entries(ITEMS).map(([type, k]): [string, () => THREE.Object3D] => [type, () => itemModel({ id: '', type, name: '', x: 0, y: 0, turn: 0, floor: 0, watts: k.watts, plug: '', on: true }, 280)]),
+    ...APPLIANCES.map((appliance): [string, () => THREE.Object3D] => [appliance.name, () => applianceModel(newDevice('appliance', appliance), '#a8499c')]),
+    ...Object.entries(ITEMS).map(([type, kind]): [string, () => THREE.Object3D] => [type, () => itemModel({ id: '', type, name: '', x: 0, y: 0, turn: 0, floor: 0, watts: kind.watts, plug: '', on: true }, 280)]),
   ];
 
   try {
-    for (let k = 0; k < jobs.length; k += 6) {
-      const batch = jobs.slice(k, k + 6).map(([name, make]): [string, string] => {
+    for (let inner = 0; inner < jobs.length; inner += 6) {
+      const batch = jobs.slice(inner, inner + 6).map(([name, make]): [string, string] => {
         const model = make();
         scene.add(model);
         const ball = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
@@ -32,13 +32,13 @@ export async function drawThumbs(done: (pictures: [string, string][]) => void): 
         camera.updateMatrixWorld();
         // Closes in on what is seen, which is less than the sphere for long and flat things.
         const seen = new THREE.Box3();
-        const p = new THREE.Vector3();
-        model.traverse((o) => {
-          if (o instanceof THREE.Mesh) {
-            const at = o.geometry.getAttribute('position');
+        const vector = new THREE.Vector3();
+        model.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            const at = object.geometry.getAttribute('position');
 
-            for (let n = 0; n < at.count; n += 1) {
-              seen.expandByPoint(p.fromBufferAttribute(at, n).applyMatrix4(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse));
+            for (let index = 0; index < at.count; index += 1) {
+              seen.expandByPoint(vector.fromBufferAttribute(at, index).applyMatrix4(object.matrixWorld).applyMatrix4(camera.matrixWorldInverse));
             }
           }
         });

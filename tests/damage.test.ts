@@ -112,8 +112,8 @@ describe('wear', () => {
   });
 
   it('a lamp lasts its rated life at the rated voltage and far less 10% above it', () => {
-    const hours = (v: number): number => {
-      const sim = build([['V', 'vdc', [1, 0], { v }], ['L', 'lamp', [1, 0], { v: 12, w: 5, life: 1000 }]], 100);
+    const hours = (value: number): number => {
+      const sim = build([['V', 'vdc', [1, 0], { v: value }], ['L', 'lamp', [1, 0], { v: 12, w: 5, life: 1000 }]], 100);
 
       while (sim.health('L')!.failure === 0 && sim.time < 30) {
         sim.step();
@@ -142,9 +142,9 @@ describe('wear', () => {
 });
 
 describe('new parts', () => {
-  const run = (rows: Row[], t = 0.02): Simulator => {
+  const run = (rows: Row[], time = 0.02): Simulator => {
     const sim = new Simulator(netlist(full(rows)));
-    sim.runUntil(t);
+    sim.runUntil(time);
 
     return sim;
   };
@@ -164,10 +164,10 @@ describe('new parts', () => {
     const sim = new Simulator(netlist(full([['V', 'vdc', [1, 0], { v: 5 }], ['R', 'resistor', [1, 2], { r: 100 }], ['D', 'ledblink', [2, 0], { freq: 2 }]])));
     let rises = 0;
     let before = 1;
-    sim.runUntil(3, (s) => {
-      const i = s.current('D');
-      rises += i > 0.01 && before <= 0.01 ? 1 : 0;
-      before = i;
+    sim.runUntil(3, (simulator) => {
+      const entry = simulator.current('D');
+      rises += entry > 0.01 && before <= 0.01 ? 1 : 0;
+      before = entry;
     });
     expect(rises).toBe(5);
   });
@@ -185,9 +185,9 @@ describe('new parts', () => {
     expect(scr(3)).toBeGreaterThan(0.1);
     let low = 0;
     let high = 0;
-    new Simulator(netlist(full([['V', 'vac', [1, 0], { amp: 100, freq: 60 }], ['R', 'resistor', [1, 2], { r: 100 }], ['Q', 'triac', [2, 0, 3]], ['RG', 'resistor', [2, 3], { r: 1000 }]]))).runUntil(0.05, (s) => {
-      low = Math.min(low, s.current('R'));
-      high = Math.max(high, s.current('R'));
+    new Simulator(netlist(full([['V', 'vac', [1, 0], { amp: 100, freq: 60 }], ['R', 'resistor', [1, 2], { r: 100 }], ['Q', 'triac', [2, 0, 3]], ['RG', 'resistor', [2, 3], { r: 1000 }]]))).runUntil(0.05, (simulator) => {
+      low = Math.min(low, simulator.current('R'));
+      high = Math.max(high, simulator.current('R'));
     });
     expect(high).toBeGreaterThan(0.9);
     expect(low).toBeLessThan(-0.9);
@@ -202,8 +202,8 @@ describe('new parts', () => {
     const pair = run([['V', 'vdc', [1, 0], { v: 12 }], ['I', 'idc', [2, 0], { i: 1e-5 }], ['Q', 'darlington', [2, 3, 0]], ['R', 'resistor', [1, 3], { r: 100 }]]);
     expect(pair.current('R')).toBeGreaterThan(0.009);
     let least = Infinity;
-    new Simulator(netlist(full([['V', 'vac', [1, 2], { amp: 20 }], ['B', 'bridge', [1, 2, 3, 0]], ['C', 'capacitor', [3, 0], { c: 1e-3 }], ['R', 'resistor', [3, 0], { r: 1000 }]]))).runUntil(0.1, (s) => {
-      least = s.time > 0.05 ? Math.min(least, s.voltage(3)) : least;
+    new Simulator(netlist(full([['V', 'vac', [1, 2], { amp: 20 }], ['B', 'bridge', [1, 2, 3, 0]], ['C', 'capacitor', [3, 0], { c: 1e-3 }], ['R', 'resistor', [3, 0], { r: 1000 }]]))).runUntil(0.1, (simulator) => {
+      least = simulator.time > 0.05 ? Math.min(least, simulator.voltage(3)) : least;
     });
     expect(least).toBeGreaterThan(17);
     expect(run([['P', 'solar', [1, 0], { voc: 6, isc: 0.1 }], ['R', 'resistor', [1, 0], { r: 1e6 }]]).voltage(1)).toBeCloseTo(6, 1);
@@ -213,27 +213,27 @@ describe('new parts', () => {
 
 describe('ratings and catalogue', () => {
   it('models only set properties that exist, and every limit reads a finite number', () => {
-    for (const d of Object.values(CATALOG)) {
-      const keys = new Set(d.props.map((p) => p.key));
-      d.models?.forEach(([name, props]) => Object.keys(props).forEach((k) => expect(keys.has(k), `${d.type} ${name} ${k}`).toBe(true)));
-      const pins = d.pins(defaults(d.type)).length;
-      RATINGS[d.type]?.limits(defaults(d.type)).forEach((l) => expect(Number.isFinite(l.read(new Array(pins).fill(1), new Array(pins).fill(0.1), {})), `${d.type} ${l.label}`).toBe(true));
+    for (const otherDefinition of Object.values(CATALOG)) {
+      const keys = new Set(otherDefinition.props.map((definition) => definition.key));
+      otherDefinition.models?.forEach(([name, props]) => Object.keys(props).forEach((index) => expect(keys.has(index), `${otherDefinition.type} ${name} ${index}`).toBe(true)));
+      const pins = otherDefinition.pins(defaults(otherDefinition.type)).length;
+      RATINGS[otherDefinition.type]?.limits(defaults(otherDefinition.type)).forEach((limit) => expect(Number.isFinite(limit.read(new Array(pins).fill(1), new Array(pins).fill(0.1), {})), `${otherDefinition.type} ${limit.label}`).toBe(true));
     }
   });
 
   it('no example burns by accident', () => {
-    for (const e of EXAMPLES.filter((q) => q.group !== 'Queima e desgaste' && q.group !== 'Grandes')) {
-      const doc = e.build();
-      const r = new Runner(() => 0);
+    for (const entry of EXAMPLES.filter((entity) => entity.group !== 'Queima e desgaste' && entity.group !== 'Grandes')) {
+      const doc = entry.build();
+      const runner = new Runner(() => 0);
       const { net } = extract(doc);
-      r.handle({ type: 'load', load: { net, probes: [], maxStep: doc.maxStep, logicVoltage: doc.logicVoltage, speed: doc.speed, window: doc.window, keep: false, steady: doc.steady, damage: true, screenHeat: true } });
+      runner.handle({ type: 'load', load: { net, probes: [], maxStep: doc.maxStep, logicVoltage: doc.logicVoltage, speed: doc.speed, window: doc.window, keep: false, steady: doc.steady, damage: true, screenHeat: true } });
 
-      for (let k = 0; k < 40; k += 1) {
-        r.tick(0.1);
+      for (let index = 0; index < 40; index += 1) {
+        runner.tick(0.1);
       }
 
-      const dead = net.parts.filter((p) => (r.sim?.health(p.id)?.failure ?? 0) > 0).map((p) => `${p.id} ${r.sim!.health(p.id)!.failure} ${r.sim!.health(p.id)!.reading}`);
-      expect(dead, e.title).toEqual([]);
+      const dead = net.parts.filter((part) => (runner.sim?.health(part.id)?.failure ?? 0) > 0).map((part) => `${part.id} ${runner.sim!.health(part.id)!.failure} ${runner.sim!.health(part.id)!.reading}`);
+      expect(dead, entry.title).toEqual([]);
     }
   });
 });

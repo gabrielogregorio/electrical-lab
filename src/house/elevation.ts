@@ -14,13 +14,13 @@ export function wallBays(doc: HouseDoc, wall: Wall, side: 1 | -1): Bay[] {
   const local = (x: number, y: number): [number, number] => [(x - wall.x1) * ux + (y - wall.y1) * uy, (-(x - wall.x1) * uy + (y - wall.y1) * ux) * side];
   const blocks: Bay[] = [];
 
-  for (const q of doc.walls) {
-    if (q === wall) {
+  for (const otherWall of doc.walls) {
+    if (otherWall === wall) {
       continue;
     }
 
-    const [a, b] = [local(q.x1, q.y1), local(q.x2, q.y2)];
-    const [near, far] = a[1] < b[1] ? [a, b] : [b, a];
+    const [start, end] = [local(otherWall.x1, otherWall.y1), local(otherWall.x2, otherWall.y2)];
+    const [near, far] = start[1] < end[1] ? [start, end] : [end, start];
     const rise = far[1] - near[1];
 
     // Has to reach the face and go on into the room.
@@ -29,23 +29,23 @@ export function wallBays(doc: HouseDoc, wall: Wall, side: 1 | -1): Bay[] {
     }
 
     const at = near[0] + ((far[0] - near[0]) * (wall.thick / 2 - near[1])) / rise;
-    const half = (q.thick / 2) * (wallLength(q) / rise);
+    const half = (otherWall.thick / 2) * (wallLength(otherWall) / rise);
 
     if (at + half > 0 && at - half < len) {
       blocks.push({ from: at - half, to: at + half });
     }
   }
 
-  blocks.sort((a, b) => a.from - b.from);
+  blocks.sort((left, right) => left.from - right.from);
   const bays: Bay[] = [];
   let at = 0;
 
-  for (const b of blocks) {
-    if (b.from > at + 1) {
-      bays.push({ from: at, to: b.from });
+  for (const bay of blocks) {
+    if (bay.from > at + 1) {
+      bays.push({ from: at, to: bay.from });
     }
 
-    at = Math.max(at, b.to);
+    at = Math.max(at, bay.to);
   }
 
   if (len > at + 1) {

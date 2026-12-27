@@ -31,18 +31,18 @@ interface Shown {
   tag: THREE.Sprite | null;
 }
 
-function tagLines(p: Part): string[] {
-  if (p.type === 'text') {
-    return [String(p.props.text)];
+function tagLines(part: Part): string[] {
+  if (part.type === 'text') {
+    return [String(part.props.text)];
   }
 
-  if (p.type === 'label') {
-    return [String(p.props.name)];
+  if (part.type === 'label') {
+    return [String(part.props.name)];
   }
 
-  const show = CATALOG[p.type].props.find((q) => q.key === CATALOG[p.type].show);
+  const show = CATALOG[part.type].props.find((definition) => definition.key === CATALOG[part.type].show);
 
-  return [show ? `${p.id} ${formatValue(Number(p.props[show.key]), show.unit ?? '')}` : p.id];
+  return [show ? `${part.id} ${formatValue(Number(part.props[show.key]), show.unit ?? '')}` : part.id];
 }
 
 class Scene3D {
@@ -61,12 +61,12 @@ class Scene3D {
   names = true;
 
   constructor(el: HTMLElement, private readonly store: DocStore<CircuitDoc>, private readonly sim: SimClient, private readonly view: () => CircuitView | null) {
-    const [a, b, c, d] = docBounds(store.doc);
-    const span = Math.max(c - a, (d - b) * 1.3, 12);
-    this.stage = createStage(el, { background: '#b6b6b6', center: [(a + c) / 2, (b + d) / 2], span: span * 0.85, sky: 2.3 });
+    const [left, minY, right, bottom] = docBounds(store.doc);
+    const span = Math.max(right - left, (bottom - minY) * 1.3, 12);
+    this.stage = createStage(el, { background: '#b6b6b6', center: [(left + right) / 2, (minY + bottom) / 2], span: span * 0.85, sky: 2.3 });
     this.stage.scene.add(this.root);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(400 + c - a, 0.4, 400 + d - b), new THREE.MeshStandardMaterial({ color: '#8f9c95', roughness: 0.95 }));
-    top.position.set((a + c) / 2, -0.24, (b + d) / 2);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(400 + right - left, 0.4, 400 + bottom - minY), new THREE.MeshStandardMaterial({ color: '#8f9c95', roughness: 0.95 }));
+    top.position.set((left + right) / 2, -0.24, (minY + bottom) / 2);
     top.receiveShadow = true;
     this.stage.scene.add(top);
     this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.15, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3c4' }), DOTS);
@@ -92,20 +92,20 @@ class Scene3D {
   }
 
   fit(id = ''): void {
-    const p = this.store.doc.parts.find((q) => q.id === id);
-    const [a, b, c, d] = docBounds(this.store.doc);
+    const otherPart = this.store.doc.parts.find((part) => part.id === id);
+    const [left, top, right, bottom] = docBounds(this.store.doc);
     const { aspect } = this.stage.camera;
-    const [x, z, size] = p ? [p.x, p.y, 9] : [(a + c) / 2, (b + d) / 2, Math.max(((c - a) * 1.25) / Math.max(aspect, 0.5), (d - b) * 1.35, 9) * 1.2];
-    this.stage.controls.target.set(x, p ? 0.8 : 0, z);
+    const [x, z, size] = otherPart ? [otherPart.x, otherPart.y, 9] : [(left + right) / 2, (top + bottom) / 2, Math.max(((right - left) * 1.25) / Math.max(aspect, 0.5), (bottom - top) * 1.35, 9) * 1.2];
+    this.stage.controls.target.set(x, otherPart ? 0.8 : 0, z);
     this.stage.camera.position.set(x + size * 0.03, size * 0.76, z + size * 0.65);
     this.stage.controls.update();
   }
 
   private press: { x: number; y: number; button: string } | null = null;
 
-  private hit(e: PointerEvent): string {
-    const targets = this.blocks ? [this.blocks] : [...this.models.values()].map((m) => m.model.group);
-    const found = this.stage.pick(e, targets)[0];
+  private hit(event: PointerEvent): string {
+    const targets = this.blocks ? [this.blocks] : [...this.models.values()].map((shown) => shown.model.group);
+    const found = this.stage.pick(event, targets)[0];
 
     if (!found) {
       return '';
@@ -115,19 +115,19 @@ class Scene3D {
       return this.store.doc.parts[found.instanceId ?? -1]?.id ?? '';
     }
 
-    for (let o: THREE.Object3D | null = found.object; o; o = o.parent) {
-      if (o.userData.id) {
-        return String(o.userData.id);
+    for (let object: THREE.Object3D | null = found.object; object; object = object.parent) {
+      if (object.userData.id) {
+        return String(object.userData.id);
       }
     }
 
     return '';
   }
 
-  private down = (e: PointerEvent): void => {
-    const id = e.button === 0 ? this.hit(e) : '';
-    const button = this.store.doc.parts.find((p) => p.id === id)?.type === 'button' ? id : '';
-    this.press = { x: e.clientX, y: e.clientY, button };
+  private down = (event: PointerEvent): void => {
+    const id = event.button === 0 ? this.hit(event) : '';
+    const button = this.store.doc.parts.find((part) => part.id === id)?.type === 'button' ? id : '';
+    this.press = { x: event.clientX, y: event.clientY, button };
 
     if (button) {
       this.stage.controls.enabled = false;
@@ -135,7 +135,7 @@ class Scene3D {
     }
   };
 
-  private up = (e: PointerEvent): void => {
+  private up = (event: PointerEvent): void => {
     const { press } = this;
     this.press = null;
     this.stage.controls.enabled = true;
@@ -143,8 +143,8 @@ class Scene3D {
     if (press?.button) {
       this.view()?.setProp(press.button, 'closed', false, true);
       this.store.select([press.button]);
-    } else if (press && e.button === 0 && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) {
-      const id = this.hit(e);
+    } else if (press && event.button === 0 && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) {
+      const id = this.hit(event);
 
       if (id) {
         this.view()?.click(id);
@@ -160,9 +160,9 @@ class Scene3D {
 
     if (parts.length > DETAILED) {
       if (!this.blocks || this.blocks.count !== parts.length) {
-        this.models.forEach((m) => {
-          this.root.remove(m.model.group);
-          release(m.model.group);
+        this.models.forEach((shown) => {
+          this.root.remove(shown.model.group);
+          release(shown.model.group);
         });
         this.models.clear();
         this.blocks?.removeFromParent();
@@ -171,14 +171,14 @@ class Scene3D {
         this.root.add(this.blocks);
       }
 
-      const m = new THREE.Matrix4();
-      parts.forEach((p, k) => {
-        const [x0, y0, x1, y1] = CATALOG[p.type].box(p.props);
-        const [a, b] = transform(p, x0, y0);
-        const [c, d] = transform(p, x1, y1);
-        const h = p.type === 'ground' || p.type === 'label' ? 0.4 : 1;
-        m.makeScale(Math.max(Math.abs(c - a), 0.8), h, Math.max(Math.abs(d - b), 0.8)).setPosition((a + c) / 2, h / 2, (b + d) / 2);
-        this.blocks!.setMatrixAt(k, m);
+      const matrix = new THREE.Matrix4();
+      parts.forEach((part, index) => {
+        const [x0, y0, x1, y1] = CATALOG[part.type].box(part.props);
+        const [startX, startY] = transform(part, x0, y0);
+        const [endX, endY] = transform(part, x1, y1);
+        const height = part.type === 'ground' || part.type === 'label' ? 0.4 : 1;
+        matrix.makeScale(Math.max(Math.abs(endX - startX), 0.8), height, Math.max(Math.abs(endY - startY), 0.8)).setPosition((startX + endX) / 2, height / 2, (startY + endY) / 2);
+        this.blocks!.setMatrixAt(index, matrix);
       });
       this.blocks.instanceMatrix.needsUpdate = true;
       this.blocks.computeBoundingSphere();
@@ -192,11 +192,11 @@ class Scene3D {
       this.blocks = null;
     }
 
-    const alive = new Set(parts.map((p) => p.id));
+    const alive = new Set(parts.map((part) => part.id));
 
-    for (const p of parts) {
-      const text = JSON.stringify([p, this.names]);
-      const old = this.models.get(p.id);
+    for (const part of parts) {
+      const text = JSON.stringify([part, this.names]);
+      const old = this.models.get(part.id);
 
       if (old?.text === text) {
         continue;
@@ -207,29 +207,29 @@ class Scene3D {
         release(old.model.group);
       }
 
-      const model = buildPart(p);
+      const model = buildPart(part);
       const { group } = model;
-      group.position.set(p.x, 0, p.y);
-      group.rotation.y = (-p.rot * Math.PI) / 2;
-      group.scale.z = p.flip ? -1 : 1;
-      group.userData.id = p.id;
+      group.position.set(part.x, 0, part.y);
+      group.rotation.y = (-part.rot * Math.PI) / 2;
+      group.scale.z = part.flip ? -1 : 1;
+      group.userData.id = part.id;
       let tag: THREE.Sprite | null = null;
 
-      if ((this.names && p.type !== 'ground') || p.type === 'text') {
-        tag = label(tagLines(p), 0.62);
-        const [x0, , x1] = CATALOG[p.type].box(p.props);
-        tag.position.set(p.type === 'text' ? tag.scale.x / 2 : (x0 + x1) / 2, model.height + 0.55, 0);
+      if ((this.names && part.type !== 'ground') || part.type === 'text') {
+        tag = label(tagLines(part), 0.62);
+        const [x0, , x1] = CATALOG[part.type].box(part.props);
+        tag.position.set(part.type === 'text' ? tag.scale.x / 2 : (x0 + x1) / 2, model.height + 0.55, 0);
         group.add(tag);
       }
 
       this.root.add(group);
-      this.models.set(p.id, { model, text, tag });
+      this.models.set(part.id, { model, text, tag });
     }
 
-    for (const [id, m] of this.models) {
+    for (const [id, shown] of this.models) {
       if (!alive.has(id)) {
-        this.root.remove(m.model.group);
-        release(m.model.group);
+        this.root.remove(shown.model.group);
+        release(shown.model.group);
         this.models.delete(id);
       }
     }
@@ -239,12 +239,12 @@ class Scene3D {
     const { sim } = this;
     const { segments } = sim.extraction;
     const { wires } = this.store.doc;
-    const f = sim.frame;
-    const line = (k: number): [number, number, number, number] | null => {
-      const s = segments[k];
-      const w = wires[s.wire];
+    const frame = sim.frame;
+    const line = (at: number): [number, number, number, number] | null => {
+      const segment = segments[at];
+      const wire = wires[segment.wire];
 
-      return w ? [w.x1 + (w.x2 - w.x1) * s.from, w.y1 + (w.y2 - w.y1) * s.from, w.x1 + (w.x2 - w.x1) * s.to, w.y1 + (w.y2 - w.y1) * s.to] : null;
+      return wire ? [wire.x1 + (wire.x2 - wire.x1) * segment.from, wire.y1 + (wire.y2 - wire.y1) * segment.from, wire.x1 + (wire.x2 - wire.x1) * segment.to, wire.y1 + (wire.y2 - wire.y1) * segment.to] : null;
     };
 
     if (this.segments !== segments) {
@@ -259,18 +259,18 @@ class Scene3D {
       this.wires.count = segments.length;
       this.wires.castShadow = true;
       this.wires.frustumCulled = false;
-      const m = new THREE.Matrix4();
+      const matrix = new THREE.Matrix4();
       const turn = new THREE.Quaternion();
-      segments.forEach((_, k) => {
-        const l = line(k);
+      segments.forEach((_, index) => {
+        const ends = line(index);
 
-        if (l) {
-          turn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(l[3] - l[1], l[2] - l[0]));
-          m.compose(new THREE.Vector3((l[0] + l[2]) / 2, 0.11, (l[1] + l[3]) / 2), turn, new THREE.Vector3(Math.hypot(l[2] - l[0], l[3] - l[1]), 1, 1));
-          this.wires!.setMatrixAt(k, m);
+        if (ends) {
+          turn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(ends[3] - ends[1], ends[2] - ends[0]));
+          matrix.compose(new THREE.Vector3((ends[0] + ends[2]) / 2, 0.11, (ends[1] + ends[3]) / 2), turn, new THREE.Vector3(Math.hypot(ends[2] - ends[0], ends[3] - ends[1]), 1, 1));
+          this.wires!.setMatrixAt(index, matrix);
         }
 
-        this.wires!.setColorAt(k, new THREE.Color('#7a8a82'));
+        this.wires!.setColorAt(index, new THREE.Color('#7a8a82'));
       });
       this.root.add(this.wires);
       this.phase = new Float64Array(segments.length);
@@ -278,33 +278,33 @@ class Scene3D {
 
     this.dots.count = 0;
 
-    if (!f || !this.wires || f.voltages.length !== sim.extraction.net.nodeCount) {
+    if (!frame || !this.wires || frame.voltages.length !== sim.extraction.net.nodeCount) {
       return;
     }
 
-    const top = f.voltages.reduce((n, v) => Math.max(n, Math.abs(v)), 0.1);
+    const top = frame.voltages.reduce((total, value) => Math.max(total, Math.abs(value)), 0.1);
     this.range += (top - this.range) * 0.1;
     const color = new THREE.Color();
-    const biggest = sim.wireCurrents.reduce((n, i) => Math.max(n, Math.abs(i)), 1e-6);
-    const m = new THREE.Matrix4();
-    segments.forEach((s, k) => {
-      this.wires!.setColorAt(k, color.set(voltageColor(f.voltages[s.net], this.range)));
-      const share = Math.abs(sim.wireCurrents[k]) / biggest;
-      const l = share < 1e-3 ? null : line(k);
+    const biggest = sim.wireCurrents.reduce((total, current) => Math.max(total, Math.abs(current)), 1e-6);
+    const otherMatrix = new THREE.Matrix4();
+    segments.forEach((segment, index) => {
+      this.wires!.setColorAt(index, color.set(voltageColor(frame.voltages[segment.net], this.range)));
+      const share = Math.abs(sim.wireCurrents[index]) / biggest;
+      const ends = share < 1e-3 ? null : line(index);
 
-      if (!l || this.blocks) {
+      if (!ends || this.blocks) {
         return;
       }
 
       if (sim.running) {
-        this.phase[k] = (((this.phase[k] + Math.sign(sim.wireCurrents[k]) * Math.sqrt(share) * 5 * dt) % 1) + 1) % 1;
+        this.phase[index] = (((this.phase[index] + Math.sign(sim.wireCurrents[index]) * Math.sqrt(share) * 5 * dt) % 1) + 1) % 1;
       }
 
-      const length = Math.hypot(l[2] - l[0], l[3] - l[1]);
+      const length = Math.hypot(ends[2] - ends[0], ends[3] - ends[1]);
 
-      for (let at = this.phase[k]; at < length && this.dots.count < DOTS; at += 1) {
-        const t = at / length;
-        this.dots.setMatrixAt(this.dots.count, m.makeTranslation(l[0] + (l[2] - l[0]) * t, 0.2, l[1] + (l[3] - l[1]) * t));
+      for (let at = this.phase[index]; at < length && this.dots.count < DOTS; at += 1) {
+        const fraction = at / length;
+        this.dots.setMatrixAt(this.dots.count, otherMatrix.makeTranslation(ends[0] + (ends[2] - ends[0]) * fraction, 0.2, ends[1] + (ends[3] - ends[1]) * fraction));
         this.dots.count += 1;
       }
     });
@@ -324,17 +324,17 @@ class Scene3D {
 
     if (this.blocks && view) {
       const color = new THREE.Color();
-      parts.forEach((p, k) => {
-        const live = view.live(p);
-        this.blocks!.setColorAt(k, color.set(live?.failure ? '#ff5a4d' : this.store.selection.has(p.id) ? '#ffb27a' : live ? voltageColor(live.v.reduce((n, v) => n + v, 0) / live.v.length, this.range) : '#7a8a82'));
+      parts.forEach((part, index) => {
+        const live = view.live(part);
+        this.blocks!.setColorAt(index, color.set(live?.failure ? '#ff5a4d' : this.store.selection.has(part.id) ? '#ffb27a' : live ? voltageColor(live.v.reduce((total, value) => total + value, 0) / live.v.length, this.range) : '#7a8a82'));
       });
       this.blocks.instanceColor!.needsUpdate = true;
     } else {
-      parts.forEach((p) => this.models.get(p.id)?.model.update(view?.live(p) ?? null, now / 1000));
+      parts.forEach((part) => this.models.get(part.id)?.model.update(view?.live(part) ?? null, now / 1000));
     }
 
-    const picked = parts.find((p) => this.store.selection.has(p.id));
-    this.halo.visible = !!picked;
+    const picked = parts.find((part) => this.store.selection.has(part.id));
+    this.halo.visible = Boolean(picked);
 
     if (picked) {
       const [x0, y0, x1, y1] = CATALOG[picked.type].box(picked.props);
@@ -405,10 +405,10 @@ export function Circuit3D({ store, sim, view, focus, board, onJoint, ref }: { st
     turn: () => scene.current instanceof BoardScene && scene.current.turn(),
   }));
 
-  const change = (v: boolean): void => {
-    setNames(!v);
+  const change = (value: boolean): void => {
+    setNames(!value);
     setUpside(false);
-    store.commit({ ...store.doc, board: { ...store.doc.board, on: v } });
+    store.commit({ ...store.doc, board: { ...store.doc.board, on: value } });
   };
 
   return (

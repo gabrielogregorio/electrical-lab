@@ -20,7 +20,7 @@ export function setLanguage(next: Language): void {
 export function tr(text: string, ...values: (string | number | null | undefined)[]): string {
   const said = current === 'pt-BR' ? PT_BR[text] ?? text : text;
 
-  return values.length === 0 ? said : said.replace(/\{(\d)\}/g, (_, k: string) => String(values[Number(k)] ?? ''));
+  return values.length === 0 ? said : said.replace(/\{(\d)\}/g, (_, slot: string) => String(values[Number(slot)] ?? ''));
 }
 
 /** A number, or one already formatted, with the decimal mark of the language. */

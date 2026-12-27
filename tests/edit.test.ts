@@ -5,9 +5,9 @@ import { EXAMPLES } from '../src/circuit/examples';
 
 function connectivity(doc: CircuitDoc): string {
   const groups = new Map<number, string[]>();
-  extract(doc).pins.forEach((nets, id) => nets.forEach((n, k) => groups.set(n, [...(groups.get(n) ?? []), `${id}.${k}`])));
+  extract(doc).pins.forEach((nets, id) => nets.forEach((net, index) => groups.set(net, [...(groups.get(net) ?? []), `${id}.${index}`])));
 
-  return [...groups.values()].map((g) => g.sort().join(' ')).sort().join('|');
+  return [...groups.values()].map((group) => group.sort().join(' ')).sort().join('|');
 }
 
 const base = (): CircuitDoc => EXAMPLES[0].build();
@@ -18,25 +18,25 @@ describe('editing', () => {
     const before = connectivity(doc);
     const after = move(doc, new Set(['B1']), -4, 3);
     expect(connectivity(after)).toBe(before);
-    after.wires.forEach((w) => expect(w.x1 === w.x2 || w.y1 === w.y2).toBe(true));
+    after.wires.forEach((wire) => expect(wire.x1 === wire.x2 || wire.y1 === wire.y2).toBe(true));
   });
 
   it('moving or turning everything keeps every connection', () => {
-    for (const e of EXAMPLES.slice(0, 13)) {
-      const doc = e.build();
-      const all = new Set([...doc.parts, ...doc.wires].map((i) => i.id));
-      expect(connectivity(move(doc, all, 7, -5)), e.title).toBe(connectivity(doc));
-      expect(connectivity(rotate(doc, all)), e.title).toBe(connectivity(doc));
+    for (const example of EXAMPLES.slice(0, 13)) {
+      const doc = example.build();
+      const all = new Set([...doc.parts, ...doc.wires].map((entry) => entry.id));
+      expect(connectivity(move(doc, all, 7, -5)), example.title).toBe(connectivity(doc));
+      expect(connectivity(rotate(doc, all)), example.title).toBe(connectivity(doc));
     }
   });
 
   it('copy and paste makes an isolated twin with fresh names', () => {
     const doc = base();
-    const ids = new Set([...doc.parts, ...doc.wires].map((i) => i.id));
+    const ids = new Set([...doc.parts, ...doc.wires].map((entry) => entry.id));
     const { doc: twice, ids: fresh } = paste(doc, copy(doc, ids), 40, 0);
     expect(twice.parts).toHaveLength(doc.parts.length * 2);
     expect([...fresh].some((id) => ids.has(id))).toBe(false);
-    expect(new Set([...twice.parts, ...twice.wires].map((i) => i.id)).size).toBe(twice.parts.length + twice.wires.length);
+    expect(new Set([...twice.parts, ...twice.wires].map((entry) => entry.id)).size).toBe(twice.parts.length + twice.wires.length);
   });
 
   it('elbow is orthogonal and empty when there is nowhere to go', () => {
@@ -53,15 +53,15 @@ describe('editing', () => {
   it('adds with sequential names', () => {
     let doc = emptyCircuit();
     doc = addPart(doc, 'resistor', 0, 0, 0, false).doc;
-    const r = addPart(doc, 'resistor', 9, 0, 0, false);
-    expect(r.id).toBe('R2');
-    expect(addWires(r.doc, elbow(0, 0, 5, 5, false)).wires.map((w) => w.id)).toEqual(['w1', 'w2']);
+    const row = addPart(doc, 'resistor', 9, 0, 0, false);
+    expect(row.id).toBe('R2');
+    expect(addWires(row.doc, elbow(0, 0, 5, 5, false)).wires.map((wire) => wire.id)).toEqual(['w1', 'w2']);
   });
 });
 
 describe('wire cutter', () => {
-  const wires = (...list: [number, number, number, number][]): CircuitDoc => ({ ...emptyCircuit(), wires: list.map(([x1, y1, x2, y2], k) => ({ id: `w${k + 1}`, x1, y1, x2, y2 })) });
-  const left = (doc: CircuitDoc): number[][] => doc.wires.map((w) => [w.x1, w.y1, w.x2, w.y2]);
+  const wires = (...list: [number, number, number, number][]): CircuitDoc => ({ ...emptyCircuit(), wires: list.map(([x1, y1, x2, y2], index) => ({ id: `w${index + 1}`, x1, y1, x2, y2 })) });
+  const left = (doc: CircuitDoc): number[][] => doc.wires.map((wire) => [wire.x1, wire.y1, wire.x2, wire.y2]);
 
   it('takes only the stretch between two joints', () => {
     const doc = wires([0, 0, 12, 0], [4, 0, 4, 5], [8, 0, 8, 5]);

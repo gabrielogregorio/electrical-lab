@@ -15,53 +15,53 @@ const LISTS = ['walls', 'openings', 'rooms', 'devices', 'items'] as const;
 export const baseSheet = (): Sheet => ({ id: '', name: tr('Main'), hidden: false, locked: false });
 
 export function readSheets(data: unknown): Sheet[] {
-  const list = (Array.isArray(data) ? data : []).filter((s) => s && typeof s === 'object').map((s): Sheet => ({ id: String(s.id ?? ''), name: String(s.name ?? '') || tr('Layer'), hidden: s.hidden === true, locked: s.locked === true }));
+  const list = (Array.isArray(data) ? data : []).filter((entry) => entry && typeof entry === 'object').map((entry): Sheet => ({ id: String(entry.id ?? ''), name: String(entry.name ?? '') || tr('Layer'), hidden: entry.hidden === true, locked: entry.locked === true }));
   const seen = new Set<string>();
-  const unique = list.filter((s) => !seen.has(s.id) && seen.add(s.id));
+  const unique = list.filter((sheet) => !seen.has(sheet.id) && seen.add(sheet.id));
 
   return seen.has('') ? unique : [baseSheet(), ...unique];
 }
 
-const withLists = (doc: HouseDoc, change: <T extends Mark>(q: T, list: (typeof LISTS)[number]) => T): HouseDoc => ({
+const withLists = (doc: HouseDoc, change: <T extends Mark>(entity: T, list: (typeof LISTS)[number]) => T): HouseDoc => ({
   ...doc,
-  walls: doc.walls.map((q) => change(q, 'walls')),
-  openings: doc.openings.map((q) => change(q, 'openings')),
-  rooms: doc.rooms.map((q) => change(q, 'rooms')),
-  devices: doc.devices.map((q) => change(q, 'devices')),
-  items: doc.items.map((q) => change(q, 'items')),
+  walls: doc.walls.map((wall) => change(wall, 'walls')),
+  openings: doc.openings.map((opening) => change(opening, 'openings')),
+  rooms: doc.rooms.map((tag) => change(tag, 'rooms')),
+  devices: doc.devices.map((device) => change(device, 'devices')),
+  items: doc.items.map((item) => change(item, 'items')),
 });
 
 export function addSheet(doc: HouseDoc, name?: string): { doc: HouseDoc; id: string } {
-  let k = 1;
+  let count = 1;
 
-  while (doc.sheets.some((s) => s.id === `N${k}`)) {
-    k += 1;
+  while (doc.sheets.some((sheet) => sheet.id === `N${count}`)) {
+    count += 1;
   }
 
-  return { id: `N${k}`, doc: { ...doc, sheets: [...doc.sheets, { ...baseSheet(), id: `N${k}`, name: name ?? tr('Layer {0}', k) }] } };
+  return { id: `N${count}`, doc: { ...doc, sheets: [...doc.sheets, { ...baseSheet(), id: `N${count}`, name: name ?? tr('Layer {0}', count) }] } };
 }
 
 /** What was in it goes back to the main one. */
 export function removeSheet(doc: HouseDoc, id: string): HouseDoc {
-  return id ? { ...withLists(doc, (q) => (q.sheet === id ? { ...q, sheet: '' } : q)), sheets: doc.sheets.filter((s) => s.id !== id) } : doc;
+  return id ? { ...withLists(doc, (entity) => (entity.sheet === id ? { ...entity, sheet: '' } : entity)), sheets: doc.sheets.filter((sheet) => sheet.id !== id) } : doc;
 }
 
-export const assign = (doc: HouseDoc, ids: Set<string>, sheet: string): HouseDoc => withLists(doc, (q) => (ids.has(q.id) ? { ...q, sheet } : q));
+export const assign = (doc: HouseDoc, ids: Set<string>, sheet: string): HouseDoc => withLists(doc, (entity) => (ids.has(entity.id) ? { ...entity, sheet } : entity));
 
 export function stamp(before: HouseDoc, next: HouseDoc, sheet: string): HouseDoc {
   if (!sheet) {
     return next;
   }
 
-  const old = new Set(LISTS.flatMap((l) => before[l].map((q) => q.id)));
+  const old = new Set(LISTS.flatMap((list) => before[list].map((entity) => entity.id)));
 
-  return withLists(next, (q) => (old.has(q.id) || q.sheet ? q : { ...q, sheet }));
+  return withLists(next, (entity) => (old.has(entity.id) || entity.sheet ? entity : { ...entity, sheet }));
 }
 
 export function sheetsByKind(doc: HouseDoc): HouseDoc {
   let next = doc;
   const named = (name: string): string => {
-    const own = next.sheets.find((s) => s.name === name);
+    const own = next.sheets.find((sheet) => sheet.name === name);
 
     if (own) {
       return own.id;
@@ -74,13 +74,13 @@ export function sheetsByKind(doc: HouseDoc): HouseDoc {
   };
   const [wiring, furniture] = [named(tr('Electrical')), named(tr('Furniture and appliances'))];
 
-  return withLists(next, (q, list) => ({ ...q, sheet: list === 'devices' ? wiring : list === 'items' ? furniture : '' }));
+  return withLists(next, (entity, list) => ({ ...entity, sheet: list === 'devices' ? wiring : list === 'items' ? furniture : '' }));
 }
 
 const marked = (doc: HouseDoc, key: 'hidden' | 'locked'): Set<string> => {
-  const on = new Set(doc.sheets.filter((s) => s[key]).map((s) => s.id));
+  const on = new Set(doc.sheets.filter((sheet) => sheet[key]).map((sheet) => sheet.id));
 
-  return on.size === 0 ? new Set() : new Set(LISTS.flatMap((l) => (doc[l] as Mark[]).filter((q) => on.has(q.sheet ?? '')).map((q) => q.id)));
+  return on.size === 0 ? new Set() : new Set(LISTS.flatMap((list) => (doc[list] as Mark[]).filter((mark) => on.has(mark.sheet ?? '')).map((mark) => mark.id)));
 };
 
 export const lockedIds = (doc: HouseDoc): Set<string> => marked(doc, 'locked');
@@ -90,7 +90,7 @@ export function hiddenIds(doc: HouseDoc): Set<string> {
   const ids = marked(doc, 'hidden');
 
   if (ids.size > 0) {
-    [...doc.openings, ...doc.devices].filter((q) => q.wall && ids.has(q.wall)).forEach((q) => ids.add(q.id));
+    [...doc.openings, ...doc.devices].filter((entity) => entity.wall && ids.has(entity.wall)).forEach((entity) => ids.add(entity.id));
   }
 
   return ids;

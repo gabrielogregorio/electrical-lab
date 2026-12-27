@@ -34,7 +34,7 @@ export async function loadRecords(): Promise<void> {
     database = await open();
     const records = database.transaction(RECORDS).objectStore(RECORDS);
     const [keys, values] = await Promise.all([settled(records.getAllKeys()), settled(records.getAll())]);
-    loaded = new Map(keys.map((key, k) => [String(key), values[k]]));
+    loaded = new Map(keys.map((key, index) => [String(key), values[index]]));
   } catch {
     database = null;
   }

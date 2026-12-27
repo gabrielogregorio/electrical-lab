@@ -5,7 +5,7 @@ interface Child {
   type: string;
   /** Pins of the whole part; numbers from the pin count up are inner nodes. */
   pins: number[];
-  props: (p: Props) => Props;
+  props: (props: Props) => Props;
 }
 
 class Composite extends Element {
@@ -15,43 +15,43 @@ class Composite extends Element {
   constructor(part: NetPart, private readonly plan: Child[], inner = 0) {
     super(part);
     this.branches = inner;
-    this.kids = plan.map((k, n) => ANALOG[k.type]({ id: `${part.id}/${n}`, type: k.type, nodes: k.pins.map(() => 0), props: k.props(part.props) }));
-    this.nonlinear = this.kids.some((k) => k.nonlinear);
-    this.buffers = plan.map((k) => new Float64Array(k.pins.length));
+    this.kids = plan.map((child, index) => ANALOG[child.type]({ id: `${part.id}/${index}`, type: child.type, nodes: child.pins.map(() => 0), props: child.props(part.props) }));
+    this.nonlinear = this.kids.some((element) => element.nonlinear);
+    this.buffers = plan.map((child) => new Float64Array(child.pins.length));
   }
 
   update(props: Props): void {
     this.props = props;
     this.dirty = true;
-    this.kids.forEach((k, n) => k.update(this.plan[n].props(props)));
+    this.kids.forEach((element, index) => element.update(this.plan[index].props(props)));
   }
 
-  reserve(c: Ctx): void {
-    this.kids.forEach((k, n) => {
-      k.p = this.plan[n].pins.map((q) => (q < this.p.length ? this.p[q] : this.br + q - this.p.length));
-      k.reserve(c);
+  reserve(context: Ctx): void {
+    this.kids.forEach((element, index) => {
+      element.pins = this.plan[index].pins.map((pin) => (pin < this.pins.length ? this.pins[pin] : this.br + pin - this.pins.length));
+      element.reserve(context);
     });
   }
 
-  stampMatrix(c: Ctx, s: Step): void {
-    this.kids.forEach((k) => k.stampMatrix(c, s));
+  stampMatrix(context: Ctx, step: Step): void {
+    this.kids.forEach((element) => element.stampMatrix(context, step));
   }
 
-  stampRhs(c: Ctx, s: Step): void {
-    this.kids.forEach((k) => k.stampRhs(c, s));
+  stampRhs(context: Ctx, step: Step): void {
+    this.kids.forEach((element) => element.stampRhs(context, step));
   }
 
-  stampNonlinear(c: Ctx, s: Step): void {
-    this.kids.forEach((k) => k.nonlinear && k.stampNonlinear(c, s));
+  stampNonlinear(context: Ctx, step: Step): void {
+    this.kids.forEach((element) => element.nonlinear && element.stampNonlinear(context, step));
   }
 
-  currents(c: Ctx, out: Float64Array, at: number): void {
-    out.fill(0, at, at + this.p.length);
-    this.kids.forEach((k, n) => {
-      k.currents(c, this.buffers[n], 0);
-      this.plan[n].pins.forEach((q, j) => {
-        if (q < this.p.length) {
-          out[at + q] += this.buffers[n][j];
+  currents(context: Ctx, out: Float64Array, at: number): void {
+    out.fill(0, at, at + this.pins.length);
+    this.kids.forEach((element, position) => {
+      element.currents(context, this.buffers[position], 0);
+      this.plan[position].pins.forEach((pin, index) => {
+        if (pin < this.pins.length) {
+          out[at + pin] += this.buffers[position][index];
         }
       });
     });
@@ -60,7 +60,7 @@ class Composite extends Element {
 
 /** Two-terminal curve i(v) solved by Newton. */
 abstract class Curve extends Element {
-  protected s!: ReturnType<typeof reserveG>;
+  protected slots!: ReturnType<typeof reserveG>;
   protected last = 0;
   /** Just switched: the voltage still belongs to the previous state, so no current is reported. */
   protected fresh = false;
@@ -70,44 +70,44 @@ abstract class Curve extends Element {
     this.nonlinear = true;
   }
 
-  reserve(c: Ctx): void {
-    this.s = reserveG(c.A, this.p[0], this.p[1]);
+  reserve(context: Ctx): void {
+    this.slots = reserveG(context.A, this.pins[0], this.pins[1]);
   }
 
   /** Thermal voltage, saturation current and whether it conducts both ways. */
   protected abstract shape(): [vt: number, is: number, both: boolean];
 
-  protected eval(v: number): [number, number] {
+  protected eval(voltage: number): [number, number] {
     const [vt, is, both] = this.shape();
-    const e = Math.exp(Math.min(v / vt, 200));
-    const r = both ? Math.exp(Math.min(-v / vt, 200)) : 1;
+    const forward = Math.exp(Math.min(voltage / vt, 200));
+    const reverse = both ? Math.exp(Math.min(-voltage / vt, 200)) : 1;
 
-    return [is * (e - r) + GMIN * v, (is * (e + (both ? r : 0))) / vt + GMIN];
+    return [is * (forward - reverse) + GMIN * voltage, (is * (forward + (both ? reverse : 0))) / vt + GMIN];
   }
 
-  stampNonlinear(c: Ctx, _s: Step): void {
+  stampNonlinear(context: Ctx, _s: Step): void {
     const [vt, is] = this.shape();
     const vcrit = vt * Math.log(vt / (Math.SQRT2 * Math.max(is, 1e-300)));
-    const wanted = this.v(c, 0, 1);
+    const wanted = this.across(context, 0, 1);
     const sign = wanted < 0 ? -1 : 1;
-    const v = sign * limitJunction(sign * wanted, Math.max(sign * this.last, 0), vt, vcrit);
+    const voltage = sign * limitJunction(sign * wanted, Math.max(sign * this.last, 0), vt, vcrit);
 
-    if (Math.abs(v - wanted) > 1e-6 + 1e-4 * Math.abs(wanted)) {
-      c.converged = false;
+    if (Math.abs(voltage - wanted) > 1e-6 + 1e-4 * Math.abs(wanted)) {
+      context.converged = false;
     }
 
-    this.last = v;
+    this.last = voltage;
     this.fresh = false;
-    const [i, g] = this.eval(v);
-    addG(c.A, this.s, g);
-    c.rhs[this.p[0]] -= i - g * v;
-    c.rhs[this.p[1]] += i - g * v;
+    const [current, conductance] = this.eval(voltage);
+    addG(context.A, this.slots, conductance);
+    context.rhs[this.pins[0]] -= current - conductance * voltage;
+    context.rhs[this.pins[1]] += current - conductance * voltage;
   }
 
-  currents(c: Ctx, out: Float64Array, at: number): void {
-    const i = this.fresh ? 0 : this.eval(this.v(c, 0, 1))[0];
-    out[at] = i;
-    out[at + 1] = -i;
+  currents(context: Ctx, out: Float64Array, at: number): void {
+    const current = this.fresh ? 0 : this.eval(this.across(context, 0, 1))[0];
+    out[at] = current;
+    out[at + 1] = -current;
   }
 }
 
@@ -131,26 +131,26 @@ class Thyristor extends Curve {
     this.state = new Float64Array(1);
   }
 
-  reserve(c: Ctx): void {
-    super.reserve(c);
-    this.gate = reserveG(c.A, this.p[2], this.p[1]);
+  reserve(context: Ctx): void {
+    super.reserve(context);
+    this.gate = reserveG(context.A, this.pins[2], this.pins[1]);
   }
 
   protected shape(): [number, number, boolean] {
     return [2 * VT, this.state[0] ? 4e-9 : 0, this.both];
   }
 
-  stampMatrix(c: Ctx): void {
-    addG(c.A, this.gate, 1 / RG);
+  stampMatrix(context: Ctx): void {
+    addG(context.A, this.gate, 1 / RG);
   }
 
-  accept(c: Ctx): boolean {
-    const v = this.v(c, 0, 1);
-    const ig = this.v(c, 2, 1) / RG;
+  accept(context: Ctx): boolean {
+    const voltage = this.across(context, 0, 1);
+    const ig = this.across(context, 2, 1) / RG;
     const asked = (this.both ? Math.abs(ig) : ig) > num(this.props, 'igt', 5e-3);
-    const i = this.eval(v)[0];
+    const current = this.eval(voltage)[0];
 
-    if (!this.state[0] && asked && (this.both ? Math.abs(v) : v) > 0.7) {
+    if (!this.state[0] && asked && (this.both ? Math.abs(voltage) : voltage) > 0.7) {
       this.state[0] = 1;
       this.last = 0;
       this.fresh = true;
@@ -158,7 +158,7 @@ class Thyristor extends Curve {
       return true;
     }
 
-    if (this.state[0] && !asked && (this.both ? Math.abs(i) : i) < num(this.props, 'ih', 5e-3)) {
+    if (this.state[0] && !asked && (this.both ? Math.abs(current) : current) < num(this.props, 'ih', 5e-3)) {
       this.state[0] = 0;
 
       return true;
@@ -167,9 +167,9 @@ class Thyristor extends Curve {
     return false;
   }
 
-  currents(c: Ctx, out: Float64Array, at: number): void {
-    super.currents(c, out, at);
-    const ig = this.v(c, 2, 1) / RG;
+  currents(context: Ctx, out: Float64Array, at: number): void {
+    super.currents(context, out, at);
+    const ig = this.across(context, 2, 1) / RG;
     out[at + 1] -= ig;
     out[at + 2] = ig;
   }
@@ -181,7 +181,7 @@ class Thyristor extends Curve {
 
 /** Collector current set by light: from a built-in LED (pins A, K, C, E) or from the room (pins C, E). */
 class Photo extends Element {
-  private s: number[] = [];
+  private slots: number[] = [];
   private led: ReturnType<typeof reserveG> | null = null;
   private last = 0;
 
@@ -194,88 +194,88 @@ class Photo extends Element {
     return this.coupled ? [[0, 1], [2, 3]] : [[0, 1]];
   }
 
-  reserve(c: Ctx): void {
-    const [a, k] = this.p;
-    const [col, em] = this.p.slice(-2);
-    this.led = this.coupled ? reserveG(c.A, a, k) : null;
-    this.s = [...reserveG(c.A, col, em), ...(this.coupled ? [c.A.reserve(col, a), c.A.reserve(col, k), c.A.reserve(em, a), c.A.reserve(em, k)] : [])];
+  reserve(context: Ctx): void {
+    const [anode, cathode] = this.pins;
+    const [col, em] = this.pins.slice(-2);
+    this.led = this.coupled ? reserveG(context.A, anode, cathode) : null;
+    this.slots = [...reserveG(context.A, col, em), ...(this.coupled ? [context.A.reserve(col, anode), context.A.reserve(col, cathode), context.A.reserve(em, anode), context.A.reserve(em, cathode)] : [])];
   }
 
-  private diode(v: number): [number, number] {
+  private static diode(voltage: number): [number, number] {
     const is = 0.01 / Math.exp(1.2 / (2 * VT));
-    const e = Math.exp(Math.min(v / (2 * VT), 200));
+    const forward = Math.exp(Math.min(voltage / (2 * VT), 200));
 
-    return [is * (e - 1) + GMIN * v, (is * e) / (2 * VT) + GMIN];
+    return [is * (forward - 1) + GMIN * voltage, (is * forward) / (2 * VT) + GMIN];
   }
 
-  private output(light: number, vce: number): [i: number, g: number, share: number] {
-    const t = Math.tanh(vce / 0.15);
-    const share = vce > 0 ? t : 0.01 * t;
-    const slope = ((vce > 0 ? 1 : 0.01) * (1 - t * t)) / 0.15;
+  private static output(light: number, vce: number): [i: number, g: number, share: number] {
+    const saturation = Math.tanh(vce / 0.15);
+    const share = vce > 0 ? saturation : 0.01 * saturation;
+    const slope = ((vce > 0 ? 1 : 0.01) * (1 - saturation * saturation)) / 0.15;
 
     return [light * share + 1e-9 * vce, light * slope + 1e-9, share];
   }
 
-  stampNonlinear(c: Ctx): void {
-    const [col, em] = this.p.slice(-2);
-    const vce = c.x[col] - c.x[em];
+  stampNonlinear(context: Ctx): void {
+    const [col, em] = this.pins.slice(-2);
+    const vce = context.x[col] - context.x[em];
     let light = (num(this.props, 'sens', 1e-5) * num(this.props, 'lux', 100));
     let gm = 0;
     let vd = 0;
 
     if (this.led) {
-      const wanted = this.v(c, 0, 1);
+      const wanted = this.across(context, 0, 1);
       vd = limitJunction(wanted, this.last, 2 * VT, 1);
 
       if (Math.abs(vd - wanted) > 1e-6 + 1e-4 * Math.abs(wanted)) {
-        c.converged = false;
+        context.converged = false;
       }
 
       this.last = vd;
-      const [i, g] = this.diode(vd);
-      addG(c.A, this.led, g);
-      c.rhs[this.p[0]] -= i - g * vd;
-      c.rhs[this.p[1]] += i - g * vd;
+      const [current, conductance] = Photo.diode(vd);
+      addG(context.A, this.led, conductance);
+      context.rhs[this.pins[0]] -= current - conductance * vd;
+      context.rhs[this.pins[1]] += current - conductance * vd;
       const ctr = num(this.props, 'ctr', 100) / 100;
-      light = Math.max(i, 0) * ctr;
-      gm = i > 0 ? g * ctr : 0;
+      light = Math.max(current, 0) * ctr;
+      gm = current > 0 ? conductance * ctr : 0;
     }
 
-    const [i, g, share] = this.output(light, vce);
-    addG(c.A, this.s as unknown as ReturnType<typeof reserveG>, g);
-    let eq = i - g * vce;
+    const [amps, outputSlope, share] = Photo.output(light, vce);
+    addG(context.A, this.slots as unknown as ReturnType<typeof reserveG>, outputSlope);
+    let eq = amps - outputSlope * vce;
 
     if (this.led) {
-      const k = gm * share;
-      [k, -k, -k, k].forEach((value, n) => {
-        const slot = this.s[4 + n];
-        c.A.values[slot < 0 ? c.A.trash : slot] += value;
+      const transfer = gm * share;
+      [transfer, -transfer, -transfer, transfer].forEach((value, index) => {
+        const slot = this.slots[4 + index];
+        context.A.values[slot < 0 ? context.A.trash : slot] += value;
       });
-      eq -= k * vd;
+      eq -= transfer * vd;
     }
 
-    c.rhs[col] -= eq;
-    c.rhs[em] += eq;
+    context.rhs[col] -= eq;
+    context.rhs[em] += eq;
   }
 
-  currents(c: Ctx, out: Float64Array, at: number): void {
-    const n = this.p.length;
+  currents(context: Ctx, out: Float64Array, at: number): void {
+    const length = this.pins.length;
     let light = num(this.props, 'sens', 1e-5) * num(this.props, 'lux', 100);
 
     if (this.coupled) {
-      const id = this.diode(this.v(c, 0, 1))[0];
+      const id = Photo.diode(this.across(context, 0, 1))[0];
       out[at] = id;
       out[at + 1] = -id;
       light = (Math.max(id, 0) * num(this.props, 'ctr', 100)) / 100;
     }
 
-    const i = this.output(light, this.v(c, n - 2, n - 1))[0];
-    out[at + n - 2] = i;
-    out[at + n - 1] = -i;
+    const current = Photo.output(light, this.across(context, length - 2, length - 1))[0];
+    out[at + length - 2] = current;
+    out[at + length - 1] = -current;
   }
 
-  visual(c: Ctx): number {
-    return this.coupled ? Math.max(this.diode(this.v(c, 0, 1))[0], 0) : 0;
+  visual(context: Ctx): number {
+    return this.coupled ? Math.max(Photo.diode(this.across(context, 0, 1))[0], 0) : 0;
   }
 }
 
@@ -287,53 +287,53 @@ class BlinkLed extends Diode {
     super(part, 'led');
   }
 
-  nextBreakpoint(t: number): number {
+  nextBreakpoint(saturation: number): number {
     const half = 0.5 / Math.max(num(this.props, 'freq', 2), 1e-3);
-    const k = Math.floor(t / half + 1e-6);
-    this.on = k % 2 === 0;
-    this.edge = (k + 1) * half;
+    const halfCycle = Math.floor(saturation / half + 1e-6);
+    this.on = halfCycle % 2 === 0;
+    this.edge = (halfCycle + 1) * half;
 
     return this.edge;
   }
 
-  accept(_c: Ctx, s: Step): boolean {
-    return s.t >= this.edge * (1 - 1e-12);
+  accept(_c: Ctx, step: Step): boolean {
+    return step.t >= this.edge * (1 - 1e-12);
   }
 
-  protected eval(v: number): [number, number] {
-    const [i, g] = super.eval(v);
+  protected eval(voltage: number): [number, number] {
+    const [current, conductance] = super.eval(voltage);
 
     // Off, the chip still draws a little.
-    return this.on ? [i, g] : [1e-7 * v, 1e-7];
+    return this.on ? [current, conductance] : [1e-7 * voltage, 1e-7];
   }
 }
 
-const led = (pins: number[], vf: string, fallback: number): Child => ({ type: 'led', pins, props: (p) => ({ vf: num(p, vf, fallback), inom: num(p, 'inom', 0.02) }) });
+const led = (pins: number[], vf: string, fallback: number): Child => ({ type: 'led', pins, props: (props) => ({ vf: num(props, vf, fallback), inom: num(props, 'inom', 0.02) }) });
 const plain = (pins: number[]): Child => ({ type: 'diode', pins, props: () => ({ is: 1e-9, n: 1.8 }) });
 
 Object.assign(ANALOG, {
-  ledblink: (p: NetPart) => new BlinkLed(p),
-  ledbi: (p: NetPart) => new Composite(p, [led([0, 1], 'vf', 2), led([1, 0], 'vf2', 2.1)]),
-  ledrgb: (p: NetPart) => new Composite(p, [['vfr', 2], ['vfg', 3.1], ['vfb', 3.2]].map(([key, vf], k) => led(p.props.common === 'anode' ? [3, k] : [k, 3], String(key), Number(vf)))),
-  ledbar: (p: NetPart) => new Composite(p, Array.from({ length: 10 }, (_, k) => led([k, k + 10], 'vf', 2))),
-  ledstrip: (p: NetPart) => new Composite(p, [
-    { type: 'resistor', pins: [0, 2], props: (q) => ({ r: (num(q, 'v', 12) * 0.25) / num(q, 'inom', 0.02) }) },
-    { type: 'led', pins: [2, 1], props: (q) => ({ vf: num(q, 'v', 12) * 0.75, n: (num(q, 'v', 12) * 0.75) / 1.5, inom: num(q, 'inom', 0.02) }) },
+  ledblink: (part: NetPart) => new BlinkLed(part),
+  ledbi: (part: NetPart) => new Composite(part, [led([0, 1], 'vf', 2), led([1, 0], 'vf2', 2.1)]),
+  ledrgb: (part: NetPart) => new Composite(part, [['vfr', 2], ['vfg', 3.1], ['vfb', 3.2]].map(([key, vf], index) => led(part.props.common === 'anode' ? [3, index] : [index, 3], String(key), Number(vf)))),
+  ledbar: (part: NetPart) => new Composite(part, Array.from({ length: 10 }, (_, index) => led([index, index + 10], 'vf', 2))),
+  ledstrip: (part: NetPart) => new Composite(part, [
+    { type: 'resistor', pins: [0, 2], props: (props) => ({ r: (num(props, 'v', 12) * 0.25) / num(props, 'inom', 0.02) }) },
+    { type: 'led', pins: [2, 1], props: (props) => ({ vf: num(props, 'v', 12) * 0.75, n: (num(props, 'v', 12) * 0.75) / 1.5, inom: num(props, 'inom', 0.02) }) },
   ], 1),
-  bridge: (p: NetPart) => new Composite(p, [plain([0, 2]), plain([1, 2]), plain([3, 0]), plain([3, 1])]),
-  darlington: (p: NetPart) => new Composite(p, [
-    { type: 'npn', pins: [0, 1, 3], props: (q) => ({ beta: Math.sqrt(num(q, 'beta', 1000)), va: 100 }) },
-    { type: 'npn', pins: [3, 1, 2], props: (q) => ({ beta: Math.sqrt(num(q, 'beta', 1000)), va: 100 }) },
+  bridge: (part: NetPart) => new Composite(part, [plain([0, 2]), plain([1, 2]), plain([3, 0]), plain([3, 1])]),
+  darlington: (part: NetPart) => new Composite(part, [
+    { type: 'npn', pins: [0, 1, 3], props: (props) => ({ beta: Math.sqrt(num(props, 'beta', 1000)), va: 100 }) },
+    { type: 'npn', pins: [3, 1, 2], props: (props) => ({ beta: Math.sqrt(num(props, 'beta', 1000)), va: 100 }) },
   ], 1),
-  solar: (p: NetPart) => new Composite(p, [
-    { type: 'idc', pins: [0, 1], props: (q) => ({ i: num(q, 'isc', 0.1) * num(q, 'sun', 1) }) },
+  solar: (part: NetPart) => new Composite(part, [
+    { type: 'idc', pins: [0, 1], props: (props) => ({ i: num(props, 'isc', 0.1) * num(props, 'sun', 1) }) },
     // The junction swallows the whole photocurrent at the open-circuit voltage.
-    { type: 'diode', pins: [0, 1], props: (q) => ({ n: num(q, 'voc', 6) / 0.62, is: num(q, 'isc', 0.1) / Math.exp(0.62 / VT) }) },
+    { type: 'diode', pins: [0, 1], props: (props) => ({ n: num(props, 'voc', 6) / 0.62, is: num(props, 'isc', 0.1) / Math.exp(0.62 / VT) }) },
   ]),
-  varistor: (p: NetPart) => new Varistor(p),
-  scr: (p: NetPart) => new Thyristor(p, false),
-  triac: (p: NetPart) => new Thyristor(p, true),
-  optocoupler: (p: NetPart) => new Photo(p, true),
-  phototransistor: (p: NetPart) => new Photo(p, false),
+  varistor: (part: NetPart) => new Varistor(part),
+  scr: (part: NetPart) => new Thyristor(part, false),
+  triac: (part: NetPart) => new Thyristor(part, true),
+  optocoupler: (part: NetPart) => new Photo(part, true),
+  phototransistor: (part: NetPart) => new Photo(part, false),
 });
 

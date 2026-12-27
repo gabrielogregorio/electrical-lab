@@ -3,38 +3,38 @@ import { example, expect, test } from './support';
 
 /** An empty circuit opens centred on a 20-unit tall sheet with 3 units of margin. */
 async function board(page: Page): Promise<{ x: number; y: number; scale: number }> {
-  const b = (await page.locator('canvas.board').boundingBox())!;
+  const second = (await page.locator('canvas.board').boundingBox())!;
 
-  return { x: b.x + b.width / 2, y: b.y + b.height / 2, scale: b.height / 26 };
+  return { x: second.x + second.width / 2, y: second.y + second.height / 2, scale: second.height / 26 };
 }
 
 test('draws a divider by hand, reads it, undoes and redoes', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Novo', exact: true }).click();
   await expect(page.locator('.inspector')).toContainText('0 componentes, 0 fios');
-  const c = await board(page);
+  const circuit = await board(page);
   await page.getByPlaceholder('Buscar componente').fill('bateria');
   await page.getByRole('button', { name: 'Bateria', exact: true }).click();
-  await page.mouse.click(c.x, c.y);
+  await page.mouse.click(circuit.x, circuit.y);
   await page.keyboard.press('Escape');
   await expect(page.locator('.inspector h2')).toContainText('Bateria');
   await page.getByPlaceholder('Buscar componente').fill('resistor');
   await page.getByRole('button', { name: 'Resistor', exact: true }).click();
-  await page.mouse.click(c.x, c.y + 7 * c.scale);
+  await page.mouse.click(circuit.x, circuit.y + 7 * circuit.scale);
   await page.keyboard.press('Escape');
   await expect(page.locator('.inspector h2')).toContainText('Resistor');
   await page.locator('.inspector').getByLabel('Resistência').first().fill('4k7');
   await page.keyboard.press('Enter');
 
   // Pins sit 2 units from the centre of the part.
-  for (const s of [-1, 1]) {
-    await page.mouse.move(c.x + s * 2 * c.scale, c.y);
+  for (const step of [-1, 1]) {
+    await page.mouse.move(circuit.x + step * 2 * circuit.scale, circuit.y);
     await page.mouse.down();
-    await page.mouse.move(c.x + s * 2 * c.scale, c.y + 7 * c.scale, { steps: 4 });
+    await page.mouse.move(circuit.x + step * 2 * circuit.scale, circuit.y + 7 * circuit.scale, { steps: 4 });
     await page.mouse.up();
   }
 
-  await page.mouse.click(c.x, c.y + 7 * c.scale);
+  await page.mouse.click(circuit.x, circuit.y + 7 * circuit.scale);
   await expect(page.locator('.inspector .stats').first()).toContainText('mA');
   await page.keyboard.press('Escape');
   await expect(page.locator('.inspector')).toContainText('2 componentes, 2 fios');

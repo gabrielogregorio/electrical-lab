@@ -24,14 +24,14 @@ export function measure(samples: number[], from: number): Measures | null {
   let square = 0;
   let count = 0;
 
-  for (let k = 0; k < samples.length; k += 3) {
-    if (samples[k] < from) {
+  for (let index = 0; index < samples.length; index += 3) {
+    if (samples[index] < from) {
       continue;
     }
 
-    const mid = (samples[k + 1] + samples[k + 2]) / 2;
-    min = Math.min(min, samples[k + 1]);
-    max = Math.max(max, samples[k + 2]);
+    const mid = (samples[index + 1] + samples[index + 2]) / 2;
+    min = Math.min(min, samples[index + 1]);
+    max = Math.max(max, samples[index + 2]);
     sum += mid;
     square += mid * mid;
     count += 1;
@@ -46,16 +46,16 @@ export function measure(samples: number[], from: number): Measures | null {
   const rises: number[] = [];
   let high = true;
 
-  for (let k = 0; k < samples.length; k += 3) {
-    if (samples[k] < from) {
+  for (let index = 0; index < samples.length; index += 3) {
+    if (samples[index] < from) {
       continue;
     }
 
-    if (high && samples[k + 1] < center - band) {
+    if (high && samples[index + 1] < center - band) {
       high = false;
-    } else if (!high && samples[k + 2] > center + band) {
+    } else if (!high && samples[index + 2] > center + band) {
       high = true;
-      rises.push(samples[k]);
+      rises.push(samples[index]);
     }
   }
 
@@ -64,150 +64,150 @@ export function measure(samples: number[], from: number): Measures | null {
 
 function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, window_: number, pointer: { x: number; y: number } | null): void {
   const ratio = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
+  const clientWidth = canvas.clientWidth;
+  const clientHeight = canvas.clientHeight;
 
-  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
-    canvas.width = Math.round(w * ratio);
-    canvas.height = Math.round(h * ratio);
+  if (canvas.width !== Math.round(clientWidth * ratio) || canvas.height !== Math.round(clientHeight * ratio)) {
+    canvas.width = Math.round(clientWidth * ratio);
+    canvas.height = Math.round(clientHeight * ratio);
   }
 
-  const g = canvas.getContext('2d')!;
-  g.setTransform(ratio, 0, 0, ratio, 0, 0);
-  g.fillStyle = '#000000';
-  g.fillRect(0, 0, w, h);
+  const otherCanvas = canvas.getContext('2d')!;
+  otherCanvas.setTransform(ratio, 0, 0, ratio, 0, 0);
+  otherCanvas.fillStyle = '#000000';
+  otherCanvas.fillRect(0, 0, clientWidth, clientHeight);
   const left = 8;
-  const right = w - 190;
+  const right = clientWidth - 190;
   const from = time - window_;
-  const lane = h / Math.max(traces.length, 1);
-  const X = (t: number): number => left + ((t - from) / window_) * (right - left);
-  g.strokeStyle = '#1a1a1a';
-  g.lineWidth = 1;
+  const lane = clientHeight / Math.max(traces.length, 1);
+  const toX = (moment: number): number => left + ((moment - from) / window_) * (right - left);
+  otherCanvas.strokeStyle = '#1a1a1a';
+  otherCanvas.lineWidth = 1;
 
-  for (let k = 0; k <= 10; k += 1) {
-    const x = Math.round(left + ((right - left) * k) / 10) + 0.5;
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x, h);
-    g.stroke();
+  for (let index = 0; index <= 10; index += 1) {
+    const x = Math.round(left + ((right - left) * index) / 10) + 0.5;
+    otherCanvas.beginPath();
+    otherCanvas.moveTo(x, 0);
+    otherCanvas.lineTo(x, clientHeight);
+    otherCanvas.stroke();
   }
 
-  traces.forEach((t, k) => {
-    const y0 = lane * k + 8;
-    const y1 = lane * (k + 1) - 8;
-    const m = measure(t.samples, from);
-    const color = TRACE_COLORS[k % TRACE_COLORS.length];
+  traces.forEach((trace, position) => {
+    const y0 = lane * position + 8;
+    const y1 = lane * (position + 1) - 8;
+    const measures = measure(trace.samples, from);
+    const color = TRACE_COLORS[position % TRACE_COLORS.length];
 
-    if (k > 0) {
-      g.strokeStyle = '#333333';
-      g.beginPath();
-      g.moveTo(0, Math.round(lane * k) + 0.5);
-      g.lineTo(w, Math.round(lane * k) + 0.5);
-      g.stroke();
+    if (position > 0) {
+      otherCanvas.strokeStyle = '#333333';
+      otherCanvas.beginPath();
+      otherCanvas.moveTo(0, Math.round(lane * position) + 0.5);
+      otherCanvas.lineTo(clientWidth, Math.round(lane * position) + 0.5);
+      otherCanvas.stroke();
     }
 
-    g.font = '600 12px "Instrument Sans Variable", sans-serif';
-    g.textBaseline = 'top';
-    g.fillStyle = color;
-    g.fillRect(right + 14, y0 + 2, 10, 10);
-    g.fillStyle = '#e6e6e6';
-    g.fillText(t.label, right + 30, y0);
+    otherCanvas.font = '600 12px "Instrument Sans Variable", sans-serif';
+    otherCanvas.textBaseline = 'top';
+    otherCanvas.fillStyle = color;
+    otherCanvas.fillRect(right + 14, y0 + 2, 10, 10);
+    otherCanvas.fillStyle = '#e6e6e6';
+    otherCanvas.fillText(trace.label, right + 30, y0);
 
-    if (!m) {
+    if (!measures) {
       return;
     }
 
-    let lo = Math.min(m.min, 0);
-    let hi = Math.max(m.max, 0);
+    let lo = Math.min(measures.min, 0);
+    let hi = Math.max(measures.max, 0);
 
     // Far from zero, a small ripple deserves the whole lane.
-    if (m.max - m.min < 0.25 * (hi - lo) && m.max - m.min > 1e-3 * (hi - lo)) {
-      lo = m.min;
-      hi = m.max;
+    if (measures.max - measures.min < 0.25 * (hi - lo) && measures.max - measures.min > 1e-3 * (hi - lo)) {
+      lo = measures.min;
+      hi = measures.max;
     }
 
     const span = hi - lo || 1;
-    const Y = (v: number): number => y1 - ((v - lo) / span) * (y1 - y0);
+    const toY = (value: number): number => y1 - ((value - lo) / span) * (y1 - y0);
 
     if (lo <= 0 && hi >= 0) {
-      g.strokeStyle = '#404040';
-      g.beginPath();
-      g.moveTo(left, Y(0));
-      g.lineTo(right, Y(0));
-      g.stroke();
+      otherCanvas.strokeStyle = '#404040';
+      otherCanvas.beginPath();
+      otherCanvas.moveTo(left, toY(0));
+      otherCanvas.lineTo(right, toY(0));
+      otherCanvas.stroke();
     }
 
-    g.save();
-    g.beginPath();
-    g.rect(left, y0 - 4, right - left, y1 - y0 + 8);
-    g.clip();
-    g.strokeStyle = color;
-    g.lineWidth = 2;
-    g.lineJoin = 'round';
-    g.beginPath();
+    otherCanvas.save();
+    otherCanvas.beginPath();
+    otherCanvas.rect(left, y0 - 4, right - left, y1 - y0 + 8);
+    otherCanvas.clip();
+    otherCanvas.strokeStyle = color;
+    otherCanvas.lineWidth = 2;
+    otherCanvas.lineJoin = 'round';
+    otherCanvas.beginPath();
 
-    for (let i = 0; i < t.samples.length; i += 3) {
-      const x = X(t.samples[i]);
-      const up = Y(t.samples[i + 2]);
-      const down = Y(t.samples[i + 1]);
+    for (let index = 0; index < trace.samples.length; index += 3) {
+      const x = toX(trace.samples[index]);
+      const up = toY(trace.samples[index + 2]);
+      const down = toY(trace.samples[index + 1]);
 
-      if (i === 0) {
-        g.moveTo(x, up);
+      if (index === 0) {
+        otherCanvas.moveTo(x, up);
       } else {
-        g.lineTo(x, up);
+        otherCanvas.lineTo(x, up);
       }
 
       if (down - up > 0.5) {
-        g.lineTo(x, down);
+        otherCanvas.lineTo(x, down);
       }
     }
 
-    g.stroke();
-    g.restore();
-    g.font = '11px "IBM Plex Mono", monospace';
-    g.fillStyle = '#b7b7b7';
-    const rows = [tr('max {0}', formatValue(m.max, t.unit)), tr('min {0}', formatValue(m.min, t.unit)), `rms ${formatValue(m.rms, t.unit)}`, tr('avg {0}', formatValue(m.mean, t.unit)), Number.isFinite(m.frequency) ? `${formatValue(m.frequency, 'Hz')}` : ''].filter(Boolean);
+    otherCanvas.stroke();
+    otherCanvas.restore();
+    otherCanvas.font = '11px "IBM Plex Mono", monospace';
+    otherCanvas.fillStyle = '#b7b7b7';
+    const rows = [tr('max {0}', formatValue(measures.max, trace.unit)), tr('min {0}', formatValue(measures.min, trace.unit)), `rms ${formatValue(measures.rms, trace.unit)}`, tr('avg {0}', formatValue(measures.mean, trace.unit)), Number.isFinite(measures.frequency) ? `${formatValue(measures.frequency, 'Hz')}` : ''].filter(Boolean);
     const perColumn = Math.max(Math.floor((lane - 24) / 14), 1);
-    rows.slice(0, perColumn * 2).forEach((r, i) => g.fillText(r, right + 14 + Math.floor(i / perColumn) * 88, y0 + 18 + (i % perColumn) * 14));
+    rows.slice(0, perColumn * 2).forEach((row, index) => otherCanvas.fillText(row, right + 14 + Math.floor(index / perColumn) * 88, y0 + 18 + (index % perColumn) * 14));
 
     if (pointer && pointer.x > left && pointer.x < right) {
       const at = from + ((pointer.x - left) / (right - left)) * window_;
       let best = 0;
 
-      for (let i = 0; i < t.samples.length; i += 3) {
-        if (Math.abs(t.samples[i] - at) < Math.abs(t.samples[best] - at)) {
-          best = i;
+      for (let index = 0; index < trace.samples.length; index += 3) {
+        if (Math.abs(trace.samples[index] - at) < Math.abs(trace.samples[best] - at)) {
+          best = index;
         }
       }
 
-      const v = (t.samples[best + 1] + t.samples[best + 2]) / 2;
-      g.fillStyle = '#000000';
-      g.beginPath();
-      g.arc(pointer.x, Y(v), 6, 0, 7);
-      g.fill();
-      g.fillStyle = color;
-      g.beginPath();
-      g.arc(pointer.x, Y(v), 4, 0, 7);
-      g.fill();
-      const text = formatValue(v, t.unit, 4);
-      const wide = g.measureText(text).width + 10;
+      const value = (trace.samples[best + 1] + trace.samples[best + 2]) / 2;
+      otherCanvas.fillStyle = '#000000';
+      otherCanvas.beginPath();
+      otherCanvas.arc(pointer.x, toY(value), 6, 0, 7);
+      otherCanvas.fill();
+      otherCanvas.fillStyle = color;
+      otherCanvas.beginPath();
+      otherCanvas.arc(pointer.x, toY(value), 4, 0, 7);
+      otherCanvas.fill();
+      const text = formatValue(value, trace.unit, 4);
+      const wide = otherCanvas.measureText(text).width + 10;
       const x = pointer.x + wide + 12 > right ? pointer.x - wide - 10 : pointer.x + 10;
-      g.fillStyle = '#262626';
-      g.fillRect(x, Math.min(Math.max(Y(v) - 9, y0), y1 - 18), wide, 18);
-      g.fillStyle = '#f3f3f3';
-      g.fillText(text, x + 5, Math.min(Math.max(Y(v) - 9, y0), y1 - 18) + 4);
+      otherCanvas.fillStyle = '#262626';
+      otherCanvas.fillRect(x, Math.min(Math.max(toY(value) - 9, y0), y1 - 18), wide, 18);
+      otherCanvas.fillStyle = '#f3f3f3';
+      otherCanvas.fillText(text, x + 5, Math.min(Math.max(toY(value) - 9, y0), y1 - 18) + 4);
     }
   });
 
   if (pointer && pointer.x > left && pointer.x < right) {
-    g.strokeStyle = '#9e9e9e';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(Math.round(pointer.x) + 0.5, 0);
-    g.lineTo(Math.round(pointer.x) + 0.5, h);
-    g.stroke();
-    g.fillStyle = '#b7b7b7';
-    g.fillText(`t = ${formatValue(from + ((pointer.x - left) / (right - left)) * window_, 's', 5)}`, left + 4, h - 16);
+    otherCanvas.strokeStyle = '#9e9e9e';
+    otherCanvas.lineWidth = 1;
+    otherCanvas.beginPath();
+    otherCanvas.moveTo(Math.round(pointer.x) + 0.5, 0);
+    otherCanvas.lineTo(Math.round(pointer.x) + 0.5, clientHeight);
+    otherCanvas.stroke();
+    otherCanvas.fillStyle = '#b7b7b7';
+    otherCanvas.fillText(`t = ${formatValue(from + ((pointer.x - left) / (right - left)) * window_, 's', 5)}`, left + 4, clientHeight - 16);
   }
 }
 
@@ -234,7 +234,7 @@ export function Scope({ store, sim }: { store: DocStore<CircuitDoc>; sim: SimCli
     const steps = [1, 2, 5];
     const exp = Math.floor(Math.log10(doc.window) + 1e-9);
     const lead = doc.window / 10 ** exp;
-    const at = steps.reduce((b, s, k) => (Math.abs(s - lead) < Math.abs(steps[b] - lead) ? k : b), 0) + factor;
+    const at = steps.reduce((total, step, index) => (Math.abs(step - lead) < Math.abs(steps[total] - lead) ? index : total), 0) + factor;
     const window_ = Number((steps[((at % 3) + 3) % 3] * 10 ** (exp + Math.floor(at / 3))).toPrecision(3));
 
     if (window_ >= 1e-9 && window_ <= 1000) {
@@ -253,10 +253,10 @@ export function Scope({ store, sim }: { store: DocStore<CircuitDoc>; sim: SimCli
           <button type="button" onClick={() => setWindow(1)} title={tr('Show more time')}>{tr('Window +')}</button>
         </span>
         <span className="chips">
-          {doc.scopes.map((s, k) => (
-            <button key={s.id} type="button" title={tr('Remove this channel')} onClick={() => store.commit({ ...doc, scopes: doc.scopes.filter((q) => q !== s) })}>
-              <i style={{ background: TRACE_COLORS[k % 4] }} />
-              {scopeLabel(s)} ×
+          {doc.scopes.map((otherScope, index) => (
+            <button key={otherScope.id} type="button" title={tr('Remove this channel')} onClick={() => store.commit({ ...doc, scopes: doc.scopes.filter((scope) => scope !== otherScope) })}>
+              <i style={{ background: TRACE_COLORS[index % 4] }} />
+              {scopeLabel(otherScope)} ×
             </button>
           ))}
         </span>
@@ -266,9 +266,9 @@ export function Scope({ store, sim }: { store: DocStore<CircuitDoc>; sim: SimCli
       ) : (
         <canvas
           ref={canvas}
-          onPointerMove={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+          onPointerMove={(event) => {
+            const bounds = event.currentTarget.getBoundingClientRect();
+            pointer.current = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
           }}
           onPointerLeave={() => {
             pointer.current = null;

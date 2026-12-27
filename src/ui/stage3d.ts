@@ -10,25 +10,25 @@ export interface Stage {
   controls: OrbitControls;
   canvas: HTMLCanvasElement;
   render: () => void;
-  pick: (e: { clientX: number; clientY: number }, targets: THREE.Object3D[]) => THREE.Intersection[];
+  pick: (event: { clientX: number; clientY: number }, targets: THREE.Object3D[]) => THREE.Intersection[];
   png: () => Promise<Blob>;
   dispose: () => void;
 }
 
 /** Renderer, light, camera and mouse shared by the 3D views. Throws when the browser has no WebGL. */
-export function createStage(el: HTMLElement, o: { background: string; center: [number, number]; span: number; sky?: number; reflections?: number; onRender?: () => void }): Stage {
+export function createStage(el: HTMLElement, options: { background: string; center: [number, number]; span: number; sky?: number; reflections?: number; onRender?: () => void }): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   el.append(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(o.background);
-  const [cx, cz] = o.center;
-  const { span } = o;
+  scene.background = new THREE.Color(options.background);
+  const [cx, cz] = options.center;
+  const { span } = options;
   let room: THREE.WebGLRenderTarget | null = null;
 
-  if (o.reflections) {
+  if (options.reflections) {
     // Photographic response: bright metal keeps its shape instead of turning into a white patch.
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 0.92;
@@ -36,11 +36,11 @@ export function createStage(el: HTMLElement, o: { background: string; center: [n
     room = maker.fromScene(new RoomEnvironment(), 0.03);
     maker.dispose();
     scene.environment = room.texture;
-    scene.environmentIntensity = o.reflections;
+    scene.environmentIntensity = options.reflections;
   }
 
   // Strong sky light keeps the shadows grey.
-  scene.add(new THREE.HemisphereLight('#ffffff', '#b9b2a4', o.sky ?? 2.1));
+  scene.add(new THREE.HemisphereLight('#ffffff', '#b9b2a4', options.sky ?? 2.1));
   const sun = new THREE.DirectionalLight('#fff3df', 1.5);
   sun.position.set(cx - span * 0.5, span * 1.3, cz + span * 0.6);
   sun.target.position.set(cx, 0, cz);
@@ -54,7 +54,7 @@ export function createStage(el: HTMLElement, o: { background: string; center: [n
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.maxPolarAngle = Math.PI / 2 - 0.02;
   const render = (): void => {
-    o.onRender?.();
+    options.onRender?.();
     renderer.render(scene, camera);
   };
   controls.addEventListener('change', render);
@@ -75,16 +75,16 @@ export function createStage(el: HTMLElement, o: { background: string; center: [n
     controls,
     canvas: renderer.domElement,
     render,
-    pick: (e, targets) => {
-      const r = renderer.domElement.getBoundingClientRect();
-      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), camera);
+    pick: (event, targets) => {
+      const bounds = renderer.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, 1 - ((event.clientY - bounds.top) / bounds.height) * 2), camera);
 
       return ray.intersectObjects(targets, true);
     },
     png: () => {
       render();
 
-      return new Promise((resolve, reject) => renderer.domElement.toBlob((b) => (b ? resolve(b) : reject(new Error(tr('The browser did not produce the image.')))), 'image/png'));
+      return new Promise((resolve, reject) => renderer.domElement.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(tr('The browser did not produce the image.')))), 'image/png'));
     },
     dispose: () => {
       observer.disconnect();
@@ -97,13 +97,13 @@ export function createStage(el: HTMLElement, o: { background: string; center: [n
 }
 
 export function release(root: THREE.Object3D): void {
-  root.traverse((o) => {
-    if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
-      o.geometry.dispose();
+  root.traverse((object) => {
+    if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) {
+      object.geometry.dispose();
 
-      for (const m of (Array.isArray(o.material) ? o.material : [o.material]) as THREE.MeshStandardMaterial[]) {
-        [m.map, m.bumpMap, m.metalnessMap, m.roughnessMap].forEach((t) => t?.dispose());
-        m.dispose();
+      for (const material of (Array.isArray(object.material) ? object.material : [object.material]) as THREE.MeshStandardMaterial[]) {
+        [material.map, material.bumpMap, material.metalnessMap, material.roughnessMap].forEach((texture) => texture?.dispose());
+        material.dispose();
       }
     }
   });
@@ -115,39 +115,39 @@ export function release(root: THREE.Object3D): void {
 export async function baked<T>(root: THREE.Object3D, use: () => Promise<T>): Promise<T> {
   const hidden: THREE.Object3D[] = [];
   const sources: THREE.InstancedMesh[] = [];
-  root.traverse((o) => {
-    if (o.visible && (o instanceof THREE.Sprite || o instanceof THREE.InstancedMesh)) {
-      hidden.push(o);
+  root.traverse((object) => {
+    if (object.visible && (object instanceof THREE.Sprite || object instanceof THREE.InstancedMesh)) {
+      hidden.push(object);
 
-      if (o instanceof THREE.InstancedMesh) {
-        sources.push(o);
+      if (object instanceof THREE.InstancedMesh) {
+        sources.push(object);
       }
     }
   });
   const plain = new THREE.Group();
-  const m = new THREE.Matrix4();
-  const c = new THREE.Color('#ffffff');
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color('#ffffff');
   const materials = new Map<string, THREE.Material>();
 
-  for (const s of sources) {
-    for (let k = 0; k < s.count; k += 1) {
-      s.getMatrixAt(k, m);
+  for (const instancedMesh of sources) {
+    for (let index = 0; index < instancedMesh.count; index += 1) {
+      instancedMesh.getMatrixAt(index, matrix);
 
-      if (s.instanceColor) {
-        s.getColorAt(k, c);
+      if (instancedMesh.instanceColor) {
+        instancedMesh.getColorAt(index, color);
       }
 
-      const key = c.getHexString();
-      const material = materials.get(key) ?? new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
+      const key = color.getHexString();
+      const material = materials.get(key) ?? new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
       materials.set(key, material);
-      const mesh = new THREE.Mesh(s.geometry, material);
-      mesh.applyMatrix4(m);
+      const mesh = new THREE.Mesh(instancedMesh.geometry, material);
+      mesh.applyMatrix4(matrix);
       plain.add(mesh);
     }
   }
 
-  hidden.forEach((o) => {
-    o.visible = false;
+  hidden.forEach((object) => {
+    object.visible = false;
   });
   root.add(plain);
 
@@ -155,9 +155,9 @@ export async function baked<T>(root: THREE.Object3D, use: () => Promise<T>): Pro
     return await use();
   } finally {
     root.remove(plain);
-    materials.forEach((q) => q.dispose());
-    hidden.forEach((o) => {
-      o.visible = true;
+    materials.forEach((material) => material.dispose());
+    hidden.forEach((object) => {
+      object.visible = true;
     });
   }
 }
@@ -170,21 +170,21 @@ export async function toGlb(root: THREE.Object3D): Promise<Blob> {
   return new Blob([data as ArrayBuffer], { type: 'model/gltf-binary' });
 }
 
-function paint(g: CanvasRenderingContext2D, lines: string[], color: string, ground: string | null, w: number, h: number): void {
-  g.clearRect(0, 0, w, h);
+function paint(canvas: CanvasRenderingContext2D, lines: string[], color: string, ground: string | null, width: number, height: number): void {
+  canvas.clearRect(0, 0, width, height);
 
   if (ground) {
-    g.fillStyle = ground;
-    g.beginPath();
-    g.roundRect(0, 0, w, h, 10);
-    g.fill();
+    canvas.fillStyle = ground;
+    canvas.beginPath();
+    canvas.roundRect(0, 0, width, height, 10);
+    canvas.fill();
   }
 
-  g.fillStyle = color;
-  g.font = '500 34px "IBM Plex Mono", monospace';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  lines.forEach((t, k) => g.fillText(t, w / 2, 26 + 40 * k, w - 12));
+  canvas.fillStyle = color;
+  canvas.font = '500 34px "IBM Plex Mono", monospace';
+  canvas.textAlign = 'center';
+  canvas.textBaseline = 'middle';
+  lines.forEach((line, index) => canvas.fillText(line, width / 2, 26 + 40 * index, width - 12));
 }
 
 export interface TextArt {
@@ -195,9 +195,9 @@ export interface TextArt {
 
 export function textArt(lines: string[], color: string, ground: string | null = null, minimum = 0): TextArt {
   const canvas = document.createElement('canvas');
-  const g = canvas.getContext('2d')!;
-  g.font = '500 34px "IBM Plex Mono", monospace';
-  canvas.width = Math.ceil(Math.max(minimum, ...lines.map((t) => g.measureText(t).width)) + 26);
+  const otherCanvas = canvas.getContext('2d')!;
+  otherCanvas.font = '500 34px "IBM Plex Mono", monospace';
+  canvas.width = Math.ceil(Math.max(minimum, ...lines.map((line) => otherCanvas.measureText(line).width)) + 26);
   canvas.height = 12 + 40 * lines.length;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -205,7 +205,7 @@ export function textArt(lines: string[], color: string, ground: string | null = 
   const write = (next: string[]): void => {
     if (next.join('\n') !== shown) {
       shown = next.join('\n');
-      paint(g, next, color, ground, canvas.width, canvas.height);
+      paint(otherCanvas, next, color, ground, canvas.width, canvas.height);
       texture.needsUpdate = true;
     }
   };
@@ -214,9 +214,9 @@ export function textArt(lines: string[], color: string, ground: string | null = 
   return { texture, aspect: canvas.width / canvas.height, write };
 }
 
-export function label(lines: string[], height: number, color = '#e4ece8', ground: string | null = 'rgba(24,32,28,.82)'): THREE.Sprite & { write?: (l: string[]) => void } {
+export function label(lines: string[], height: number, color = '#e4ece8', ground: string | null = 'rgba(24,32,28,.82)'): THREE.Sprite & { write?: (text: string[]) => void } {
   const art = textArt(lines, color, ground);
-  const sprite: THREE.Sprite & { write?: (l: string[]) => void } = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.texture, depthTest: false, transparent: true }));
+  const sprite: THREE.Sprite & { write?: (text: string[]) => void } = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.texture, depthTest: false, transparent: true }));
   sprite.scale.set(height * lines.length * art.aspect, height * lines.length, 1);
   sprite.renderOrder = 5;
   sprite.write = art.write;

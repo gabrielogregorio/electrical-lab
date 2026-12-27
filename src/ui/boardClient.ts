@@ -14,24 +14,24 @@ export class BoardClient {
   version = 0;
 
   constructor() {
-    this.worker.onmessage = (e: MessageEvent<{ key: string; layout: Layout }>) => {
-      if (e.data.key === this.key) {
-        this.layout = e.data.layout;
+    this.worker.onmessage = (messageEvent: MessageEvent<{ key: string; layout: Layout }>) => {
+      if (messageEvent.data.key === this.key) {
+        this.layout = messageEvent.data.layout;
         this.busy = false;
         this.notify();
       }
     };
   }
 
-  subscribe = (f: () => void): (() => void) => {
-    this.listeners.add(f);
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
 
-    return () => this.listeners.delete(f);
+    return () => this.listeners.delete(listener);
   };
 
   private notify(): void {
     this.version += 1;
-    this.listeners.forEach((f) => f());
+    this.listeners.forEach((listener) => listener());
   }
 
   update(doc: CircuitDoc): void {

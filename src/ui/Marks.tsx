@@ -21,32 +21,32 @@ export interface Spot {
 }
 
 /** Dims the plan and leaves a clear window over each problem. */
-export function ProblemMarks({ spots, frame, picked, k }: { spots: Spot[]; frame: [number, number, number, number]; picked: Set<string>; k: number }): React.ReactNode {
-  const [x, y, w, h] = frame;
-  const r = Math.max(30, 15 * k);
+export function ProblemMarks({ spots, frame, picked, k: scale }: { spots: Spot[]; frame: [number, number, number, number]; picked: Set<string>; k: number }): React.ReactNode {
+  const [x, y, span, height] = frame;
+  const radius = Math.max(30, 15 * scale);
   /** Signs of a room stay in its corner, clear of the lamp in the middle. */
-  const badge = (s: Spot): Point => (s.corner ? [s.corner[0] + 14 * Math.max(k, 0.8), s.corner[1] + 14 * Math.max(k, 0.8)] : s.shape ? s.at : [s.at[0] + r * 0.75, s.at[1] - r * 0.75]);
-  const path = (s: Spot): string => s.shape!.map((q) => q.join(',')).join(' ');
+  const badge = (spot: Spot): Point => (spot.corner ? [spot.corner[0] + 14 * Math.max(scale, 0.8), spot.corner[1] + 14 * Math.max(scale, 0.8)] : spot.shape ? spot.at : [spot.at[0] + radius * 0.75, spot.at[1] - radius * 0.75]);
+  const path = (spot: Spot): string => spot.shape!.map((point) => point.join(',')).join(' ');
 
   return (
     <g pointerEvents="none" className="problems">
-      <mask id="spots" maskUnits="userSpaceOnUse" x={x} y={y} width={w} height={h}>
-        <rect x={x} y={y} width={w} height={h} fill="#fff" />
-        {spots.map((s) => (s.shape ? <polygon key={s.id} points={path(s)} fill="#000" /> : <circle key={s.id} cx={s.at[0]} cy={s.at[1]} r={r} fill="#000" />))}
+      <mask id="spots" maskUnits="userSpaceOnUse" x={x} y={y} width={span} height={height}>
+        <rect x={x} y={y} width={span} height={height} fill="#fff" />
+        {spots.map((spot) => (spot.shape ? <polygon key={spot.id} points={path(spot)} fill="#000" /> : <circle key={spot.id} cx={spot.at[0]} cy={spot.at[1]} r={radius} fill="#000" />))}
       </mask>
-      <rect x={x} y={y} width={w} height={h} fill="#eef0ea" opacity=".62" mask="url(#spots)" />
-      {spots.map((s) => {
-        const color = PROBLEMS[s.problems[0].kind].color;
-        const width = (picked.has(s.id) ? 5 : 2.5) * Math.max(k, 0.6);
-        const kinds = [...new Set(s.problems.map((q) => q.kind))];
+      <rect x={x} y={y} width={span} height={height} fill="#eef0ea" opacity=".62" mask="url(#spots)" />
+      {spots.map((spot) => {
+        const color = PROBLEMS[spot.problems[0].kind].color;
+        const width = (picked.has(spot.id) ? 5 : 2.5) * Math.max(scale, 0.6);
+        const kinds = [...new Set(spot.problems.map((problem) => problem.kind))];
 
         return (
-          <g key={s.id} data-problem={s.id}>
-            {s.shape ? <polygon points={path(s)} fill="none" stroke={color} strokeWidth={width} strokeDasharray="10 6" /> : <circle cx={s.at[0]} cy={s.at[1]} r={r} fill="none" stroke={color} strokeWidth={width} />}
-            {kinds.map((q, n) => (
-              <g key={q} transform={`translate(${badge(s)[0] + n * 19 * Math.max(k, 0.8)} ${badge(s)[1]}) scale(${Math.max(k, 0.8)})`}>
-                <circle r="9" fill={PROBLEMS[q].color} />
-                <text y="4.6" textAnchor="middle" fontSize="13" fill="#fff" fontWeight="600">{PROBLEMS[q].sign}</text>
+          <g key={spot.id} data-problem={spot.id}>
+            {spot.shape ? <polygon points={path(spot)} fill="none" stroke={color} strokeWidth={width} strokeDasharray="10 6" /> : <circle cx={spot.at[0]} cy={spot.at[1]} r={radius} fill="none" stroke={color} strokeWidth={width} />}
+            {kinds.map((problemKind, index) => (
+              <g key={problemKind} transform={`translate(${badge(spot)[0] + index * 19 * Math.max(scale, 0.8)} ${badge(spot)[1]}) scale(${Math.max(scale, 0.8)})`}>
+                <circle r="9" fill={PROBLEMS[problemKind].color} />
+                <text y="4.6" textAnchor="middle" fontSize="13" fill="#fff" fontWeight="600">{PROBLEMS[problemKind].sign}</text>
               </g>
             ))}
           </g>

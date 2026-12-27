@@ -11,7 +11,7 @@ import { DIGITAL } from '../src/engine/digital';
 import { Simulator } from '../src/engine/simulator';
 
 const part = (id: string, type: string, x: number, y: number, rot = 0, props = {}): Part => ({ id, type, x, y, rot, flip: false, props: { ...defaults(type), ...props } });
-const example = (title: string): CircuitDoc => EXAMPLES.find((e) => e.title === title)!.build();
+const example = (title: string): CircuitDoc => EXAMPLES.find((entry) => entry.title === title)!.build();
 
 function simulate(doc: CircuitDoc): { sim: Simulator; at: (x: number, y: number) => number } {
   const ex = extract(doc);
@@ -23,14 +23,14 @@ function simulate(doc: CircuitDoc): { sim: Simulator; at: (x: number, y: number)
 describe('units', () => {
   it('reads engineering notation', () => {
     const cases: [string, number][] = [['4k7', 4700], ['10u', 1e-5], ['2,2 M', 2.2e6], ['100 nF', 1e-7], ['1e-3', 1e-3], ['220', 220], ['220 Ω', 220], ['3R3', 3.3], ['-5 V', -5], ['47µF', 47e-6]];
-    cases.forEach(([t, v]) => expect(parseValue(t) / v).toBeCloseTo(1, 9));
+    cases.forEach(([time, value]) => expect(parseValue(time) / value).toBeCloseTo(1, 9));
     expect(parseValue('abc')).toBeNaN();
     expect(parseValue('')).toBeNaN();
   });
 
   it('writes and reads back the same value', () => {
-    for (const v of [1, 4700, 0.0033, 1e-7, 2.2e6, 999.9]) {
-      expect(parseValue(formatValue(v, '', 6)) / v).toBeCloseTo(1, 5);
+    for (const value of [1, 4700, 0.0033, 1e-7, 2.2e6, 999.9]) {
+      expect(parseValue(formatValue(value, '', 6)) / value).toBeCloseTo(1, 5);
     }
 
     expect(formatValue(0.9999999, 'V')).toBe('1 V');
@@ -39,19 +39,19 @@ describe('units', () => {
 
 describe('catalog', () => {
   it('every simulated part has a model with the same number of pins', () => {
-    for (const d of Object.values(CATALOG)) {
-      if (['ground', 'label', 'text', 'rail'].includes(d.type)) {
+    for (const definition of Object.values(CATALOG)) {
+      if (['ground', 'label', 'text', 'rail'].includes(definition.type)) {
         continue;
       }
 
-      const props = defaults(d.type);
-      const pins = d.pins(props);
-      expect(new Set(pins.map((p) => `${p.x},${p.y}`)).size, d.type).toBe(pins.length);
+      const props = defaults(definition.type);
+      const pins = definition.pins(props);
+      expect(new Set(pins.map((pin) => `${pin.x},${pin.y}`)).size, definition.type).toBe(pins.length);
 
-      if (DIGITAL[d.type]) {
-        expect(DIGITAL[d.type].inputs(props) + DIGITAL[d.type].outputs(props), d.type).toBe(pins.length);
+      if (DIGITAL[definition.type]) {
+        expect(DIGITAL[definition.type].inputs(props) + DIGITAL[definition.type].outputs(props), definition.type).toBe(pins.length);
       } else {
-        expect(ANALOG[d.type], d.type).toBeDefined();
+        expect(ANALOG[definition.type], definition.type).toBeDefined();
       }
     }
   });
@@ -65,9 +65,9 @@ describe('reading the drawing', () => {
       { id: 'c', x1: 8, y1: 0, x2: 8, y2: 4 },
     ] };
     const ex = extract(doc);
-    const [a, b, c] = [0, 1, 2].map((w) => ex.segments.find((s) => s.wire === w)!.net);
-    expect(a).toBe(c);
-    expect(a).not.toBe(b);
+    const [first, second, circuit] = [0, 1, 2].map((word) => ex.segments.find((segment) => segment.wire === word)!.net);
+    expect(first).toBe(circuit);
+    expect(first).not.toBe(second);
     expect(ex.junctions).toEqual([[8, 0]]);
   });
 
@@ -78,10 +78,10 @@ describe('reading the drawing', () => {
   });
 
   it('rotation keeps pins on the grid and four turns return home', () => {
-    const p = part('Q', 'npn', 4, 7);
-    const home = pinsOf(p);
-    expect(pinsOf({ ...p, rot: 4 })).toEqual(home);
-    pinsOf({ ...p, rot: 1, flip: true }).forEach((q) => expect(Number.isInteger(q.x) && Number.isInteger(q.y)).toBe(true));
+    const otherPart = part('Q', 'npn', 4, 7);
+    const home = pinsOf(otherPart);
+    expect(pinsOf({ ...otherPart, rot: 4 })).toEqual(home);
+    pinsOf({ ...otherPart, rot: 1, flip: true }).forEach((pin) => expect(Number.isInteger(pin.x) && Number.isInteger(pin.y)).toBe(true));
   });
 
   it('wire current obeys Kirchhoff at a T', () => {
@@ -94,7 +94,7 @@ describe('reading the drawing', () => {
     sim.operatingPoint();
     const out = new Float64Array(ex.segments.length);
     ex.wireCurrents(sim.currents(), out);
-    const top = ex.segments.map((s, k) => [s, out[k]] as const).filter(([s]) => s.wire === 0).sort((x, y) => x[0].from - y[0].from);
+    const top = ex.segments.map((segment, index) => [segment, out[index]] as const).filter(([segment]) => segment.wire === 0).sort((x, y) => x[0].from - y[0].from);
     expect(top[0][1]).toBeCloseTo(0.15, 6);
     expect(top[1][1]).toBeCloseTo(0.05, 6);
   });
@@ -103,20 +103,20 @@ describe('reading the drawing', () => {
     expect(() => readCircuit({ hello: 1 })).toThrow();
     expect(() => readCircuit({ kind: 'circuit', parts: [{ type: 'flux-capacitor' }], wires: [] })).toThrow();
     const doc = readCircuit(JSON.parse(JSON.stringify({ kind: 'circuit', parts: [{ id: 'R1', type: 'resistor', x: 0, y: 0 }, { id: 'R1', type: 'resistor', x: 9, y: 0 }], wires: [] })));
-    expect(new Set(doc.parts.map((p) => p.id)).size).toBe(2);
+    expect(new Set(doc.parts.map((otherPart) => otherPart.id)).size).toBe(2);
   });
 });
 
 describe('examples', () => {
-  for (const e of EXAMPLES) {
-    it(`${e.title}: loads, has no loose pins and runs`, () => {
-      const doc = e.build();
-      const loose = extract(doc).open.map((o) => `${o.part}.${pinsOf(doc.parts.find((p) => p.id === o.part)!)[o.pin].name}`);
-      expect(loose.filter((n) => !/dp$|CO$/.test(n) && !/^C\d+\.2$/.test(n))).toEqual([]);
+  for (const entry of EXAMPLES) {
+    it(`${entry.title}: loads, has no loose pins and runs`, () => {
+      const doc = entry.build();
+      const loose = extract(doc).open.map((output) => `${output.part}.${pinsOf(doc.parts.find((otherPart) => otherPart.id === output.part)!)[output.pin].name}`);
+      expect(loose.filter((count) => !/dp$|CO$/.test(count) && !/^C\d+\.2$/.test(count))).toEqual([]);
       expect(readCircuit(JSON.parse(JSON.stringify(doc))).parts).toHaveLength(doc.parts.length);
       const { sim } = simulate(doc);
 
-      for (let k = 0; k < 40; k += 1) {
+      for (let index = 0; index < 40; index += 1) {
         sim.step();
       }
 
@@ -133,9 +133,9 @@ describe('examples', () => {
   it('bridge rectifier delivers a smooth 15 V', () => {
     const { sim } = simulate(example('Ponte retificadora'));
     sim.runUntil(0.08);
-    const v = sim.current('R1') * 220;
-    expect(v).toBeGreaterThan(14);
-    expect(v).toBeLessThan(16);
+    const value = sim.current('R1') * 220;
+    expect(value).toBeGreaterThan(14);
+    expect(value).toBeLessThan(16);
   });
 
   it('common emitter: bias as computed by hand and gain near gm·Rc', () => {
@@ -158,17 +158,17 @@ describe('examples', () => {
   it('buck converter settles close to duty times input', () => {
     const { sim } = simulate(example('Conversor buck'));
     sim.runUntil(3e-3);
-    const v = sim.current('R1') * 5;
-    expect(v).toBeGreaterThan(4.7);
-    expect(v).toBeLessThan(5.5);
+    const value = sim.current('R1') * 5;
+    expect(value).toBeGreaterThan(4.7);
+    expect(value).toBeLessThan(5.5);
   });
 
   it('three-way switches: either one toggles the lamp', () => {
     const doc = example('Dois interruptores paralelos');
-    const lit = (a: boolean, b: boolean): boolean => {
+    const lit = (first: boolean, second: boolean): boolean => {
       const copy = structuredClone(doc);
-      copy.parts.find((p) => p.id === 'S1')!.props.closed = a;
-      copy.parts.find((p) => p.id === 'S2')!.props.closed = b;
+      copy.parts.find((otherPart) => otherPart.id === 'S1')!.props.closed = first;
+      copy.parts.find((otherPart) => otherPart.id === 'S2')!.props.closed = second;
       const { sim } = simulate(copy);
       sim.runUntil(1 / 240);
 
@@ -182,7 +182,7 @@ describe('examples', () => {
     const ex = extract(doc);
     const { sim } = simulate(doc);
     sim.step();
-    const word = ex.pins.get('DS1')!.reduce((w, n, k) => w + sim.logic.read(n) * 2 ** k, 0);
+    const word = ex.pins.get('DS1')!.reduce((total, count, index) => total + sim.logic.read(count) * 2 ** index, 0);
     expect(word).toBe(8);
   });
 
@@ -191,35 +191,35 @@ describe('examples', () => {
     const ex = extract(doc);
     const { sim } = simulate(doc);
     sim.step();
-    let [a, b, s] = [0n, 0n, 0n];
+    let [first, second, step] = [0n, 0n, 0n];
 
-    for (let k = 0; k < 64; k += 1) {
-      a += k % 2 === 0 ? 1n << BigInt(k) : 0n;
-      b += k % 3 === 0 ? 1n << BigInt(k) : 0n;
-      s += BigInt(sim.logic.read(ex.pins.get(`S${k}`)![0])) << BigInt(k);
+    for (let index = 0; index < 64; index += 1) {
+      first += index % 2 === 0 ? 1n << BigInt(index) : 0n;
+      second += index % 3 === 0 ? 1n << BigInt(index) : 0n;
+      step += BigInt(sim.logic.read(ex.pins.get(`S${index}`)![0])) << BigInt(index);
     }
 
-    s += BigInt(sim.logic.read(ex.pins.get('COUT')![0])) << 64n;
-    expect(s).toBe(a + b);
+    step += BigInt(sim.logic.read(ex.pins.get('COUT')![0])) << 64n;
+    expect(step).toBe(first + second);
   });
 
   it('R-2R ladder makes 16 even steps', () => {
     const { sim, at } = simulate(example('Conversor D/A R-2R'));
     const levels = new Map<number, number>();
     const ex = extract(example('Conversor D/A R-2R'));
-    const q = ex.pins.get('CT1')!.slice(3, 7);
+    const entity = ex.pins.get('CT1')!.slice(3, 7);
     sim.runUntil(0.02, () => {
-      levels.set(q.reduce((w, n, k) => w + sim.logic.read(n) * 2 ** k, 0), at(28, 13));
+      levels.set(entity.reduce((total, count, index) => total + sim.logic.read(count) * 2 ** index, 0), at(28, 13));
     });
     expect(levels.size).toBe(16);
-    levels.forEach((v, code) => expect(Math.abs(v - (5 * code) / 16)).toBeLessThan(0.02));
+    levels.forEach((level, code) => expect(Math.abs(level - (5 * code) / 16)).toBeLessThan(0.02));
   });
 });
 
 describe('truth table from a drawing', () => {
   it('full adder', () => {
     const doc = { wires: [], parts: [part('A', 'logicin', -5, -1), part('B', 'logicin', -5, 0), part('C', 'logicin', -5, 1), part('U', 'fulladder', 0, 0), part('S', 'probe', 5, -1), part('CO', 'probe', 5, 0)] };
-    expect(truthTable(extract(doc).net).rows.map((r) => r.out)).toEqual(['00', '10', '10', '01', '10', '01', '01', '11']);
+    expect(truthTable(extract(doc).net).rows.map((row) => row.out)).toEqual(['00', '10', '10', '01', '10', '01', '01', '11']);
   });
 });
 
@@ -229,22 +229,22 @@ describe('runner', () => {
 
     return { type: 'load', load: { ...doc, net: ex.net, keep, probes: [{ id: 'p', kind: 'voltage', part: 'C1', a: ex.pins.get('C1')![0], b: ex.pins.get('C1')![1] }] } };
   };
-  const frame = (m: FromRunner[]): Frame => {
-    expect(m[0].type).toBe('frame');
+  const frame = (messages: FromRunner[]): Frame => {
+    expect(messages[0].type).toBe('frame');
 
-    return (m[0] as { frame: Frame }).frame;
+    return (messages[0] as { frame: Frame }).frame;
   };
 
   it('keeps pace with the clock and fills the scope', () => {
-    const r = new Runner(() => 0);
-    r.handle(load(example('Carga e descarga RC')));
+    const runner = new Runner(() => 0);
+    runner.handle(load(example('Carga e descarga RC')));
     let samples = 0;
     let time = 0;
 
-    for (let k = 0; k < 60; k += 1) {
-      const f = frame(r.tick(1 / 60));
-      time = f.time;
-      samples += f.scopes[0].samples.length / 3;
+    for (let index = 0; index < 60; index += 1) {
+      const otherFrame = frame(runner.tick(1 / 60));
+      time = otherFrame.time;
+      samples += otherFrame.scopes[0].samples.length / 3;
     }
 
     expect(time).toBeCloseTo(0.005, 3);
@@ -253,14 +253,14 @@ describe('runner', () => {
 
   it('respects the processing budget on a heavy circuit', () => {
     let now = 0;
-    const r = new Runner(() => {
+    const runner = new Runner(() => {
       now += 5;
 
       return now;
     });
-    r.handle(load(example('Carga e descarga RC')));
-    r.handle({ type: 'speed', speed: 1e6 });
-    expect(frame(r.tick(0.1, 12)).steps).toBeLessThan(10);
+    runner.handle(load(example('Carga e descarga RC')));
+    runner.handle({ type: 'speed', speed: 1e6 });
+    expect(frame(runner.tick(0.1, 12)).steps).toBeLessThan(10);
   });
 
   it('reports errors with the guilty part instead of dying', () => {
@@ -283,17 +283,17 @@ describe('SPICE export', () => {
 
 describe('starting in steady state', () => {
   it('the amplifier output is centred on zero from the first cycle', () => {
-    const doc = EXAMPLES.find((e) => e.title === 'Amplificador emissor comum')!.build();
+    const doc = EXAMPLES.find((entry) => entry.title === 'Amplificador emissor comum')!.build();
     const { net, pins } = extract(doc);
     const sim = new Simulator(net);
     sim.settle();
-    const load = pins.get(doc.parts.filter((p) => p.type === 'resistor').at(-1)!.id)!;
+    const load = pins.get(doc.parts.filter((otherPart) => otherPart.type === 'resistor').at(-1)!.id)!;
     let min = Infinity;
     let max = -Infinity;
-    sim.runUntil(0.004, (s) => {
-      const v = s.voltage(load[0]) - s.voltage(load[1]);
-      min = Math.min(min, v);
-      max = Math.max(max, v);
+    sim.runUntil(0.004, (simulator) => {
+      const value = simulator.voltage(load[0]) - simulator.voltage(load[1]);
+      min = Math.min(min, value);
+      max = Math.max(max, value);
     });
     expect(max - min).toBeGreaterThan(0.5);
     expect(Math.abs(max + min)).toBeLessThan(0.4 * (max - min));
@@ -301,11 +301,11 @@ describe('starting in steady state', () => {
 });
 
 it('an open switch shows no current at all', () => {
-  const doc = EXAMPLES.find((e) => e.title === 'LED com chave')!.build();
-  doc.parts.find((p) => p.type === 'switch')!.props.closed = false;
-  const r = new Runner(() => 0);
-  r.handle({ type: 'load', load: { net: extract(doc).net, probes: [], maxStep: 0, logicVoltage: 5, speed: 1, window: 1, keep: false } });
-  r.tick(0.1);
-  const m = r.tick(0.1)[0];
-  expect(m.type === 'frame' && [...m.frame.currents].every((i) => i === 0)).toBe(true);
+  const doc = EXAMPLES.find((entry) => entry.title === 'LED com chave')!.build();
+  doc.parts.find((otherPart) => otherPart.type === 'switch')!.props.closed = false;
+  const runner = new Runner(() => 0);
+  runner.handle({ type: 'load', load: { net: extract(doc).net, probes: [], maxStep: 0, logicVoltage: 5, speed: 1, window: 1, keep: false } });
+  runner.tick(0.1);
+  const message = runner.tick(0.1)[0];
+  expect(message.type === 'frame' && [...message.frame.currents].every((entry) => entry === 0)).toBe(true);
 });

@@ -9,35 +9,35 @@ import { baked, createStage, label, release, toGlb, type Stage } from './stage3d
 import { WIRE_COLORS } from './Wiring';
 import { CheckField, SelectField } from './widgets';
 
-const M = 0.01;
+const METRES_PER_CM = 0.01;
 
 /** Splits a wall around its openings into solid boxes: from, to, low, high. */
-export function wallBlocks(doc: HouseDoc, w: Wall): [number, number, number, number][] {
-  const H = doc.settings.ceiling;
+export function wallBlocks(doc: HouseDoc, wall: Wall): [number, number, number, number][] {
+  const ceiling = doc.settings.ceiling;
   const blocks: [number, number, number, number][] = [];
   let at = 0;
 
-  for (const o of doc.openings.filter((q) => q.wall === w.id).sort((a, b) => a.at - b.at)) {
-    const from = Math.max(o.at - o.width / 2, at);
-    const to = Math.max(o.at + o.width / 2, from);
+  for (const otherOpening of doc.openings.filter((opening) => opening.wall === wall.id).sort((left, right) => left.at - right.at)) {
+    const from = Math.max(otherOpening.at - otherOpening.width / 2, at);
+    const to = Math.max(otherOpening.at + otherOpening.width / 2, from);
 
     if (from > at) {
-      blocks.push([at, from, 0, H]);
+      blocks.push([at, from, 0, ceiling]);
     }
 
-    if (o.sill > 0) {
-      blocks.push([from, to, 0, o.sill]);
+    if (otherOpening.sill > 0) {
+      blocks.push([from, to, 0, otherOpening.sill]);
     }
 
-    if (o.sill + o.height < H) {
-      blocks.push([from, to, o.sill + o.height, H]);
+    if (otherOpening.sill + otherOpening.height < ceiling) {
+      blocks.push([from, to, otherOpening.sill + otherOpening.height, ceiling]);
     }
 
     at = to;
   }
 
-  if (at < wallLength(w)) {
-    blocks.push([at, wallLength(w), 0, H]);
+  if (at < wallLength(wall)) {
+    blocks.push([at, wallLength(wall), 0, ceiling]);
   }
 
   return blocks;
@@ -79,18 +79,18 @@ interface Segment {
 function tubes(list: Segment[], material: THREE.Material): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8), material, list.length);
   const up = new THREE.Vector3(0, 1, 0);
-  const m = new THREE.Matrix4();
+  const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();
   const color = new THREE.Color();
-  list.forEach((s, k) => {
-    const dir = s.b.clone().sub(s.a);
+  list.forEach((segment, index) => {
+    const dir = segment.b.clone().sub(segment.a);
     const len = dir.length();
     turn.setFromUnitVectors(up, dir.normalize());
-    m.compose(s.a.clone().add(s.b).multiplyScalar(0.5), turn, new THREE.Vector3(s.radius, len, s.radius));
-    mesh.setMatrixAt(k, m);
-    mesh.setColorAt(k, color.set(s.color));
+    matrix.compose(segment.a.clone().add(segment.b).multiplyScalar(0.5), turn, new THREE.Vector3(segment.radius, len, segment.radius));
+    mesh.setMatrixAt(index, matrix);
+    mesh.setColorAt(index, color.set(segment.color));
   });
-  mesh.userData.ids = list.map((s) => s.id);
+  mesh.userData.ids = list.map((segment) => segment.id);
   mesh.frustumCulled = false;
 
   return mesh;
@@ -98,13 +98,13 @@ function tubes(list: Segment[], material: THREE.Material): THREE.InstancedMesh {
 
 function build(doc: HouseDoc, project: Project, shown: Shown, picked: string): THREE.Group {
   const root = new THREE.Group();
-  const H = doc.settings.ceiling;
+  const ceiling = doc.settings.ceiling;
   // A floor shown alone stands on the ground.
-  const level = (floor: number): number => (floor - Math.max(shown.floor, 0)) * (H + doc.settings.slab + shown.apart);
+  const level = (floor: number): number => (floor - Math.max(shown.floor, 0)) * (ceiling + doc.settings.slab + shown.apart);
   const visible = (floor: number): boolean => shown.floor < 0 || shown.floor === floor;
-  const wallOf = new Map(doc.walls.map((w) => [w.id, w]));
-  const deviceOf = new Map(doc.devices.map((d) => [d.id, d]));
-  const kindOf = new Map(project.circuits.flatMap((c) => c.devices.map((d) => [d, c.kind] as const)));
+  const wallOf = new Map(doc.walls.map((wall) => [wall.id, wall]));
+  const deviceOf = new Map(doc.devices.map((device) => [device.id, device]));
+  const kindOf = new Map(project.circuits.flatMap((circuit) => circuit.devices.map((device) => [device, circuit.kind] as const)));
   const plaster = new THREE.MeshStandardMaterial({ color: '#e9e6dd', roughness: 0.95, transparent: !shown.solid, opacity: shown.solid ? 1 : 0.42, depthWrite: shown.solid });
   const heavy = new THREE.MeshStandardMaterial({ color: '#a9b0aa', roughness: 0.95, transparent: !shown.solid, opacity: shown.solid ? 1 : 0.5, depthWrite: shown.solid });
   const glass = new THREE.MeshStandardMaterial({ color: '#a8c8d2', transparent: true, opacity: 0.35, roughness: 0.2 });
@@ -118,61 +118,61 @@ function build(doc: HouseDoc, project: Project, shown: Shown, picked: string): T
     }
 
     const group = new THREE.Group();
-    group.position.y = level(floor) * M;
+    group.position.y = level(floor) * METRES_PER_CM;
     root.add(group);
-    const box = (w: Wall, from: number, to: number, low: number, high: number, off: number, thick: number, material: THREE.Material): THREE.Mesh => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry((to - from) * M, (high - low) * M, thick * M), material);
-      const [x, y] = wallPoint(w, (from + to) / 2, off);
-      mesh.position.set(x * M, ((low + high) / 2) * M, y * M);
-      mesh.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+    const box = (wall: Wall, from: number, to: number, low: number, high: number, off: number, thick: number, material: THREE.Material): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry((to - from) * METRES_PER_CM, (high - low) * METRES_PER_CM, thick * METRES_PER_CM), material);
+      const [x, y] = wallPoint(wall, (from + to) / 2, off);
+      mesh.position.set(x * METRES_PER_CM, ((low + high) / 2) * METRES_PER_CM, y * METRES_PER_CM);
+      mesh.rotation.y = -Math.atan2(wall.y2 - wall.y1, wall.x2 - wall.x1);
       group.add(mesh);
 
       return mesh;
     };
-    const walls = doc.walls.filter((w) => w.floor === floor);
+    const walls = doc.walls.filter((wall) => wall.floor === floor);
     const corners = new Set<string>();
 
-    for (const w of walls) {
-      for (const [from, to, low, high] of wallBlocks(doc, w)) {
-        const mesh = box(w, from, to, low, high, 0, w.thick, w.structural ? heavy : plaster);
+    for (const wall of walls) {
+      for (const [from, to, low, high] of wallBlocks(doc, wall)) {
+        const mesh = box(wall, from, to, low, high, 0, wall.thick, wall.structural ? heavy : plaster);
         mesh.castShadow = shown.solid;
         mesh.receiveShadow = true;
       }
 
       // Fills the notch where two walls meet at their axes.
-      for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]]) {
+      for (const [x, y] of [[wall.x1, wall.y1], [wall.x2, wall.y2]]) {
         if (!corners.has(`${x},${y}`)) {
           corners.add(`${x},${y}`);
-          const post = new THREE.Mesh(new THREE.BoxGeometry(w.thick * M * 0.999, H * M, w.thick * M * 0.999), w.structural ? heavy : plaster);
-          post.position.set(x * M, (H * M) / 2, y * M);
-          post.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+          const post = new THREE.Mesh(new THREE.BoxGeometry(wall.thick * METRES_PER_CM * 0.999, ceiling * METRES_PER_CM, wall.thick * METRES_PER_CM * 0.999), wall.structural ? heavy : plaster);
+          post.position.set(x * METRES_PER_CM, (ceiling * METRES_PER_CM) / 2, y * METRES_PER_CM);
+          post.rotation.y = -Math.atan2(wall.y2 - wall.y1, wall.x2 - wall.x1);
           post.castShadow = shown.solid;
           group.add(post);
         }
       }
 
-      if (shown.dims && wallLength(w) >= 100) {
-        const tag = label([`${metres(wallLength(w))} m`], 0.2);
-        const [x, y] = wallPoint(w, wallLength(w) / 2);
-        tag.position.set(x * M, (H + 14) * M, y * M);
+      if (shown.dims && wallLength(wall) >= 100) {
+        const tag = label([`${metres(wallLength(wall))} m`], 0.2);
+        const [x, y] = wallPoint(wall, wallLength(wall) / 2);
+        tag.position.set(x * METRES_PER_CM, (ceiling + 14) * METRES_PER_CM, y * METRES_PER_CM);
         group.add(tag);
       }
     }
 
-    for (const o of doc.openings) {
-      const w = wallOf.get(o.wall)!;
+    for (const opening of doc.openings) {
+      const wall = wallOf.get(opening.wall)!;
 
-      if (w.floor !== floor) {
+      if (wall.floor !== floor) {
         continue;
       }
 
-      if (o.kind === 'window') {
-        box(w, o.at - o.width / 2, o.at + o.width / 2, o.sill, o.sill + o.height, 0, 2, glass);
-      } else if (o.kind === 'door') {
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(3.5 * M, o.height * M, o.width * M), wood);
-        const [x, y] = wallPoint(w, o.at - o.width / 2 + 2, w.thick / 2 + o.width / 2);
-        leaf.position.set(x * M, (o.height / 2) * M, y * M);
-        leaf.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+      if (opening.kind === 'window') {
+        box(wall, opening.at - opening.width / 2, opening.at + opening.width / 2, opening.sill, opening.sill + opening.height, 0, 2, glass);
+      } else if (opening.kind === 'door') {
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(3.5 * METRES_PER_CM, opening.height * METRES_PER_CM, opening.width * METRES_PER_CM), wood);
+        const [x, y] = wallPoint(wall, opening.at - opening.width / 2 + 2, wall.thick / 2 + opening.width / 2);
+        leaf.position.set(x * METRES_PER_CM, (opening.height / 2) * METRES_PER_CM, y * METRES_PER_CM);
+        leaf.rotation.y = -Math.atan2(wall.y2 - wall.y1, wall.x2 - wall.x1);
         leaf.castShadow = true;
         group.add(leaf);
       }
@@ -182,108 +182,108 @@ function build(doc: HouseDoc, project: Project, shown: Shown, picked: string): T
     const thin = floor > 0 && !shown.solid;
     const slab = new THREE.MeshStandardMaterial({ color: '#cfc8ba', roughness: 0.9, side: THREE.DoubleSide, transparent: thin, opacity: thin ? 0.5 : 1, depthWrite: !thin });
 
-    for (const r of project.rooms.filter((q) => q.floor === floor)) {
-      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x * M, y * M)))), slab);
+    for (const otherRoom of project.rooms.filter((room) => room.floor === floor)) {
+      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(otherRoom.polygon.map(([x, y]) => new THREE.Vector2(x * METRES_PER_CM, y * METRES_PER_CM)))), slab);
       mesh.rotation.x = Math.PI / 2;
       mesh.position.y = 0.004;
       mesh.receiveShadow = true;
       group.add(mesh);
     }
 
-    for (const w of walls) {
-      box(w, -w.thick / 2, wallLength(w) + w.thick / 2, -2, 0.2, 0, w.thick, slab).receiveShadow = true;
+    for (const wall of walls) {
+      box(wall, -wall.thick / 2, wallLength(wall) + wall.thick / 2, -2, 0.2, 0, wall.thick, slab).receiveShadow = true;
     }
 
-    for (const d of doc.devices.filter((q) => q.floor === floor)) {
-      const kind = d.kind === 'switch' ? 'lighting' : kindOf.get(d.id);
-      const color = d.kind !== 'board' && kind ? KIND_COLORS[kind] : '#6e7a74';
+    for (const otherDevice of doc.devices.filter((device) => device.floor === floor)) {
+      const kind = otherDevice.kind === 'switch' ? 'lighting' : kindOf.get(otherDevice.id);
+      const color = otherDevice.kind !== 'board' && kind ? KIND_COLORS[kind] : '#6e7a74';
       let mesh: THREE.Object3D;
 
-      if (d.kind === 'outlet' && offWall(d)) {
-        const y = onCeiling(d) ? H - 1.5 : 1.2;
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(12 * M, 2.4 * M, 12 * M), d.id === picked ? chosen : new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
-        mesh.position.set(d.x * M, y * M, d.y * M);
+      if (otherDevice.kind === 'outlet' && offWall(otherDevice)) {
+        const y = onCeiling(otherDevice) ? ceiling - 1.5 : 1.2;
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(12 * METRES_PER_CM, 2.4 * METRES_PER_CM, 12 * METRES_PER_CM), otherDevice.id === picked ? chosen : new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+        mesh.position.set(otherDevice.x * METRES_PER_CM, y * METRES_PER_CM, otherDevice.y * METRES_PER_CM);
         group.add(mesh);
-      } else if (onCeiling(d)) {
-        mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.05, 20), d.id === picked ? chosen : new THREE.MeshStandardMaterial({ color: '#fff4d8', emissive: '#ffe6ae', emissiveIntensity: 0.7 }));
-        mesh.position.set(d.x * M, (H - 3) * M, d.y * M);
+      } else if (onCeiling(otherDevice)) {
+        mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.05, 20), otherDevice.id === picked ? chosen : new THREE.MeshStandardMaterial({ color: '#fff4d8', emissive: '#ffe6ae', emissiveIntensity: 0.7 }));
+        mesh.position.set(otherDevice.x * METRES_PER_CM, (ceiling - 3) * METRES_PER_CM, otherDevice.y * METRES_PER_CM);
         group.add(mesh);
       } else {
-        const w = wallOf.get(d.wall)!;
+        const wall = wallOf.get(otherDevice.wall)!;
 
-        if (d.kind === 'appliance') {
-          mesh = applianceModel(d, d.id === picked ? '#ff9e5c' : color);
-          const [x, y] = wallPoint(w, d.at, d.side * (w.thick / 2));
-          const [nx, ny] = wallPoint(w, d.at, d.side * (w.thick / 2 + 10));
-          mesh.position.set(x * M, d.height * M, y * M);
+        if (otherDevice.kind === 'appliance') {
+          mesh = applianceModel(otherDevice, otherDevice.id === picked ? '#ff9e5c' : color);
+          const [x, y] = wallPoint(wall, otherDevice.at, otherDevice.side * (wall.thick / 2));
+          const [nx, ny] = wallPoint(wall, otherDevice.at, otherDevice.side * (wall.thick / 2 + 10));
+          mesh.position.set(x * METRES_PER_CM, otherDevice.height * METRES_PER_CM, y * METRES_PER_CM);
           mesh.rotation.y = Math.atan2(nx - x, ny - y);
           group.add(mesh);
         } else {
-          const [a, b, t] = d.kind === 'board' ? [38, 45, 4] : [8, 12, 2.5];
-          mesh = box(w, d.at - a / 2, d.at + a / 2, d.height - b / 2, d.height + b / 2, d.side * (w.thick / 2 + t / 2), t, d.id === picked ? chosen : new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+          const [width, height, thickness] = otherDevice.kind === 'board' ? [38, 45, 4] : [8, 12, 2.5];
+          mesh = box(wall, otherDevice.at - width / 2, otherDevice.at + width / 2, otherDevice.height - height / 2, otherDevice.height + height / 2, otherDevice.side * (wall.thick / 2 + thickness / 2), thickness, otherDevice.id === picked ? chosen : new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
         }
       }
 
-      mesh.userData.id = d.id;
+      mesh.userData.id = otherDevice.id;
     }
 
     if (shown.items) {
-      for (const i of doc.items.filter((q) => q.floor === floor)) {
-        const model = itemModel(i, H);
-        model.position.set(i.x * M, 0.005, i.y * M);
-        model.rotation.y = (-i.turn * Math.PI) / 180;
-        model.userData.id = i.id;
+      for (const otherItem of doc.items.filter((item) => item.floor === floor)) {
+        const model = itemModel(otherItem, ceiling);
+        model.position.set(otherItem.x * METRES_PER_CM, 0.005, otherItem.y * METRES_PER_CM);
+        model.rotation.y = (-otherItem.turn * Math.PI) / 180;
+        model.userData.id = otherItem.id;
         group.add(model);
       }
     }
 
     if (shown.cuts) {
-      for (const c of project.cuts) {
-        const w = wallOf.get(c.wall)!;
+      for (const cut of project.cuts) {
+        const wall = wallOf.get(cut.wall)!;
 
-        if (w.floor === floor) {
-          box(w, c.from, c.to, c.low, c.high, c.side * (w.thick / 2 - c.depth / 2 + 0.6), c.depth, brick);
+        if (wall.floor === floor) {
+          box(wall, cut.from, cut.to, cut.low, cut.high, cut.side * (wall.thick / 2 - cut.depth / 2 + 0.6), cut.depth, brick);
         }
       }
     }
   }
 
-  const at = (d: Device, along: number, h: number): THREE.Vector3 => {
-    if (offWall(d)) {
-      return new THREE.Vector3(d.x * M, (level(d.floor) + h) * M, d.y * M);
+  const at = (device: Device, along: number, height: number): THREE.Vector3 => {
+    if (offWall(device)) {
+      return new THREE.Vector3(device.x * METRES_PER_CM, (level(device.floor) + height) * METRES_PER_CM, device.y * METRES_PER_CM);
     }
 
-    const w = wallOf.get(d.wall)!;
-    const [x, y] = wallPoint(w, along, d.side * (w.thick / 2 - 2));
+    const wall = wallOf.get(device.wall)!;
+    const [x, y] = wallPoint(wall, along, device.side * (wall.thick / 2 - 2));
 
-    return new THREE.Vector3(x * M, (level(d.floor) + h) * M, y * M);
+    return new THREE.Vector3(x * METRES_PER_CM, (level(device.floor) + height) * METRES_PER_CM, y * METRES_PER_CM);
   };
-  const rise = (d: Device): THREE.Vector3[] => {
-    if (onCeiling(d)) {
-      return [new THREE.Vector3(d.x * M, (level(d.floor) + H + 6) * M, d.y * M)];
+  const rise = (device: Device): THREE.Vector3[] => {
+    if (onCeiling(device)) {
+      return [new THREE.Vector3(device.x * METRES_PER_CM, (level(device.floor) + ceiling + 6) * METRES_PER_CM, device.y * METRES_PER_CM)];
     }
 
-    const drop = dropPosition(doc, d);
+    const drop = dropPosition(doc, device);
 
-    return [at(d, d.at, d.height), ...(drop.detour > 0 ? [at(d, drop.at, d.height)] : []), at(d, drop.at, H + 6)];
+    return [at(device, device.at, device.height), ...(drop.detour > 0 ? [at(device, drop.at, device.height)] : []), at(device, drop.at, ceiling + 6)];
   };
-  const route = (c: Conduit): THREE.Vector3[] => {
-    const a = deviceOf.get(c.a)!;
-    const b = deviceOf.get(c.b)!;
+  const route = (conduit: Conduit): THREE.Vector3[] => {
+    const device = deviceOf.get(conduit.a)!;
+    const otherDevice = deviceOf.get(conduit.b)!;
 
-    if (c.via === 'wall') {
-      return [at(a, a.at, a.height), at(b, b.at, b.height)];
+    if (conduit.via === 'wall') {
+      return [at(device, device.at, device.height), at(otherDevice, otherDevice.at, otherDevice.height)];
     }
 
-    if (c.via === 'floor') {
+    if (conduit.via === 'floor') {
       // Lifted over the slab while the walls are see-through, or it would never show.
       const depth = shown.solid ? -4 : 1.6;
 
-      return [at(a, a.at, a.height), at(a, a.at, depth), at(b, b.at, depth), at(b, b.at, b.height)];
+      return [at(device, device.at, device.height), at(device, device.at, depth), at(otherDevice, otherDevice.at, depth), at(otherDevice, otherDevice.at, otherDevice.height)];
     }
 
-    if (c.via === 'riser') {
-      const [low, high] = a.floor < b.floor ? [a, b] : [b, a];
+    if (conduit.via === 'riser') {
+      const [low, high] = device.floor < otherDevice.floor ? [device, otherDevice] : [otherDevice, device];
       const from = rise(low);
       const under = at(high, high.at, 0);
       under.y = from[from.length - 1].y;
@@ -291,53 +291,53 @@ function build(doc: HouseDoc, project: Project, shown: Shown, picked: string): T
       return [...from, under, at(high, high.at, high.height)];
     }
 
-    return [...rise(a), ...rise(b).reverse()];
+    return [...rise(device), ...rise(otherDevice).reverse()];
   };
   const pipes: Segment[] = [];
   const threads: Segment[] = [];
 
-  for (const c of project.conduits) {
-    if (!visible(deviceOf.get(c.a)!.floor) && !visible(deviceOf.get(c.b)!.floor)) {
+  for (const conduit of project.conduits) {
+    if (!visible(deviceOf.get(conduit.a)!.floor) && !visible(deviceOf.get(conduit.b)!.floor)) {
       continue;
     }
 
-    const kinds = new Set(c.circuits.map((id) => project.circuits.find((s) => s.id === id)!.kind));
-    const points = route(c);
-    const radius = (c.dn / 2) * 0.0013;
-    const wires = c.wires.flatMap((w) => new Array<string>(w.count).fill(WIRE_COLORS[w.role]));
+    const kinds = new Set(conduit.circuits.map((id) => project.circuits.find((circuit) => circuit.id === id)!.kind));
+    const points = route(conduit);
+    const radius = (conduit.dn / 2) * 0.0013;
+    const wires = conduit.wires.flatMap((run) => new Array<string>(run.count).fill(WIRE_COLORS[run.role]));
 
-    for (let k = 0; k + 1 < points.length; k += 1) {
-      const [a, b] = [points[k], points[k + 1]];
+    for (let inner = 0; inner + 1 < points.length; inner += 1) {
+      const [vector, otherVector] = [points[inner], points[inner + 1]];
 
-      if (a.distanceTo(b) < 1e-4) {
+      if (vector.distanceTo(otherVector) < 1e-4) {
         continue;
       }
 
-      pipes.push({ a, b, radius: c.id === picked ? radius * 1.5 : radius, color: c.id === picked ? '#ff9e5c' : kinds.size === 1 ? KIND_COLORS[[...kinds][0]] : '#e3b341', id: c.id });
+      pipes.push({ a: vector, b: otherVector, radius: conduit.id === picked ? radius * 1.5 : radius, color: conduit.id === picked ? '#ff9e5c' : kinds.size === 1 ? KIND_COLORS[[...kinds][0]] : '#e3b341', id: conduit.id });
 
       if (shown.wires) {
-        const dir = b.clone().sub(a).normalize();
+        const dir = otherVector.clone().sub(vector).normalize();
         const upright = Math.abs(dir.y) > 0.9;
         // Side by side along the face of the wall, or flat on the slab, so that no wire hides behind another.
-        const near = [c.a, c.b].map((id) => deviceOf.get(id)!).filter((d) => !offWall(d)).sort((p, q) => at(p, p.at, 0).setY(0).distanceTo(a.clone().setY(0)) - at(q, q.at, 0).setY(0).distanceTo(a.clone().setY(0)))[0];
+        const near = [conduit.a, conduit.b].map((id) => deviceOf.get(id)!).filter((device) => !offWall(device)).sort((left, right) => at(left, left.at, 0).setY(0).distanceTo(vector.clone().setY(0)) - at(right, right.at, 0).setY(0).distanceTo(vector.clone().setY(0)))[0];
         const wall = near && wallOf.get(near.wall);
-        const side = upright ? new THREE.Vector3(wall ? wall.x2 - wall.x1 : 1, 0, wall ? wall.y2 - wall.y1 : 0).normalize() : c.via === 'wall' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+        const side = upright ? new THREE.Vector3(wall ? wall.x2 - wall.x1 : 1, 0, wall ? wall.y2 - wall.y1 : 0).normalize() : conduit.via === 'wall' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 1, 0).cross(dir).normalize();
         const other = dir.clone().cross(side);
         const row = Math.min(wires.length, 6);
-        wires.forEach((color, n) => {
-          const off = side.clone().multiplyScalar(((n % row) - (row - 1) / 2) * 0.019).addScaledVector(other, Math.floor(n / row) * 0.019);
-          threads.push({ a: a.clone().add(off), b: b.clone().add(off), radius: 0.006, color, id: c.id });
+        wires.forEach((color, index) => {
+          const off = side.clone().multiplyScalar(((index % row) - (row - 1) / 2) * 0.019).addScaledVector(other, Math.floor(index / row) * 0.019);
+          threads.push({ a: vector.clone().add(off), b: otherVector.clone().add(off), radius: 0.006, color, id: conduit.id });
         });
       }
     }
 
-    if (shown.lengths || c.id === picked) {
+    if (shown.lengths || conduit.id === picked) {
       let far = 0;
-      points.forEach((p, k) => {
-        far = k > 0 && p.distanceTo(points[k - 1]) > points[far + 1].distanceTo(points[far]) ? k - 1 : far;
+      points.forEach((vector, index) => {
+        far = index > 0 && vector.distanceTo(points[index - 1]) > points[far + 1].distanceTo(points[far]) ? index - 1 : far;
       });
-      const sizes = [...new Set(c.wires.map((w) => w.section))].sort((a, b) => a - b).map(gauge).join(' + ');
-      const tag = label(c.id === picked ? [`${decimal(c.length)} m, DN ${c.dn}`, wireSummary(c)] : [`${decimal(c.length)} m, ${sizes} mm²`], 0.13);
+      const sizes = [...new Set(conduit.wires.map((run) => run.section))].sort((left, right) => left - right).map(gauge).join(' + ');
+      const tag = label(conduit.id === picked ? [`${decimal(conduit.length)} m, DN ${conduit.dn}`, wireSummary(conduit)] : [`${decimal(conduit.length)} m, ${sizes} mm²`], 0.13);
       tag.position.copy(points[far]).add(points[far + 1]).multiplyScalar(0.5);
       tag.position.y += 0.12;
       root.add(tag);
@@ -369,14 +369,14 @@ export function House3D({ doc, project, picked, select, ref }: { doc: HouseDoc; 
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const [a, b, c, d] = planBounds(doc).map((v) => v * M);
-    const [cx, cz] = [(a + c) / 2, (b + d) / 2];
-    const tall = (doc.floors.length * (doc.settings.ceiling + doc.settings.slab)) * M;
-    const span = Math.max(c - a, d - b, tall * 1.2, 4);
-    let s: Stage;
+    const [left, top, right, bottom] = planBounds(doc).map((value) => value * METRES_PER_CM);
+    const [cx, cz] = [(left + right) / 2, (top + bottom) / 2];
+    const tall = (doc.floors.length * (doc.settings.ceiling + doc.settings.slab)) * METRES_PER_CM;
+    const span = Math.max(right - left, bottom - top, tall * 1.2, 4);
+    let otherStage: Stage;
 
     try {
-      s = createStage(holder.current!, { background: '#d1d1d1', center: [cx, cz], span });
+      otherStage = createStage(holder.current!, { background: '#d1d1d1', center: [cx, cz], span });
     } catch {
       setError(tr('This browser has no WebGL. The plan and the cuts still work.'));
 
@@ -387,56 +387,56 @@ export function House3D({ doc, project, picked, select, ref }: { doc: HouseDoc; 
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(cx, -0.03, cz);
     ground.receiveShadow = true;
-    s.scene.add(ground);
-    s.controls.target.set(cx, tall * 0.35, cz);
-    s.camera.position.set(cx + span * 0.45, tall * 0.35 + span * 1.05, cz + span * 1.3);
-    s.controls.update();
-    stage.current = s;
+    otherStage.scene.add(ground);
+    otherStage.controls.target.set(cx, tall * 0.35, cz);
+    otherStage.camera.position.set(cx + span * 0.45, tall * 0.35 + span * 1.05, cz + span * 1.3);
+    otherStage.controls.update();
+    stage.current = otherStage;
 
     return () => {
-      release(s.scene);
-      s.dispose();
+      release(otherStage.scene);
+      otherStage.dispose();
       stage.current = null;
     };
     // The camera is framed once, when the view opens.
   }, []);
 
   useEffect(() => {
-    const s = stage.current;
+    const otherStage = stage.current;
 
-    if (!s) {
+    if (!otherStage) {
       return undefined;
     }
 
     const group = build(doc, project, shown, picked);
     house.current = group;
-    s.scene.add(group);
-    s.render();
+    otherStage.scene.add(group);
+    otherStage.render();
 
     return () => {
-      s.scene.remove(group);
+      otherStage.scene.remove(group);
       release(group);
     };
   }, [doc, project, shown, picked]);
 
   useEffect(() => {
-    const s = stage.current;
+    const otherStage = stage.current;
 
-    if (!s) {
+    if (!otherStage) {
       return undefined;
     }
 
     let from = [0, 0];
-    const down = (e: PointerEvent): void => {
-      from = [e.clientX, e.clientY];
+    const down = (event: PointerEvent): void => {
+      from = [event.clientX, event.clientY];
     };
-    const up = (e: PointerEvent): void => {
-      if (e.button !== 0 || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 5 || !house.current) {
+    const up = (event: PointerEvent): void => {
+      if (event.button !== 0 || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5 || !house.current) {
         return;
       }
 
       // Walls are in front of almost everything: the first thing with a name wins.
-      for (const hit of s.pick(e, [house.current])) {
+      for (const hit of otherStage.pick(event, [house.current])) {
         const ids = hit.object.userData.ids as string[] | undefined;
 
         if (ids) {
@@ -445,9 +445,9 @@ export function House3D({ doc, project, picked, select, ref }: { doc: HouseDoc; 
           return;
         }
 
-        for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
-          if (o.userData.id) {
-            select(String(o.userData.id));
+        for (let object: THREE.Object3D | null = hit.object; object; object = object.parent) {
+          if (object.userData.id) {
+            select(String(object.userData.id));
 
             return;
           }
@@ -460,12 +460,12 @@ export function House3D({ doc, project, picked, select, ref }: { doc: HouseDoc; 
 
       select('');
     };
-    s.canvas.addEventListener('pointerdown', down);
-    s.canvas.addEventListener('pointerup', up);
+    otherStage.canvas.addEventListener('pointerdown', down);
+    otherStage.canvas.addEventListener('pointerup', up);
 
     return () => {
-      s.canvas.removeEventListener('pointerdown', down);
-      s.canvas.removeEventListener('pointerup', up);
+      otherStage.canvas.removeEventListener('pointerdown', down);
+      otherStage.canvas.removeEventListener('pointerup', up);
     };
   }, [select, shown.solid]);
 
@@ -480,8 +480,8 @@ export function House3D({ doc, project, picked, select, ref }: { doc: HouseDoc; 
         {TOGGLES.map(([key, text, tip]) => <CheckField key={key} label={text} tip={tip} value={shown[key] === true} onChange={(on) => setShown({ ...shown, [key]: on })} />)}
         {doc.floors.length > 1 && (
           <>
-            <SelectField label={tr('Storey')} value={String(shown.floor)} options={[['-1', tr('All')], ...doc.floors.map((f, k): [string, string] => [String(k), f])]} onChange={(v) => setShown({ ...shown, floor: Number(v) })} />
-            <label data-tip={tr('Moves the floors apart to see inside.')}>{tr('Separate ')}<input type="range" min={0} max={400} step={10} value={shown.apart} onChange={(e) => setShown({ ...shown, apart: Number(e.target.value) })} /></label>
+            <SelectField label={tr('Storey')} value={String(shown.floor)} options={[['-1', tr('All')], ...doc.floors.map((floor, index): [string, string] => [String(index), floor])]} onChange={(value) => setShown({ ...shown, floor: Number(value) })} />
+            <label data-tip={tr('Moves the floors apart to see inside.')}>{tr('Separate ')}<input type="range" min={0} max={400} step={10} value={shown.apart} onChange={(event) => setShown({ ...shown, apart: Number(event.target.value) })} /></label>
           </>
         )}
         <span className="hint">{tr('Drag turns, right button pans, wheel zooms. Click a conduit or a point to see its data.')}</span>

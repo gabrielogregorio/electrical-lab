@@ -14,7 +14,7 @@ async function portuguese(page: Page): Promise<string[]> {
 
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       if (node instanceof Element) {
-        found.push(...['data-tip', 'aria-label', 'title', 'placeholder', 'alt'].map((a) => node.getAttribute(a) ?? ''));
+        found.push(...['data-tip', 'aria-label', 'title', 'placeholder', 'alt'].map((first) => node.getAttribute(first) ?? ''));
       } else if (!node.parentElement?.closest('script, style, .language')) {
         found.push(node.textContent ?? '');
       }
@@ -23,7 +23,7 @@ async function portuguese(page: Page): Promise<string[]> {
     return found;
   });
 
-  return [...new Set(texts)].filter((t) => PORTUGUESE.test(t.replace(/São Paulo|Brasília/g, '')));
+  return [...new Set(texts)].filter((time) => PORTUGUESE.test(time.replace(/São Paulo|Brasília/g, '')));
 }
 
 test.describe('a browser in English', () => {
@@ -42,7 +42,7 @@ test.describe('a browser in English', () => {
       await page.keyboard.press('Escape');
     }
 
-    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((result) => result.id)).toEqual([]);
   });
 
   test('shows every view of the house in English', async ({ page }) => {
@@ -52,13 +52,13 @@ test.describe('a browser in English', () => {
     const views = page.locator('.views [role=tab]');
     await expect(views.first()).toBeVisible();
 
-    for (let k = 0; k < await views.count(); k += 1) {
-      await views.nth(k).click();
-      await expect(views.nth(k)).toHaveAttribute('aria-selected', 'true');
-      expect(await portuguese(page), await views.nth(k).innerText()).toEqual([]);
+    for (let index = 0; index < await views.count(); index += 1) {
+      await views.nth(index).click();
+      await expect(views.nth(index)).toHaveAttribute('aria-selected', 'true');
+      expect(await portuguese(page), await views.nth(index).innerText()).toEqual([]);
     }
 
-    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((result) => result.id)).toEqual([]);
   });
 
   test('keeps the drawing when the language changes, and remembers the choice', async ({ page }) => {

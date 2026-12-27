@@ -3,8 +3,8 @@ import { Runner, type ToRunner } from './runner';
 const runner = new Runner();
 let last = performance.now();
 
-self.onmessage = (e: MessageEvent<ToRunner>) => {
-  runner.handle(e.data).forEach((m) => self.postMessage(m));
+self.onmessage = (messageEvent: MessageEvent<ToRunner>) => {
+  runner.handle(messageEvent.data).forEach((message) => self.postMessage(message));
 };
 
 setInterval(() => {
@@ -12,5 +12,5 @@ setInterval(() => {
   // A sleeping tab must not come back with minutes of backlog.
   const elapsed = Math.min((now - last) / 1000, 0.1);
   last = now;
-  runner.tick(elapsed).forEach((m) => self.postMessage(m));
+  runner.tick(elapsed).forEach((message) => self.postMessage(message));
 }, 16);

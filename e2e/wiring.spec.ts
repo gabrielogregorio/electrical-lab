@@ -7,20 +7,20 @@ test('wiring by hand: board to outlet, outlet to outlet, two switches on one lig
   const saved = (): Promise<Saved> => stored(page, 'house');
   await expect.poll(async () => (await saved())?.devices?.length ?? 0).toBeGreaterThan(20);
   const { devices } = await saved();
-  const one = async (id: string): Promise<Saved['devices'][number]> => (await saved()).devices.find((d) => d.id === id)!;
+  const one = async (id: string): Promise<Saved['devices'][number]> => (await saved()).devices.find((device) => device.id === id)!;
   const spot = async (id: string): Promise<[number, number]> => {
-    const b = (await page.locator(`.plan [data-id="${id}"]`).boundingBox())!;
+    const two = (await page.locator(`.plan [data-id="${id}"]`).boundingBox())!;
 
-    return [b.x + b.width / 2, b.y + b.height / 2];
+    return [two.x + two.width / 2, two.y + two.height / 2];
   };
-  const pull = async (a: string, b: string): Promise<void> => {
-    await page.mouse.move(...await spot(a));
+  const pull = async (first: string, two: string): Promise<void> => {
+    await page.mouse.move(...await spot(first));
     await page.mouse.down();
-    await page.mouse.move(...await spot(b), { steps: 5 });
+    await page.mouse.move(...await spot(two), { steps: 5 });
     await page.mouse.up();
   };
-  const board = devices.find((d) => d.kind === 'board')!.id;
-  const [t1, t2] = devices.filter((d) => d.kind === 'outlet').map((d) => d.id);
+  const board = devices.find((device) => device.kind === 'board')!.id;
+  const [t1, t2] = devices.filter((device) => device.kind === 'outlet').map((device) => device.id);
   await page.keyboard.press('w');
   await pull(board, t1);
   await expect.poll(async () => (await one(t1)).from).toBe(board);
@@ -32,8 +32,8 @@ test('wiring by hand: board to outlet, outlet to outlet, two switches on one lig
   await page.waitForTimeout(600);
   expect(await one(t1)).toMatchObject({ feed: 'path', from: board });
 
-  const lamp = devices.find((d) => d.kind === 'light' && devices.filter((s) => s.controls.includes(d.id)).length === 1)!.id;
-  const second = devices.find((d) => d.kind === 'switch' && !d.controls.includes(lamp))!.id;
+  const lamp = devices.find((fixture) => fixture.kind === 'light' && devices.filter((device) => device.controls.includes(fixture.id)).length === 1)!.id;
+  const second = devices.find((device) => device.kind === 'switch' && !device.controls.includes(lamp))!.id;
   await pull(second, lamp);
   await expect.poll(async () => (await one(second)).controls).toContain(lamp);
   await expect(page.locator('.wiring figcaption')).toContainText('three-way');
@@ -61,14 +61,14 @@ test('outlet to switch to lamp by hand, and earth taken out', async ({ page }) =
   const saved = (): Promise<Saved> => stored(page, 'house');
   await expect.poll(async () => (await saved())?.devices?.length ?? 0).toBeGreaterThan(20);
   const { devices } = await saved();
-  const one = async (id: string): Promise<Saved['devices'][number]> => (await saved()).devices.find((d) => d.id === id)!;
+  const one = async (id: string): Promise<Saved['devices'][number]> => (await saved()).devices.find((device) => device.id === id)!;
   const spot = async (id: string): Promise<[number, number]> => {
-    const b = (await page.locator(`.plan [data-id="${id}"]`).boundingBox())!;
+    const second = (await page.locator(`.plan [data-id="${id}"]`).boundingBox())!;
 
-    return [b.x + b.width / 2, b.y + b.height / 2];
+    return [second.x + second.width / 2, second.y + second.height / 2];
   };
-  const outlet = devices.find((d) => d.kind === 'outlet')!.id;
-  const sw = devices.find((d) => d.kind === 'switch' && d.controls.length === 1)!;
+  const outlet = devices.find((device) => device.kind === 'outlet')!.id;
+  const sw = devices.find((device) => device.kind === 'switch' && device.controls.length === 1)!;
   await page.locator('.run').getByRole('button', { name: 'Ligar', exact: true }).click();
   await page.mouse.move(...await spot(outlet));
   await page.mouse.down();

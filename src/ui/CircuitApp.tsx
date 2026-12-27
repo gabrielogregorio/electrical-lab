@@ -23,10 +23,10 @@ import { DocStore, download, pickFile, restore, slug, useStore } from './store';
 import { drawPart } from './symbols';
 import { MenuFilter, matches, CheckField, Dialog, ExportDialog, KeyBar, SelectField, TextField, ValueField, typing, type ExportRow, type KeyRow } from './widgets';
 
-const Circuit3D = lazy(() => import('./Circuit3D').then((m) => ({ default: m.Circuit3D })));
+const Circuit3D = lazy(() => import('./Circuit3D').then((module) => ({ default: module.Circuit3D })));
 
 const KEY = 'circuit';
-const store = new DocStore<CircuitDoc>(restore(KEY, readCircuit, () => EXAMPLES.find((e) => e.title === tr('Blinker with a 555'))!.build()), KEY);
+const store = new DocStore<CircuitDoc>(restore(KEY, readCircuit, () => EXAMPLES.find((example) => example.title === tr('Blinker with a 555'))!.build()), KEY);
 
 const SPEEDS: [string, number, string][] = [
   [tr('Real time'), 1, tr('One second of the circuit lasts one second on the clock. Good for watching a capacitor discharge.')],
@@ -37,30 +37,30 @@ const SPEEDS: [string, number, string][] = [
 const AGING: [string, string][] = [['0', tr('Only the circuit\'s time')], ['0.25', tr('15 min per second')], ['1', tr('1 hour per second')], ['10', tr('10 hours per second')], ['100', tr('100 hours per second')], ['1000', tr('1000 hours per second')]];
 
 function span(seconds: number): string {
-  const [n, unit] = seconds >= 172800 ? [seconds / 86400, tr('days')] : seconds >= 7200 ? [seconds / 3600, 'h'] : seconds >= 120 ? [seconds / 60, 'min'] : [seconds, 's'];
+  const [amount, unit] = seconds >= 172800 ? [seconds / 86400, tr('days')] : seconds >= 7200 ? [seconds / 3600, 'h'] : seconds >= 120 ? [seconds / 60, 'min'] : [seconds, 's'];
 
-  return unit === 's' ? formatValue(n, 's', 3) : `${localMark(n.toFixed(1))} ${unit}`;
+  return unit === 's' ? formatValue(amount, 's', 3) : `${localMark(amount.toFixed(1))} ${unit}`;
 }
 
 function PartIcon({ def }: { def: PartDef }): React.ReactNode {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const c = ref.current!;
-    const g = c.getContext('2d')!;
+    const canvas = ref.current!;
+    const otherCanvas = canvas.getContext('2d')!;
     const ratio = 2;
     const props = defaults(def.type);
     const pins = def.pins(props);
-    const [a, b, d, e] = def.box(props);
-    const x0 = Math.min(a, ...pins.map((p) => p.x));
-    const x1 = Math.max(d, ...pins.map((p) => p.x));
-    const y0 = Math.min(b, ...pins.map((p) => p.y));
-    const y1 = Math.max(e, ...pins.map((p) => p.y));
+    const [left, top, right, bottom] = def.box(props);
+    const x0 = Math.min(left, ...pins.map((pin) => pin.x));
+    const x1 = Math.max(right, ...pins.map((pin) => pin.x));
+    const y0 = Math.min(top, ...pins.map((pin) => pin.y));
+    const y1 = Math.max(bottom, ...pins.map((pin) => pin.y));
     const scale = Math.min(40 / (x1 - x0), 26 / (y1 - y0), 9);
-    c.width = 44 * ratio;
-    c.height = 30 * ratio;
-    g.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * (22 - ((x0 + x1) / 2) * scale), ratio * (15 - ((y0 + y1) / 2) * scale));
-    drawPart(g, { id: '', type: def.type, x: 0, y: 0, rot: 0, flip: false, props }, { stroke: '#d3d3d3', body: '#1f1f1f', text: '#e6e6e6', soft: '#9e9e9e' }, null, { scale: 6, labels: false });
+    canvas.width = 44 * ratio;
+    canvas.height = 30 * ratio;
+    otherCanvas.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * (22 - ((x0 + x1) / 2) * scale), ratio * (15 - ((y0 + y1) / 2) * scale));
+    drawPart(otherCanvas, { id: '', type: def.type, x: 0, y: 0, rot: 0, flip: false, props }, { stroke: '#d3d3d3', body: '#1f1f1f', text: '#e6e6e6', soft: '#9e9e9e' }, null, { scale: 6, labels: false });
   }, [def]);
 
   return <canvas ref={ref} width={88} height={60} aria-hidden="true" />;
@@ -68,22 +68,22 @@ function PartIcon({ def }: { def: PartDef }): React.ReactNode {
 
 function Palette({ active, onPick, onDrop }: { active: string; onPick: (type: string) => void; onDrop: () => void }): React.ReactNode {
   const [query, setQuery] = useState('');
-  const found = Object.values(CATALOG).filter((d) => matches(query, `${d.label} ${d.type} ${d.words ?? ''} ${d.category}`));
+  const found = Object.values(CATALOG).filter((definition) => matches(query, `${definition.label} ${definition.type} ${definition.words ?? ''} ${definition.category}`));
 
   return (
     <aside className="palette" aria-label={tr('Components')}>
       <MenuFilter label={tr('Search component')} value={query} onChange={setQuery} />
       <div className="list">
-        {CATEGORIES.map((c) => {
-          const items = found.filter((d) => d.category === c);
+        {CATEGORIES.map((category) => {
+          const items = found.filter((definition) => definition.category === category);
 
           return items.length === 0 ? null : (
-            <details key={c} open>
-              <summary>{c}</summary>
-              {items.map((d) => (
-                <button key={d.type} type="button" aria-pressed={active === d.type} data-tip={PART_HELP[d.type]} onClick={() => onPick(d.type)} onPointerDown={(e) => carry(e, () => onPick(d.type), onDrop)}>
-                  <PartIcon def={d} />
-                  {d.label}
+            <details key={category} open>
+              <summary>{category}</summary>
+              {items.map((definition) => (
+                <button key={definition.type} type="button" aria-pressed={active === definition.type} data-tip={PART_HELP[definition.type]} onClick={() => onPick(definition.type)} onPointerDown={(event) => carry(event, () => onPick(definition.type), onDrop)}>
+                  <PartIcon def={definition} />
+                  {definition.label}
                 </button>
               ))}
             </details>
@@ -97,13 +97,13 @@ function Palette({ active, onPick, onDrop }: { active: string; onPick: (type: st
 
 function Reading({ sim, id }: { sim: SimClient; id: string }): React.ReactNode {
   useSyncExternalStore(sim.subscribe, () => Math.floor(sim.version / 8));
-  const r = sim.reading(id);
+  const reading = sim.reading(id);
 
-  return r ? (
+  return reading ? (
     <dl className="stats">
-      <div><dt>{tr('Voltage')}</dt><dd>{formatValue(r.v, 'V', 4)}</dd></div>
-      <div><dt>{tr('Current')}</dt><dd>{formatValue(r.i, 'A', 4)}</dd></div>
-      <div><dt>{tr('Power')}</dt><dd>{formatValue(r.p, 'W', 4)}</dd></div>
+      <div><dt>{tr('Voltage')}</dt><dd>{formatValue(reading.v, 'V', 4)}</dd></div>
+      <div><dt>{tr('Current')}</dt><dd>{formatValue(reading.i, 'A', 4)}</dd></div>
+      <div><dt>{tr('Power')}</dt><dd>{formatValue(reading.p, 'W', 4)}</dd></div>
     </dl>
   ) : null;
 }
@@ -112,7 +112,7 @@ function Nameplate({ sim, part }: { sim: SimClient; part: Part }): React.ReactNo
   useSyncExternalStore(sim.subscribe, () => Math.floor(sim.version / 8));
   const rating = RATINGS[part.type];
   const pins = sim.pins(part.id);
-  const h = sim.health(part.id);
+  const health = sim.health(part.id);
 
   if (!rating) {
     return null;
@@ -122,27 +122,27 @@ function Nameplate({ sim, part }: { sim: SimClient; part: Part }): React.ReactNo
     <section className="plate" aria-label={tr('Rated and now')}>
       <table>
         <thead><tr><th data-tip={tr('What the part measures or withstands.')}> </th><th className="n" data-tip={tr('Value at which the part works well.')}>Ideal</th><th className="n" data-tip={tr('Beyond this it overheats or breaks.')}>{tr('Maximum')}</th><th className="n" data-tip={tr('Value at this moment of the simulation.')}>{tr('Now')}</th></tr></thead>
-        <tbody>{rating.limits(part.props).map((l) => {
-          const now = pins ? l.read(pins.v, pins.i, part.props) : null;
-          const share = now !== null && l.max ? now / l.max : 0;
+        <tbody>{rating.limits(part.props).map((limit) => {
+          const now = pins ? limit.read(pins.v, pins.i, part.props) : null;
+          const share = now !== null && limit.max ? now / limit.max : 0;
 
           return (
-            <tr key={l.label} className={share > 1 ? 'over' : share > 0.8 ? 'near' : undefined}>
-              <th>{l.label}</th>
-              <td className="n">{l.ideal === undefined ? '' : formatValue(l.ideal, l.unit, 3)}</td>
-              <td className="n">{l.max === undefined ? '' : formatValue(l.max, l.unit, 3)}</td>
-              <td className="n">{now === null ? '' : formatValue(now, l.unit, 3)}{l.max && now !== null ? <><meter min={0} max={1} value={Math.min(share, 1)} /><small>{Math.round(share * 100)}%</small></> : null}</td>
+            <tr key={limit.label} className={share > 1 ? 'over' : share > 0.8 ? 'near' : undefined}>
+              <th>{limit.label}</th>
+              <td className="n">{limit.ideal === undefined ? '' : formatValue(limit.ideal, limit.unit, 3)}</td>
+              <td className="n">{limit.max === undefined ? '' : formatValue(limit.max, limit.unit, 3)}</td>
+              <td className="n">{now === null ? '' : formatValue(now, limit.unit, 3)}{limit.max && now !== null ? <><meter min={0} max={1} value={Math.min(share, 1)} /><small>{Math.round(share * 100)}%</small></> : null}</td>
             </tr>
           );
         })}</tbody>
       </table>
-      {h && (h.failure > 0
-        ? <p className="alert" role="alert">{tr('This part ')}{failureText(part.type, part.props, h)}.</p>
+      {health && (health.failure > 0
+        ? <p className="alert" role="alert">{tr('This part ')}{failureText(part.type, part.props, health)}.</p>
         : <dl className="stats">
-            <div data-tip={tr('How much of the thermal limit is in use, including the time it takes to heat up. Above 100% it starts to degrade.')}><dt>{tr('Stress')}</dt><dd>{Math.round(h.strain * 100)}%</dd></div>
-            {(rating.life || part.props.life !== undefined) && <div data-tip={tr('Share of the lifetime already gone.')}><dt>{part.type === 'battery' ? tr('Charge used') : tr('Wear')}</dt><dd>{localMark((h.wear * 100).toFixed(h.wear < 0.01 ? 3 : 1))}%</dd></div>}
+            <div data-tip={tr('How much of the thermal limit is in use, including the time it takes to heat up. Above 100% it starts to degrade.')}><dt>{tr('Stress')}</dt><dd>{Math.round(health.strain * 100)}%</dd></div>
+            {(rating.life || part.props.life !== undefined) && <div data-tip={tr('Share of the lifetime already gone.')}><dt>{part.type === 'battery' ? tr('Charge used') : tr('Wear')}</dt><dd>{localMark((health.wear * 100).toFixed(health.wear < 0.01 ? 3 : 1))}%</dd></div>}
           </dl>)}
-      {h && (h.failure > 0 || h.wear > 0.001) && <button type="button" onClick={() => sim.repair(part.id)} data-tip={tr('Puts a new, identical part in the same place.')}>{tr('Replace part')}</button>}
+      {health && (health.failure > 0 || health.wear > 0.001) && <button type="button" onClick={() => sim.repair(part.id)} data-tip={tr('Puts a new, identical part in the same place.')}>{tr('Replace part')}</button>}
     </section>
   );
 }
@@ -155,43 +155,43 @@ function Charge({ sim, part }: { sim: SimClient; part: Part }): React.ReactNode 
     return null;
   }
 
-  const c = num(part.props, 'c', 1e-6);
-  const v = pins.v[0] - pins.v[1];
-  const i = pins.i[0];
-  const tau = Math.abs(i) > 1e-12 ? (Math.abs(v) * c) / Math.abs(i) : Infinity;
-  const emptying = v * i < 0;
+  const farads = num(part.props, 'c', 1e-6);
+  const voltage = pins.v[0] - pins.v[1];
+  const current = pins.i[0];
+  const tau = Math.abs(current) > 1e-12 ? (Math.abs(voltage) * farads) / Math.abs(current) : Infinity;
+  const emptying = voltage * current < 0;
 
   return (
     <dl className="stats">
-      <div data-tip={tr('Half the capacitance times the voltage squared.')}><dt>{tr('Stored energy')}</dt><dd>{formatValue(0.5 * c * v * v, 'J', 3)}</dd></div>
-      <div data-tip={tr('Volts per second right now: current divided by the capacitance.')}><dt>{emptying ? tr('Discharging') : tr('Charging')}</dt><dd>{formatValue(Math.abs(i / c), 'V/s', 3)}</dd></div>
+      <div data-tip={tr('Half the capacitance times the voltage squared.')}><dt>{tr('Stored energy')}</dt><dd>{formatValue(0.5 * farads * voltage * voltage, 'J', 3)}</dd></div>
+      <div data-tip={tr('Volts per second right now: current divided by the capacitance.')}><dt>{emptying ? tr('Discharging') : tr('Charging')}</dt><dd>{formatValue(Math.abs(current / farads), 'V/s', 3)}</dd></div>
       {emptying && Number.isFinite(tau) && <div data-tip={tr('One time constant takes the voltage to 37%. After five, less than 1% is left.')}><dt>{tr('Nearly empty in')}</dt><dd>{span(5 * tau)}</dd></div>}
     </dl>
   );
 }
 
-function PropField({ part, def, set }: { part: Part; def: PartDef['props'][number]; set: (key: string, v: string | number | boolean, quiet?: boolean) => void }): React.ReactNode {
+function PropField({ part, def, set }: { part: Part; def: PartDef['props'][number]; set: (key: string, value: string | number | boolean, quiet?: boolean) => void }): React.ReactNode {
   const value = part.props[def.key] ?? def.def;
   const tip = PROP_HELP[def.key];
 
   if (def.kind === 'bool') {
-    return <CheckField label={def.label} tip={tip} value={bool(part.props, def.key)} onChange={(v) => set(def.key, v)} />;
+    return <CheckField label={def.label} tip={tip} value={bool(part.props, def.key)} onChange={(volts) => set(def.key, volts)} />;
   }
 
   if (def.kind === 'select') {
-    return <SelectField label={def.label} tip={tip} value={String(value)} options={def.options!} onChange={(v) => set(def.key, v)} />;
+    return <SelectField label={def.label} tip={tip} value={String(value)} options={def.options!} onChange={(volts) => set(def.key, volts)} />;
   }
 
   if (def.kind === 'text' || def.kind === 'memory') {
-    return <TextField label={def.label} tip={tip} value={String(value)} area={def.kind === 'memory'} onChange={(v) => set(def.key, v)} />;
+    return <TextField label={def.label} tip={tip} value={String(value)} area={def.kind === 'memory'} onChange={(volts) => set(def.key, volts)} />;
   }
 
-  const n = num(part.props, def.key, Number(def.def));
+  const current = num(part.props, def.key, Number(def.def));
 
   return (
     <div>
-      <ValueField label={def.label} tip={tip} unit={def.unit} value={n} onChange={(v) => set(def.key, v)} />
-      {def.range && <input type="range" aria-label={def.label} min={def.range[0]} max={def.range[1]} step={(def.range[1] - def.range[0]) / 200} value={n} onChange={(e) => set(def.key, Number(e.target.value), true)} />}
+      <ValueField label={def.label} tip={tip} unit={def.unit} value={current} onChange={(volts) => set(def.key, volts)} />
+      {def.range && <input type="range" aria-label={def.label} min={def.range[0]} max={def.range[1]} step={(def.range[1] - def.range[0]) / 200} value={current} onChange={(event) => set(def.key, Number(event.target.value), true)} />}
     </div>
   );
 }
@@ -204,12 +204,12 @@ function Burnt({ sim, show }: { sim: SimClient; show: (id: string) => void }): R
     return null;
   }
 
-  const part = store.doc.parts.find((p) => p.id === ids[0]);
-  const h = sim.health(ids[0]);
+  const part = store.doc.parts.find((otherPart) => otherPart.id === ids[0]);
+  const health = sim.health(ids[0]);
 
   return (
     <p className="burnt" role="alert">
-      <span><strong>{ids[0]}</strong> {part && h ? failureText(part.type, part.props, h) : tr('burned')}.{ids.length > 1 ? tr(' {0} more: {1}{2}.', ids.length - 1, ids.slice(1, 6).join(', '), ids.length > 6 ? '…' : '') : ''}</span>
+      <span><strong>{ids[0]}</strong> {part && health ? failureText(part.type, part.props, health) : tr('burned')}.{ids.length > 1 ? tr(' {0} more: {1}{2}.', ids.length - 1, ids.slice(1, 6).join(', '), ids.length > 6 ? '…' : '') : ''}</span>
       <button type="button" onClick={() => show(ids[0])}>{tr('See part')}</button>
       <button type="button" onClick={() => sim.repair(ids[0])}>{tr('Replace part')}</button>
       {ids.length > 1 && <button type="button" onClick={() => sim.repair()}>{tr('Replace all')}</button>}
@@ -218,17 +218,17 @@ function Burnt({ sim, show }: { sim: SimClient; show: (id: string) => void }): R
 }
 
 function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: CircuitDoc; sim: SimClient; view: () => CircuitView | null; see3d: (id: string) => void; board: BoardClient | null; joint: string; turn: () => void }): React.ReactNode {
-  const picked = doc.parts.filter((p) => store.selection.has(p.id));
-  const wires = doc.wires.filter((w) => store.selection.has(w.id));
+  const picked = doc.parts.filter((otherPart) => store.selection.has(otherPart.id));
+  const wires = doc.wires.filter((wire) => store.selection.has(wire.id));
   const full = doc.scopes.length >= 4;
-  const addScope = (s: Omit<ScopeSpec, 'id'>): void => {
-    let k = 1;
+  const addScope = (spec: Omit<ScopeSpec, 'id'>): void => {
+    let count = 1;
 
-    while (doc.scopes.some((q) => q.id === `s${k}`)) {
-      k += 1;
+    while (doc.scopes.some((scope) => scope.id === `s${count}`)) {
+      count += 1;
     }
 
-    store.commit({ ...doc, scopes: [...doc.scopes, { ...s, id: `s${k}` }] });
+    store.commit({ ...doc, scopes: [...doc.scopes, { ...spec, id: `s${count}` }] });
   };
 
   if (picked.length + wires.length === 0) {
@@ -246,7 +246,7 @@ function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: Circuit
         <h3>{tr('Burning and wear')}</h3>
         <CheckField label={tr('Parts can burn')} tip={tr('When off, everything is ideal and withstands any value.')} value={doc.burn} onChange={(burn) => store.commit({ ...doc, burn })} />
         <CheckField label={tr('Heat up in screen time')} tip={tr('In slow motion a part would take hours to burn. When on, it heats up at the pace of your clock.')} value={doc.screenHeat} onChange={(screenHeat) => store.commit({ ...doc, screenHeat })} />
-        <SelectField label={tr('Ageing')} tip={tr('Speeds up only the wear, to see in seconds what takes months.')} value={String(doc.aging)} options={AGING} onChange={(v) => store.commit({ ...doc, aging: Number(v) })} />
+        <SelectField label={tr('Ageing')} tip={tr('Speeds up only the wear, to see in seconds what takes months.')} value={String(doc.aging)} options={AGING} onChange={(value) => store.commit({ ...doc, aging: Number(value) })} />
         <button type="button" onClick={() => sim.repair()} data-tip={tr('Clears the burns and wear of the whole circuit.')}>{tr('Replace all parts')}</button>
         <p className="hint">{doc.parts.length}{tr(' components, ')}{doc.wires.length}{tr(' wires. Click a component on the left and then the drawing area.')}</p>
       </aside>
@@ -267,10 +267,10 @@ function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: Circuit
 
   const part: Part = picked[0];
   const def = CATALOG[part.type];
-  const set = (key: string, v: string | number | boolean, quiet = false): void => view()?.setProp(part.id, key, v, quiet);
+  const set = (key: string, value: string | number | boolean, quiet = false): void => view()?.setProp(part.id, key, value, quiet);
   const pins = def.pins(part.props).length;
-  const limits = def.props.filter((p) => p.limit);
-  const model = def.models?.find(([, props]) => Object.entries(props).every(([k, v]) => part.props[k] === v))?.[0] ?? '';
+  const limits = def.props.filter((definition) => definition.limit);
+  const model = def.models?.find(([, props]) => Object.entries(props).every(([key, propValue]) => part.props[key] === propValue))?.[0] ?? '';
 
   return (
     <aside className="inspector" aria-label={tr('Properties')}>
@@ -279,18 +279,18 @@ function Inspector({ doc, sim, view, see3d, board, joint, turn }: { doc: Circuit
       <Charge sim={sim} part={part} />
       {board && <BoardPart store={store} part={part} joint={joint} turn={turn} />}
       {def.models && <SelectField label={tr('Model')} tip={tr('Fills the ratings with typical values for this model. You can change each one afterwards.')} value={model} options={[['', tr('Custom')], ...def.models.map(([name]): [string, string] => [name, name])]} onChange={(name) => {
-        const found = def.models!.find(([n]) => n === name);
+        const found = def.models!.find(([count]) => count === name);
 
         if (found) {
           view()?.setProps(part.id, found[1]);
         }
       }} />}
-      {def.props.filter((p) => !p.limit).map((p) => <PropField key={p.key} part={part} def={p} set={set} />)}
+      {def.props.filter((definition) => !definition.limit).map((definition) => <PropField key={definition.key} part={part} def={definition} set={set} />)}
       <Nameplate sim={sim} part={part} />
       {limits.length > 0 && (
         <details>
           <summary data-tip={tr('Change what the part withstands. These are typical values: check the datasheet.')}>{tr('Ratings: what it withstands')}</summary>
-          <div className="stack">{limits.map((p) => <PropField key={p.key} part={part} def={p} set={set} />)}<p className="hint">{tr('Typical values. Check the datasheet of the part you have.')}</p></div>
+          <div className="stack">{limits.map((definition) => <PropField key={definition.key} part={part} def={definition} set={set} />)}<p className="hint">{tr('Typical values. Check the datasheet of the part you have.')}</p></div>
         </details>
       )}
       {pins === 2 && (
@@ -319,7 +319,7 @@ function Actions({ view }: { view: () => CircuitView | null }): React.ReactNode 
 
 function Status({ sim, text }: { sim: SimClient; text: string }): React.ReactNode {
   useSyncExternalStore(sim.subscribe, () => Math.floor(sim.version / 12));
-  const f = sim.frame;
+  const frame = sim.frame;
   const open = sim.extraction.open.length;
 
   if (sim.error) {
@@ -330,7 +330,7 @@ function Status({ sim, text }: { sim: SimClient; text: string }): React.ReactNod
     <p className="status">
       <span>{text || tr('Hover a wire or a component to read voltage and current.')}</span>
       {open > 0 && <span className="warn">{open} {open === 1 ? tr('loose terminal') : tr('loose terminals')}</span>}
-      {f && <span className="mono">t = {formatValue(f.time, 's', 4)} · {sim.running ? `${formatValue(f.rate, 's/s', 2)}` : tr('paused')} · {sim.extraction.net.nodeCount}{tr(' nodes')}</span>}
+      {frame && <span className="mono">t = {formatValue(frame.time, 's', 4)} · {sim.running ? `${formatValue(frame.rate, 's/s', 2)}` : tr('paused')} · {sim.extraction.net.nodeCount}{tr(' nodes')}</span>}
     </p>
   );
 }
@@ -362,7 +362,7 @@ export function CircuitApp(): React.ReactNode {
   const in3d = async (): Promise<Handle3D> => {
     setMode('3d');
 
-    for (let k = 0; k < 100 && !three.current; k += 1) {
+    for (let index = 0; index < 100 && !three.current; index += 1) {
       await new Promise((done) => window.setTimeout(done, 100));
     }
 
@@ -389,13 +389,13 @@ export function CircuitApp(): React.ReactNode {
   }, [doc.screenHeat, doc.aging, doc.speed, sim]);
 
   useEffect(() => {
-    const v = new CircuitView(canvas.current!, store, sim);
-    v.onStatus = setStatus;
-    v.onTool = () => setTool((n) => n + 1);
-    view.current = v;
-    v.fit();
+    const circuitView = new CircuitView(canvas.current!, store, sim);
+    circuitView.onStatus = setStatus;
+    circuitView.onTool = () => setTool((count) => count + 1);
+    view.current = circuitView;
+    circuitView.fit();
 
-    return () => v.dispose();
+    return () => circuitView.dispose();
   }, [sim]);
 
   const load = (next: CircuitDoc): void => {
@@ -419,29 +419,29 @@ export function CircuitApp(): React.ReactNode {
       try {
         load(readCircuit(JSON.parse(text)));
         setNotice('');
-      } catch (e) {
-        setNotice(e instanceof SyntaxError ? tr('The file is not valid JSON.') : (e as Error).message);
+      } catch (error) {
+        setNotice(error instanceof SyntaxError ? tr('The file is not valid JSON.') : (error as Error).message);
       }
     }
   };
 
   useEffect(() => {
-    const press = (e: KeyboardEvent): void => {
-      const v = view.current;
+    const press = (event: KeyboardEvent): void => {
+      const circuitView = view.current;
 
-      if (!v || typing(e) || document.querySelector('dialog[open]')) {
+      if (!circuitView || typing(event) || document.querySelector('dialog[open]')) {
         return;
       }
 
-      const ctrl = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
+      const ctrl = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
       const table: Record<string, () => void> = ctrl
-        ? { z: () => (e.shiftKey ? store.redo() : store.undo()), y: () => store.redo(), c: () => v.copy(), x: () => v.cut(), v: () => v.paste(), d: () => v.duplicate(), a: () => v.selectAll(), s: save }
-        : { r: () => (mode === '3d' && doc.board.on ? three.current?.turn() : v.rotate()), f: () => v.flip(), w: () => v.setTool({ kind: 'wire' }), k: () => v.setTool({ kind: 'cut' }), v: () => v.setTool({ kind: 'select' }), delete: () => v.erase(), backspace: () => v.erase(), escape: () => v.cancel(), ' ': () => sim.setRunning(!sim.running), '.': () => sim.step(), 0: () => v.fit(), h: () => setKeys((k) => !k) };
+        ? { z: () => (event.shiftKey ? store.redo() : store.undo()), y: () => store.redo(), c: () => circuitView.copy(), x: () => circuitView.cut(), v: () => circuitView.paste(), d: () => circuitView.duplicate(), a: () => circuitView.selectAll(), s: save }
+        : { r: () => (mode === '3d' && doc.board.on ? three.current?.turn() : circuitView.rotate()), f: () => circuitView.flip(), w: () => circuitView.setTool({ kind: 'wire' }), k: () => circuitView.setTool({ kind: 'cut' }), v: () => circuitView.setTool({ kind: 'select' }), delete: () => circuitView.erase(), backspace: () => circuitView.erase(), escape: () => circuitView.cancel(), ' ': () => sim.setRunning(!sim.running), '.': () => sim.step(), 0: () => circuitView.fit(), h: () => setKeys((shortcuts) => !shortcuts) };
       const run = table[key];
 
       if (run) {
-        e.preventDefault();
+        event.preventDefault();
         run();
       }
     };
@@ -495,17 +495,17 @@ export function CircuitApp(): React.ReactNode {
     { label: tr('Schematic image (PNG)'), text: tr('The drawing, to paste into a document.'), run: async () => download(`${name}.png`, await view.current!.picture()) },
     { label: tr('3D image (PNG)'), text: tr('The 3D view from its current angle.'), run: async () => download(`${name}-3d.png`, await (await in3d()).png()) },
     { label: tr('3D model (GLB)'), text: tr('The parts in three dimensions, for Blender and other viewers.'), run: async () => download(`${name}.glb`, await (await in3d()).glb()) },
-    { label: tr('Part list (CSV)'), text: tr('Each component with its values, for a spreadsheet.'), run: () => download(`${name}-${tr('parts')}.csv`, csv([[tr('Part'), tr('Type'), tr('Values')], ...doc.parts.filter((p) => p.type !== 'text').map((p) => [p.id, CATALOG[p.type].label, CATALOG[p.type].props.filter((q) => q.kind !== 'memory').map((q) => `${q.label}: ${typeof p.props[q.key] === 'number' ? formatValue(Number(p.props[q.key]), q.unit ?? '') : String(p.props[q.key] ?? q.def)}`).join('; ')])]), 'text/csv') },
+    { label: tr('Part list (CSV)'), text: tr('Each component with its values, for a spreadsheet.'), run: () => download(`${name}-${tr('parts')}.csv`, csv([[tr('Part'), tr('Type'), tr('Values')], ...doc.parts.filter((part) => part.type !== 'text').map((part) => [part.id, CATALOG[part.type].label, CATALOG[part.type].props.filter((definition) => definition.kind !== 'memory').map((definition) => `${definition.label}: ${typeof part.props[definition.key] === 'number' ? formatValue(Number(part.props[definition.key]), definition.unit ?? '') : String(part.props[definition.key] ?? definition.def)}`).join('; ')])]), 'text/csv') },
     { label: tr('Oscilloscope (CSV)'), text: tr('Time, minimum and maximum of each channel in the current window.'), run: () => {
       if (sim.traces.length === 0) {
         throw new Error(tr('no channel connected. Select a part and use See voltage.'));
       }
 
-      download(`${name}-${tr('oscilloscope')}.csv`, csv([[tr('Channel'), tr('Time (s)'), tr('Minimum'), tr('Maximum')], ...sim.traces.flatMap((t) => Array.from({ length: t.samples.length / 3 }, (_, k): (string | number)[] => [t.label, ...t.samples.slice(3 * k, 3 * k + 3)]))]), 'text/csv');
+      download(`${name}-${tr('oscilloscope')}.csv`, csv([[tr('Channel'), tr('Time (s)'), tr('Minimum'), tr('Maximum')], ...sim.traces.flatMap((trace) => Array.from({ length: trace.samples.length / 3 }, (_, index): (string | number)[] => [trace.label, ...trace.samples.slice(3 * index, 3 * index + 3)]))]), 'text/csv');
     } },
     { label: 'Netlist SPICE (.cir)', text: tr('SPICE is the text format professional simulators read, such as LTspice and ngspice. It takes the connections and values, without the drawing.'), run: () => download(`${name}.cir`, toSpice(extract(doc).net, doc.name), 'text/plain') },
   ];
-  const groups = useMemo(() => [...new Set(EXAMPLES.map((e) => e.group))], []);
+  const groups = useMemo(() => [...new Set(EXAMPLES.map((example) => example.group))], []);
 
   return (
     <div className="app circuit">
@@ -540,10 +540,10 @@ export function CircuitApp(): React.ReactNode {
           <button type="button" data-tip={tr('Back to time zero, with new parts and capacitors at their initial value.')} onClick={() => sim.sync(doc, true)}><RotateCcw />{tr('Restart')}</button>
           <label data-tip={tr('Circuit time that passes in each second of the clock. A 555 asks for slow motion; a large capacitor asks for speed.')}>
             <Gauge />{tr('Speed')}
-            <input type="range" min={-7} max={4} step={0.1} value={Math.log10(doc.speed)} onChange={(e) => store.commit({ ...doc, speed: Number((10 ** Number(e.target.value)).toPrecision(2)) }, true)} />
+            <input type="range" min={-7} max={4} step={0.1} value={Math.log10(doc.speed)} onChange={(event) => store.commit({ ...doc, speed: Number((10 ** Number(event.target.value)).toPrecision(2)) }, true)} />
             <output>{formatValue(doc.speed, 's/s', 2)}</output>
           </label>
-          {SPEEDS.map(([name, speed, tip]) => <button key={name} type="button" aria-pressed={doc.speed === speed} data-tip={tip} onClick={() => pace(speed)}>{name}</button>)}
+          {SPEEDS.map(([label, speed, tip]) => <button key={label} type="button" aria-pressed={doc.speed === speed} data-tip={tip} onClick={() => pace(speed)}>{label}</button>)}
         </div>
         {mode === 'schematic' && (
           <div className="run tools" role="toolbar" aria-label={tr('Editing')}>
@@ -576,10 +576,10 @@ export function CircuitApp(): React.ReactNode {
       {panel === 'export' && <ExportDialog rows={exports} onClose={() => setPanel(null)} />}
       {panel === 'examples' && (
         <Dialog title={tr('Examples')} onClose={() => setPanel(null)}>
-          {groups.map((g) => (
-            <section key={g} className="examples">
-              <h3>{g}</h3>
-              {EXAMPLES.filter((e) => e.group === g).map((e) => <button key={e.title} type="button" onClick={() => load({ ...e.build(), board: { ...doc.board, joints: {}, place: {} } })}>{e.title}</button>)}
+          {groups.map((group) => (
+            <section key={group} className="examples">
+              <h3>{group}</h3>
+              {EXAMPLES.filter((example) => example.group === group).map((example) => <button key={example.title} type="button" onClick={() => load({ ...example.build(), board: { ...doc.board, joints: {}, place: {} } })}>{example.title}</button>)}
             </section>
           ))}
           <p className="hint">{tr('Opening an example replaces the current circuit. Undo brings it back.')}</p>

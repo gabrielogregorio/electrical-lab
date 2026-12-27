@@ -20,9 +20,9 @@ class Draft {
   }
 
   /** Polyline: x, y, x, y... */
-  wire(...p: number[]): void {
-    for (let k = 0; k + 3 < p.length; k += 2) {
-      this.doc.wires.push({ id: nextId(this.taken, 'w'), x1: p[k], y1: p[k + 1], x2: p[k + 2], y2: p[k + 3] });
+  wire(...path: number[]): void {
+    for (let index = 0; index + 3 < path.length; index += 2) {
+      this.doc.wires.push({ id: nextId(this.taken, 'w'), x1: path[index], y1: path[index + 1], x2: path[index + 2], y2: path[index + 3] });
     }
   }
 
@@ -40,504 +40,504 @@ class Draft {
 
   /** Joins two columns of pins at different heights without overlapping any run. */
   fan(xs: number, ys: number[], xt: number, yt: number[]): void {
-    const down = ys.map((_, k) => k).filter((k) => ys[k] < yt[k]);
-    const up = ys.map((_, k) => k).filter((k) => ys[k] > yt[k]);
+    const down = ys.map((_, index) => index).filter((row) => ys[row] < yt[row]);
+    const up = ys.map((_, index) => index).filter((row) => ys[row] > yt[row]);
     const column = new Map<number, number>();
-    down.forEach((k, i) => column.set(k, xt - 1 - i));
-    [...up].reverse().forEach((k, i) => column.set(k, xt - 1 - i));
-    ys.forEach((y, k) => {
-      if (y === yt[k]) {
+    down.forEach((row, index) => column.set(row, xt - 1 - index));
+    [...up].reverse().forEach((row, index) => column.set(row, xt - 1 - index));
+    ys.forEach((y, index) => {
+      if (y === yt[index]) {
         this.wire(xs, y, xt, y);
       } else {
-        this.wire(xs, y, column.get(k)!, y, column.get(k)!, yt[k], xt, yt[k]);
+        this.wire(xs, y, column.get(index)!, y, column.get(index)!, yt[index], xt, yt[index]);
       }
     });
   }
 }
 
-const V = 1;
+const UPRIGHT = 1;
 const UP = 3;
 
 function led(): CircuitDoc {
-  const d = new Draft({ name: tr('LED with a switch'), speed: 1, window: 2 });
-  d.add('battery', 0, 4, { v: 9 }, V);
-  d.add('switch', 6, 0, { closed: true });
-  d.add('resistor', 10, 0, { r: 330 });
-  const l = d.add('led', 12, 2, {}, V);
-  d.wire(0, 2, 0, 0, 4, 0);
-  d.wire(12, 4, 12, 8, 0, 8, 0, 6);
-  d.add('ground', 0, 8);
-  d.scope('current', l);
+  const draft = new Draft({ name: tr('LED with a switch'), speed: 1, window: 2 });
+  draft.add('battery', 0, 4, { v: 9 }, UPRIGHT);
+  draft.add('switch', 6, 0, { closed: true });
+  draft.add('resistor', 10, 0, { r: 330 });
+  const light = draft.add('led', 12, 2, {}, UPRIGHT);
+  draft.wire(0, 2, 0, 0, 4, 0);
+  draft.wire(12, 4, 12, 8, 0, 8, 0, 6);
+  draft.add('ground', 0, 8);
+  draft.scope('current', light);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function rc(): CircuitDoc {
-  const d = new Draft({ name: tr('RC charge and discharge'), speed: 0.005, window: 0.02 });
-  const g = d.add('function', 0, 4, { wave: 'pulse', amp: 5, freq: 100 }, V);
-  d.add('resistor', 4, 2, { r: 1000 });
-  const c = d.add('capacitor', 8, 4, { c: 1e-6 }, V);
-  d.wire(0, 2, 2, 2);
-  d.wire(6, 2, 8, 2);
-  d.wire(0, 6, 8, 6);
-  d.add('ground', 0, 6);
-  d.scope('voltage', g);
-  d.scope('voltage', c);
+  const draft = new Draft({ name: tr('RC charge and discharge'), speed: 0.005, window: 0.02 });
+  const generator = draft.add('function', 0, 4, { wave: 'pulse', amp: 5, freq: 100 }, UPRIGHT);
+  draft.add('resistor', 4, 2, { r: 1000 });
+  const capacitor = draft.add('capacitor', 8, 4, { c: 1e-6 }, UPRIGHT);
+  draft.wire(0, 2, 2, 2);
+  draft.wire(6, 2, 8, 2);
+  draft.wire(0, 6, 8, 6);
+  draft.add('ground', 0, 6);
+  draft.scope('voltage', generator);
+  draft.scope('voltage', capacitor);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function rectifier(): CircuitDoc {
-  const d = new Draft({ name: tr('Bridge rectifier with filter'), speed: 0.02, window: 0.05 });
-  const s = d.add('vac', 0, 6, { amp: 17, freq: 60 }, V);
+  const draft = new Draft({ name: tr('Bridge rectifier with filter'), speed: 0.02, window: 0.05 });
+  const source = draft.add('vac', 0, 6, { amp: 17, freq: 60 }, UPRIGHT);
 
   for (const x of [6, 10]) {
-    d.add('diode', x, 4, {}, UP);
-    d.add('diode', x, 8, {}, UP);
+    draft.add('diode', x, 4, {}, UP);
+    draft.add('diode', x, 8, {}, UP);
   }
 
-  d.wire(6, 2, 10, 2, 16, 2, 20, 2);
-  d.wire(6, 10, 10, 10, 16, 10, 20, 10);
-  d.wire(0, 4, 4, 4, 4, 6, 6, 6);
-  d.wire(0, 8, 0, 12, 8, 12, 8, 6, 10, 6);
-  d.add('capacitor', 16, 4, { c: 470e-6 }, V);
-  d.wire(16, 6, 16, 10);
-  const r = d.add('resistor', 20, 4, { r: 220, pmax: 2 }, V);
-  d.wire(20, 6, 20, 10);
-  d.add('ground', 16, 10);
-  d.scope('voltage', s);
-  d.scope('voltage', r);
+  draft.wire(6, 2, 10, 2, 16, 2, 20, 2);
+  draft.wire(6, 10, 10, 10, 16, 10, 20, 10);
+  draft.wire(0, 4, 4, 4, 4, 6, 6, 6);
+  draft.wire(0, 8, 0, 12, 8, 12, 8, 6, 10, 6);
+  draft.add('capacitor', 16, 4, { c: 470e-6 }, UPRIGHT);
+  draft.wire(16, 6, 16, 10);
+  const resistor = draft.add('resistor', 20, 4, { r: 220, pmax: 2 }, UPRIGHT);
+  draft.wire(20, 6, 20, 10);
+  draft.add('ground', 16, 10);
+  draft.scope('voltage', source);
+  draft.scope('voltage', resistor);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function amplifier(): CircuitDoc {
-  const d = new Draft({ name: tr('Common-emitter amplifier'), speed: 0.002, window: 0.004, steady: true });
-  const s = d.add('vac', -4, 8, { amp: 0.005, freq: 1000 }, V);
-  d.add('resistor', 4, 2, { r: 47e3 }, V);
-  d.add('resistor', 4, 8, { r: 10e3 }, V);
-  d.add('npn', 9, 5);
-  d.add('resistor', 10, 1, { r: 3300 }, V);
-  d.add('resistor', 10, 9, { r: 1000 }, V);
-  d.add('capacitor', 15, 9, { c: 1e-4 }, V);
-  d.add('capacitor', 1, 5, { c: 1e-6 });
-  d.add('capacitor', 18, 3, { c: 1e-6 });
-  const load = d.add('resistor', 20, 5, { r: 1e5 }, V);
-  d.add('rail', 7, -1, { v: 12 });
-  d.add('ground', 10, 11);
-  d.wire(4, 4, 4, 6);
-  d.wire(4, 5, 7, 5);
-  d.wire(4, 0, 4, -1, 10, -1);
-  d.wire(10, 7, 15, 7);
-  d.wire(-4, 10, -4, 11, 20, 11, 20, 7);
-  d.wire(4, 10, 4, 11);
-  d.wire(3, 5, 4, 5);
-  d.wire(-4, 6, -4, 5, -1, 5);
-  d.wire(10, 3, 16, 3);
-  d.scope('voltage', s);
-  d.scope('voltage', load);
+  const draft = new Draft({ name: tr('Common-emitter amplifier'), speed: 0.002, window: 0.004, steady: true });
+  const source = draft.add('vac', -4, 8, { amp: 0.005, freq: 1000 }, UPRIGHT);
+  draft.add('resistor', 4, 2, { r: 47e3 }, UPRIGHT);
+  draft.add('resistor', 4, 8, { r: 10e3 }, UPRIGHT);
+  draft.add('npn', 9, 5);
+  draft.add('resistor', 10, 1, { r: 3300 }, UPRIGHT);
+  draft.add('resistor', 10, 9, { r: 1000 }, UPRIGHT);
+  draft.add('capacitor', 15, 9, { c: 1e-4 }, UPRIGHT);
+  draft.add('capacitor', 1, 5, { c: 1e-6 });
+  draft.add('capacitor', 18, 3, { c: 1e-6 });
+  const load = draft.add('resistor', 20, 5, { r: 1e5 }, UPRIGHT);
+  draft.add('rail', 7, -1, { v: 12 });
+  draft.add('ground', 10, 11);
+  draft.wire(4, 4, 4, 6);
+  draft.wire(4, 5, 7, 5);
+  draft.wire(4, 0, 4, -1, 10, -1);
+  draft.wire(10, 7, 15, 7);
+  draft.wire(-4, 10, -4, 11, 20, 11, 20, 7);
+  draft.wire(4, 10, 4, 11);
+  draft.wire(3, 5, 4, 5);
+  draft.wire(-4, 6, -4, 5, -1, 5);
+  draft.wire(10, 3, 16, 3);
+  draft.scope('voltage', source);
+  draft.scope('voltage', load);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function inverting(): CircuitDoc {
-  const d = new Draft({ name: tr('Inverting op-amp (gain -10)'), speed: 0.002, window: 0.004 });
-  const s = d.add('vac', -1, 7, { amp: 0.5, freq: 1000 }, V);
-  d.add('resistor', 1, 4, { r: 1000 });
-  d.add('resistor', 8, 1, { r: 10000 });
-  d.add('opamp', 8, 5);
-  d.add('ground', 5, 8);
-  d.add('ground', -1, 9);
-  d.wire(5, 6, 5, 8);
-  d.wire(3, 4, 5, 4);
-  d.wire(4, 4, 4, 1, 6, 1);
-  d.wire(10, 1, 12, 1, 12, 5, 11, 5);
-  d.wire(-1, 5, -1, 4);
-  d.scope('voltage', s);
-  d.point(11, 5);
+  const draft = new Draft({ name: tr('Inverting op-amp (gain -10)'), speed: 0.002, window: 0.004 });
+  const source = draft.add('vac', -1, 7, { amp: 0.5, freq: 1000 }, UPRIGHT);
+  draft.add('resistor', 1, 4, { r: 1000 });
+  draft.add('resistor', 8, 1, { r: 10000 });
+  draft.add('opamp', 8, 5);
+  draft.add('ground', 5, 8);
+  draft.add('ground', -1, 9);
+  draft.wire(5, 6, 5, 8);
+  draft.wire(3, 4, 5, 4);
+  draft.wire(4, 4, 4, 1, 6, 1);
+  draft.wire(10, 1, 12, 1, 12, 5, 11, 5);
+  draft.wire(-1, 5, -1, 4);
+  draft.scope('voltage', source);
+  draft.point(11, 5);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function astable(): CircuitDoc {
-  const d = new Draft({ name: tr('Blinker with a 555'), speed: 1, window: 3 });
-  d.add('battery', -5, 8, { v: 9 }, V);
-  d.add('timer555', 10, 10);
-  d.add('resistor', 1, 6, { r: 1e4 }, V);
-  d.add('resistor', 1, 10, { r: 47e3 }, V);
-  const c = d.add('capacitor', 1, 14, { c: 1e-5 }, V);
-  d.add('capacitor', 14, 14, { c: 1e-8 }, V);
-  d.add('resistor', 16, 10, { r: 470 });
-  const l = d.add('led', 18, 12, { color: 'green' }, V);
-  d.wire(-5, 6, -5, 4, 12, 4, 12, 6);
-  d.wire(10, 6, 10, 4);
-  d.wire(1, 8, 6, 8);
-  d.wire(1, 12, 5, 12, 5, 11, 6, 11);
-  d.wire(5, 11, 5, 10, 6, 10);
-  d.wire(-5, 10, -5, 16, 18, 16, 18, 14);
-  d.wire(10, 14, 10, 16);
-  d.add('ground', -5, 16);
-  d.scope('voltage', c);
-  d.scope('current', l);
+  const draft = new Draft({ name: tr('Blinker with a 555'), speed: 1, window: 3 });
+  draft.add('battery', -5, 8, { v: 9 }, UPRIGHT);
+  draft.add('timer555', 10, 10);
+  draft.add('resistor', 1, 6, { r: 1e4 }, UPRIGHT);
+  draft.add('resistor', 1, 10, { r: 47e3 }, UPRIGHT);
+  const capacitor = draft.add('capacitor', 1, 14, { c: 1e-5 }, UPRIGHT);
+  draft.add('capacitor', 14, 14, { c: 1e-8 }, UPRIGHT);
+  draft.add('resistor', 16, 10, { r: 470 });
+  const light = draft.add('led', 18, 12, { color: 'green' }, UPRIGHT);
+  draft.wire(-5, 6, -5, 4, 12, 4, 12, 6);
+  draft.wire(10, 6, 10, 4);
+  draft.wire(1, 8, 6, 8);
+  draft.wire(1, 12, 5, 12, 5, 11, 6, 11);
+  draft.wire(5, 11, 5, 10, 6, 10);
+  draft.wire(-5, 10, -5, 16, 18, 16, 18, 14);
+  draft.wire(10, 14, 10, 16);
+  draft.add('ground', -5, 16);
+  draft.scope('voltage', capacitor);
+  draft.scope('current', light);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function buck(): CircuitDoc {
-  const d = new Draft({ name: tr('Buck converter 12 V to 5 V'), speed: 2e-4, window: 4e-4 });
-  d.add('vdc', 0, 4, { v: 12 }, V);
-  d.add('nmos', 5, 1, { k: 5, vth: 2 }, 1, true);
-  d.add('function', 7, -1, { wave: 'pulse', amp: 10, freq: 5e4, duty: 45 });
-  d.add('schottky', 9, 4, {}, UP);
-  const l = d.add('inductor', 13, 2, { l: 1e-4 });
-  d.add('capacitor', 15, 4, { c: 4.7e-5 }, V);
-  const r = d.add('resistor', 19, 4, { r: 5, pmax: 10 }, V);
-  d.wire(0, 2, 3, 2);
-  d.wire(9, -1, 9, 2);
-  d.wire(7, 2, 11, 2);
-  d.wire(15, 2, 19, 2);
-  d.wire(0, 6, 19, 6);
-  d.add('ground', 0, 6);
-  d.scope('current', l);
-  d.scope('voltage', r);
+  const draft = new Draft({ name: tr('Buck converter 12 V to 5 V'), speed: 2e-4, window: 4e-4 });
+  draft.add('vdc', 0, 4, { v: 12 }, UPRIGHT);
+  draft.add('nmos', 5, 1, { k: 5, vth: 2 }, 1, true);
+  draft.add('function', 7, -1, { wave: 'pulse', amp: 10, freq: 5e4, duty: 45 });
+  draft.add('schottky', 9, 4, {}, UP);
+  const inductor = draft.add('inductor', 13, 2, { l: 1e-4 });
+  draft.add('capacitor', 15, 4, { c: 4.7e-5 }, UPRIGHT);
+  const resistor = draft.add('resistor', 19, 4, { r: 5, pmax: 10 }, UPRIGHT);
+  draft.wire(0, 2, 3, 2);
+  draft.wire(9, -1, 9, 2);
+  draft.wire(7, 2, 11, 2);
+  draft.wire(15, 2, 19, 2);
+  draft.wire(0, 6, 19, 6);
+  draft.add('ground', 0, 6);
+  draft.scope('current', inductor);
+  draft.scope('voltage', resistor);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function motor(): CircuitDoc {
-  const d = new Draft({ name: tr('DC motor with PWM'), speed: 0.05, window: 0.02 });
-  d.add('rail', 8, 0, { v: 12 });
-  const m = d.add('motor', 8, 2, {}, V);
-  d.add('schottky', 11, 2, {}, UP);
-  d.add('nmos', 7, 6, { k: 2 });
-  d.add('resistor', 2, 6, { r: 100 });
-  const g = d.add('function', 0, 9, { wave: 'pulse', amp: 10, freq: 500, duty: 60 }, V);
-  d.wire(8, 0, 11, 0);
-  d.wire(8, 4, 11, 4);
-  d.wire(4, 6, 5, 6);
-  d.wire(0, 6, 0, 7);
-  d.add('ground', 8, 8);
-  d.add('ground', 0, 11);
-  d.scope('voltage', g);
-  d.scope('current', m);
+  const draft = new Draft({ name: tr('DC motor with PWM'), speed: 0.05, window: 0.02 });
+  draft.add('rail', 8, 0, { v: 12 });
+  const machine = draft.add('motor', 8, 2, {}, UPRIGHT);
+  draft.add('schottky', 11, 2, {}, UP);
+  draft.add('nmos', 7, 6, { k: 2 });
+  draft.add('resistor', 2, 6, { r: 100 });
+  const generator = draft.add('function', 0, 9, { wave: 'pulse', amp: 10, freq: 500, duty: 60 }, UPRIGHT);
+  draft.wire(8, 0, 11, 0);
+  draft.wire(8, 4, 11, 4);
+  draft.wire(4, 6, 5, 6);
+  draft.wire(0, 6, 0, 7);
+  draft.add('ground', 8, 8);
+  draft.add('ground', 0, 11);
+  draft.scope('voltage', generator);
+  draft.scope('current', machine);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function resonance(): CircuitDoc {
-  const d = new Draft({ name: tr('RLC filter (open the Bode)'), speed: 5e-4, window: 1e-3 });
-  const s = d.add('vac', 0, 4, { amp: 1, freq: 15915 }, V);
-  d.add('resistor', 4, 2, { r: 20 });
-  d.add('inductor', 8, 2, { l: 1e-3 });
-  const c = d.add('capacitor', 10, 4, { c: 1e-7 }, V);
-  d.wire(0, 2, 2, 2);
-  d.wire(0, 6, 10, 6);
-  d.add('ground', 0, 6);
-  d.scope('voltage', s);
-  d.scope('voltage', c);
+  const draft = new Draft({ name: tr('RLC filter (open the Bode)'), speed: 5e-4, window: 1e-3 });
+  const source = draft.add('vac', 0, 4, { amp: 1, freq: 15915 }, UPRIGHT);
+  draft.add('resistor', 4, 2, { r: 20 });
+  draft.add('inductor', 8, 2, { l: 1e-3 });
+  const capacitor = draft.add('capacitor', 10, 4, { c: 1e-7 }, UPRIGHT);
+  draft.wire(0, 2, 2, 2);
+  draft.wire(0, 6, 10, 6);
+  draft.add('ground', 0, 6);
+  draft.scope('voltage', source);
+  draft.scope('voltage', capacitor);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function threeWay(): CircuitDoc {
-  const d = new Draft({ name: tr('Lamp with two three-way switches'), speed: 0.02, window: 0.05 });
-  d.add('vac', 0, 4, { amp: 180, freq: 60 }, V);
-  d.add('spdt', 4, 2);
-  d.add('spdt', 12, 2, {}, 2, true);
-  const l = d.add('lamp', 14, 4, { v: 127, w: 60 }, V);
-  d.wire(0, 2, 2, 2);
-  d.wire(6, 1, 10, 1);
-  d.wire(6, 3, 10, 3);
-  d.wire(0, 6, 14, 6);
-  d.add('ground', 0, 6);
-  d.scope('current', l);
+  const draft = new Draft({ name: tr('Lamp with two three-way switches'), speed: 0.02, window: 0.05 });
+  draft.add('vac', 0, 4, { amp: 180, freq: 60 }, UPRIGHT);
+  draft.add('spdt', 4, 2);
+  draft.add('spdt', 12, 2, {}, 2, true);
+  const load = draft.add('lamp', 14, 4, { v: 127, w: 60 }, UPRIGHT);
+  draft.wire(0, 2, 2, 2);
+  draft.wire(6, 1, 10, 1);
+  draft.wire(6, 3, 10, 3);
+  draft.wire(0, 6, 14, 6);
+  draft.add('ground', 0, 6);
+  draft.scope('current', load);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function adder(): CircuitDoc {
-  const d = new Draft({ name: tr('4-bit adder'), speed: 1 });
+  const draft = new Draft({ name: tr('4-bit adder'), speed: 1 });
   const on = [1, 0, 1, 0, 1, 1, 0, 0, 0];
   const names = ['A0', 'A1', 'A2', 'A3', 'B0', 'B1', 'B2', 'B3', 'CIN'];
-  on.forEach((v, k) => d.add('logicin', -6, 2 * k - 2, { on: v === 1 }, 0, false, names[k]));
-  d.add('adder4', 8, 6);
-  d.fan(-4, on.map((_, k) => 2 * k - 2), 5, on.map((_, k) => 2 + k));
-  d.add('hexdisplay', 17, 3);
+  on.forEach((level, index) => draft.add('logicin', -6, 2 * index - 2, { on: level === 1 }, 0, false, names[index]));
+  draft.add('adder4', 8, 6);
+  draft.fan(-4, on.map((_, index) => 2 * index - 2), 5, on.map((_, index) => 2 + index));
+  draft.add('hexdisplay', 17, 3);
 
-  for (let k = 0; k < 4; k += 1) {
-    d.wire(11, 2 + k, 14, 2 + k);
+  for (let index = 0; index < 4; index += 1) {
+    draft.wire(11, 2 + index, 14, 2 + index);
   }
 
-  d.wire(11, 6, 12, 6, 12, 8, 14, 8);
-  d.add('probe', 16, 8, {}, 0, false, 'COUT');
+  draft.wire(11, 6, 12, 6, 12, 8, 14, 8);
+  draft.add('probe', 16, 8, {}, 0, false, 'COUT');
 
-  return d.doc;
+  return draft.doc;
 }
 
 function counter(): CircuitDoc {
-  const d = new Draft({ name: tr('Decade counter with display'), speed: 1 });
-  d.add('clock', 1, 2, { freq: 2 });
-  d.add('logicin', 1, 5, { on: true }, 0, false, 'EN');
-  d.add('logicin', 1, 8, {}, 0, false, 'RST');
-  d.add('counter4', 8, 4, { mod: 10 });
-  d.add('bcd7seg', 17, 5);
-  d.add('display7', 26, 5);
-  d.wire(3, 2, 5, 2);
-  d.wire(3, 5, 3, 4, 5, 4);
-  d.wire(3, 8, 4, 8, 4, 3, 5, 3);
+  const draft = new Draft({ name: tr('Decade counter with display'), speed: 1 });
+  draft.add('clock', 1, 2, { freq: 2 });
+  draft.add('logicin', 1, 5, { on: true }, 0, false, 'EN');
+  draft.add('logicin', 1, 8, {}, 0, false, 'RST');
+  draft.add('counter4', 8, 4, { mod: 10 });
+  draft.add('bcd7seg', 17, 5);
+  draft.add('display7', 26, 5);
+  draft.wire(3, 2, 5, 2);
+  draft.wire(3, 5, 3, 4, 5, 4);
+  draft.wire(3, 8, 4, 8, 4, 3, 5, 3);
 
-  for (let k = 0; k < 4; k += 1) {
-    d.wire(11, 2 + k, 14, 2 + k);
+  for (let index = 0; index < 4; index += 1) {
+    draft.wire(11, 2 + index, 14, 2 + index);
   }
 
-  for (let k = 0; k < 7; k += 1) {
-    d.wire(20, 2 + k, 23, 2 + k);
+  for (let index = 0; index < 7; index += 1) {
+    draft.wire(20, 2 + index, 23, 2 + index);
   }
 
-  return d.doc;
+  return draft.doc;
 }
 
 function ladder(): CircuitDoc {
-  const d = new Draft({ name: tr('R-2R D/A converter with counter'), speed: 0.005, window: 0.04 });
-  d.add('clock', 1, 2, { freq: 1000 });
-  d.add('logicin', 1, 5, { on: true }, 0, false, 'EN');
-  d.add('logicin', 1, 8, {}, 0, false, 'RST');
-  d.add('counter4', 8, 4);
-  d.wire(3, 2, 5, 2);
-  d.wire(3, 5, 3, 4, 5, 4);
-  d.wire(3, 8, 4, 8, 4, 3, 5, 3);
+  const draft = new Draft({ name: tr('R-2R D/A converter with counter'), speed: 0.005, window: 0.04 });
+  draft.add('clock', 1, 2, { freq: 1000 });
+  draft.add('logicin', 1, 5, { on: true }, 0, false, 'EN');
+  draft.add('logicin', 1, 8, {}, 0, false, 'RST');
+  draft.add('counter4', 8, 4);
+  draft.wire(3, 2, 5, 2);
+  draft.wire(3, 5, 3, 4, 5, 4);
+  draft.wire(3, 8, 4, 8, 4, 3, 5, 3);
 
-  for (let k = 0; k < 4; k += 1) {
-    const x = 16 + 4 * k;
-    d.wire(11, 2 + k, x, 2 + k, x, 9);
-    d.add('resistor', x, 11, { r: 2e4 }, V);
+  for (let index = 0; index < 4; index += 1) {
+    const x = 16 + 4 * index;
+    draft.wire(11, 2 + index, x, 2 + index, x, 9);
+    draft.add('resistor', x, 11, { r: 2e4 }, UPRIGHT);
 
-    if (k < 3) {
-      d.add('resistor', x + 2, 13, { r: 1e4 });
+    if (index < 3) {
+      draft.add('resistor', x + 2, 13, { r: 1e4 });
     }
   }
 
-  d.add('resistor', 16, 15, { r: 2e4 }, V);
-  d.add('ground', 16, 17);
-  d.wire(28, 13, 31, 13);
-  d.label(tr('OUTPUT'), 31, 13);
-  d.point(28, 13);
+  draft.add('resistor', 16, 15, { r: 2e4 }, UPRIGHT);
+  draft.add('ground', 16, 17);
+  draft.wire(28, 13, 31, 13);
+  draft.label(tr('OUTPUT'), 31, 13);
+  draft.point(28, 13);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function bigAdder(bits: number): CircuitDoc {
-  const d = new Draft({ name: tr('{0}-bit adder in logic gates', bits), speed: 1 });
-  d.label('C0', -14, -6);
-  d.add('logicin', -16, -6, {}, 0, false, 'CIN');
+  const draft = new Draft({ name: tr('{0}-bit adder in logic gates', bits), speed: 1 });
+  draft.label('C0', -14, -6);
+  draft.add('logicin', -16, -6, {}, 0, false, 'CIN');
 
-  for (let k = 0; k < bits; k += 1) {
+  for (let index = 0; index < bits; index += 1) {
     // Blocks of 16 bits side by side; labels carry the signals between them.
-    const y = 12 * (k % 16);
-    const dx = 62 * Math.floor(k / 16);
-    d.add('logicin', dx - 16, y, { on: k % 2 === 0 }, 0, false, `A${k}`);
-    d.add('logicin', dx - 16, y + 5, { on: k % 3 === 0 }, 0, false, `B${k}`);
-    d.label(`A${k}`, dx - 14, y);
-    d.label(`B${k}`, dx - 14, y + 5);
+    const y = 12 * (index % 16);
+    const dx = 62 * Math.floor(index / 16);
+    draft.add('logicin', dx - 16, y, { on: index % 2 === 0 }, 0, false, `A${index}`);
+    draft.add('logicin', dx - 16, y + 5, { on: index % 3 === 0 }, 0, false, `B${index}`);
+    draft.label(`A${index}`, dx - 14, y);
+    draft.label(`B${index}`, dx - 14, y + 5);
     const gates: [string, number, number, string, string, string][] = [
-      ['xor', dx, y, `A${k}`, `B${k}`, `X${k}`],
-      ['xor', dx + 14, y, `X${k}`, `C${k}`, ''],
-      ['and', dx, y + 5, `A${k}`, `B${k}`, `G${k}`],
-      ['and', dx + 14, y + 5, `X${k}`, `C${k}`, `P${k}`],
-      ['or', dx + 28, y + 5, `G${k}`, `P${k}`, `C${k + 1}`],
+      ['xor', dx, y, `A${index}`, `B${index}`, `X${index}`],
+      ['xor', dx + 14, y, `X${index}`, `C${index}`, ''],
+      ['and', dx, y + 5, `A${index}`, `B${index}`, `G${index}`],
+      ['and', dx + 14, y + 5, `X${index}`, `C${index}`, `P${index}`],
+      ['or', dx + 28, y + 5, `G${index}`, `P${index}`, `C${index + 1}`],
     ];
 
-    for (const [type, x, cy, a, b, out] of gates) {
-      d.add(type, x, cy);
-      d.label(a, x - 3, cy - 1, true);
-      d.label(b, x - 3, cy + 1, true);
+    for (const [type, x, cy, first, second, out] of gates) {
+      draft.add(type, x, cy);
+      draft.label(first, x - 3, cy - 1, true);
+      draft.label(second, x - 3, cy + 1, true);
 
       if (out) {
-        d.label(out, x + 3, cy);
+        draft.label(out, x + 3, cy);
       }
     }
 
-    d.add('probe', dx + 19, y, {}, 0, false, `S${k}`);
+    draft.add('probe', dx + 19, y, {}, 0, false, `S${index}`);
   }
 
   const right = 62 * Math.floor((bits - 1) / 16);
   const bottom = 12 * ((bits - 1) % 16) + 5;
-  d.label(`C${bits}`, right + 40, bottom, true);
-  d.add('probe', right + 42, bottom, {}, 0, false, 'COUT');
+  draft.label(`C${bits}`, right + 40, bottom, true);
+  draft.add('probe', right + 42, bottom, {}, 0, false, 'COUT');
 
-  return d.doc;
+  return draft.doc;
 }
 
 function mesh(side: number): CircuitDoc {
-  const d = new Draft({ name: tr('RC mesh {0}x{1}', side, side), speed: 0.002, window: 0.05 });
+  const draft = new Draft({ name: tr('RC mesh {0}x{1}', side, side), speed: 0.002, window: 0.05 });
   const step = 6;
-  const s = d.add('function', -4, 2, { wave: 'square', amp: 10, freq: 50 }, V);
-  d.wire(-4, 0, 0, 0);
-  d.add('ground', -4, 4);
+  const source = draft.add('function', -4, 2, { wave: 'square', amp: 10, freq: 50 }, UPRIGHT);
+  draft.wire(-4, 0, 0, 0);
+  draft.add('ground', -4, 4);
 
-  for (let r = 0; r < side; r += 1) {
-    for (let c = 0; c < side; c += 1) {
-      const x = c * step;
-      const y = r * step;
+  for (let row = 0; row < side; row += 1) {
+    for (let column = 0; column < side; column += 1) {
+      const x = column * step;
+      const y = row * step;
 
-      if (c + 1 < side) {
-        d.add('resistor', x + 2, y, { r: 100 });
-        d.wire(x + 4, y, x + 6, y);
+      if (column + 1 < side) {
+        draft.add('resistor', x + 2, y, { r: 100 });
+        draft.wire(x + 4, y, x + 6, y);
       }
 
-      if (r + 1 < side) {
-        d.add('resistor', x, y + 2, { r: 100 }, V);
-        d.wire(x, y + 4, x, y + 6);
+      if (row + 1 < side) {
+        draft.add('resistor', x, y + 2, { r: 100 }, UPRIGHT);
+        draft.wire(x, y + 4, x, y + 6);
       }
 
-      if ((r + c) % 2 === 1) {
-        d.wire(x, y, x + 1, y + 1);
-        d.add('capacitor', x + 3, y + 1, { c: 1e-7 });
-        d.add('ground', x + 5, y + 1);
+      if ((row + column) % 2 === 1) {
+        draft.wire(x, y, x + 1, y + 1);
+        draft.add('capacitor', x + 3, y + 1, { c: 1e-7 });
+        draft.add('ground', x + 5, y + 1);
       }
     }
   }
 
-  d.scope('voltage', s);
-  d.point((side - 1) * step, (side - 1) * step);
+  draft.scope('voltage', source);
+  draft.point((side - 1) * step, (side - 1) * step);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function ledZoo(): CircuitDoc {
-  const d = new Draft({ name: tr('Types of LED'), speed: 1, window: 2 });
+  const draft = new Draft({ name: tr('Types of LED'), speed: 1, window: 2 });
   const names = [tr('Red 5 mm'), tr('Green 5 mm'), tr('Blue 5 mm'), tr('White 5 mm high brightness'), tr('Ultraviolet 5 mm'), tr('SMD 2835 white 0.2 W'), tr('Power 1 W white')];
-  names.forEach((name, k) => {
-    const props = CATALOG.led.models!.find((m) => m[0] === name)![1];
-    const r = (9 - Number(props.vf)) / Number(props.inom);
-    d.add('resistor', 4 + 5 * k, 2, { r: Math.round(r), pmax: 5 }, V);
-    d.add('led', 4 + 5 * k, 6, props, V);
+  names.forEach((name, index) => {
+    const props = CATALOG.led.models!.find((model) => model[0] === name)![1];
+    const ohms = (9 - Number(props.vf)) / Number(props.inom);
+    draft.add('resistor', 4 + 5 * index, 2, { r: Math.round(ohms), pmax: 5 }, UPRIGHT);
+    draft.add('led', 4 + 5 * index, 6, props, UPRIGHT);
   });
-  d.wire(-2, 0, 44, 0);
-  d.wire(-2, 8, 44, 8);
-  d.add('battery', -2, 4, { v: 9, rs: 0.05, imax: 5, mah: 7000 }, V);
-  d.wire(-2, 0, -2, 2);
-  d.wire(-2, 6, -2, 8);
-  d.add('resistor', 39, 2, { r: 300, pmax: 1 }, V);
-  d.add('ledblink', 39, 6, {}, V);
-  d.add('ledstrip', 44, 4, { v: 9 }, V);
-  d.wire(44, 0, 44, 2);
-  d.wire(44, 6, 44, 8);
-  d.add('ground', -2, 8);
+  draft.wire(-2, 0, 44, 0);
+  draft.wire(-2, 8, 44, 8);
+  draft.add('battery', -2, 4, { v: 9, rs: 0.05, imax: 5, mah: 7000 }, UPRIGHT);
+  draft.wire(-2, 0, -2, 2);
+  draft.wire(-2, 6, -2, 8);
+  draft.add('resistor', 39, 2, { r: 300, pmax: 1 }, UPRIGHT);
+  draft.add('ledblink', 39, 6, {}, UPRIGHT);
+  draft.add('ledstrip', 44, 4, { v: 9 }, UPRIGHT);
+  draft.wire(44, 0, 44, 2);
+  draft.wire(44, 6, 44, 8);
+  draft.add('ground', -2, 8);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function burnLed(): CircuitDoc {
-  const d = new Draft({ name: tr('LED without a resistor'), speed: 1, window: 2 });
-  d.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, V);
-  d.wire(0, 2, 0, 0, 12, 0);
-  d.wire(0, 6, 0, 8, 20, 8);
-  d.add('switch', 6, 2, { closed: false }, V);
-  const a = d.add('led', 6, 6, {}, V);
-  d.add('switch', 12, 2, { closed: true }, V);
-  d.add('resistor', 16, 4, { r: 330 });
-  d.wire(12, 4, 14, 4);
-  d.wire(18, 4, 20, 4);
-  d.add('led', 20, 6, {}, V);
-  d.add('ground', 0, 8);
-  d.add('text', 2, -2, { text: tr('Close S1: the LED without a resistor burns. The other one survives.') });
-  d.scope('current', a);
+  const draft = new Draft({ name: tr('LED without a resistor'), speed: 1, window: 2 });
+  draft.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, UPRIGHT);
+  draft.wire(0, 2, 0, 0, 12, 0);
+  draft.wire(0, 6, 0, 8, 20, 8);
+  draft.add('switch', 6, 2, { closed: false }, UPRIGHT);
+  const light = draft.add('led', 6, 6, {}, UPRIGHT);
+  draft.add('switch', 12, 2, { closed: true }, UPRIGHT);
+  draft.add('resistor', 16, 4, { r: 330 });
+  draft.wire(12, 4, 14, 4);
+  draft.wire(18, 4, 20, 4);
+  draft.add('led', 20, 6, {}, UPRIGHT);
+  draft.add('ground', 0, 8);
+  draft.add('text', 2, -2, { text: tr('Close S1: the LED without a resistor burns. The other one survives.') });
+  draft.scope('current', light);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function reversedCap(): CircuitDoc {
-  const d = new Draft({ name: tr('Reversed electrolytic'), speed: 1, window: 5 });
-  d.add('vdc', 0, 4, { v: 12 }, V);
-  d.add('switch', 4, 0, { closed: false });
-  d.add('resistor', 8, 0, { r: 47, pmax: 5 });
-  d.wire(0, 2, 0, 0, 2, 0);
-  d.wire(10, 0, 12, 0, 12, 2);
-  const c = d.add('capacitor', 12, 4, { c: 1e-4, polar: true, vmax: 16 }, UP);
-  d.wire(12, 6, 12, 8, 0, 8, 0, 6);
-  d.add('ground', 0, 8);
-  d.add('text', -1, -2, { text: tr('The capacitor\'s + is on the negative side. Close S1.') });
-  d.scope('voltage', c);
+  const draft = new Draft({ name: tr('Reversed electrolytic'), speed: 1, window: 5 });
+  draft.add('vdc', 0, 4, { v: 12 }, UPRIGHT);
+  draft.add('switch', 4, 0, { closed: false });
+  draft.add('resistor', 8, 0, { r: 47, pmax: 5 });
+  draft.wire(0, 2, 0, 0, 2, 0);
+  draft.wire(10, 0, 12, 0, 12, 2);
+  const capacitor = draft.add('capacitor', 12, 4, { c: 1e-4, polar: true, vmax: 16 }, UP);
+  draft.wire(12, 6, 12, 8, 0, 8, 0, 6);
+  draft.add('ground', 0, 8);
+  draft.add('text', -1, -2, { text: tr('The capacitor\'s + is on the negative side. Close S1.') });
+  draft.scope('voltage', capacitor);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function flyback(): CircuitDoc {
-  const d = new Draft({ name: tr('Coil without a diode'), speed: 0.05, window: 0.1 });
-  d.add('rail', 8, 0, { v: 12 });
-  d.add('inductor', 8, 2, { l: 0.1, rs: 150 }, V);
-  d.add('npn', 7, 6, {});
-  d.add('resistor', 2, 6, { r: 2200 });
-  d.wire(4, 6, 5, 6);
-  d.add('function', 0, 9, { wave: 'pulse', amp: 5, freq: 20, duty: 50 }, V);
-  d.wire(0, 6, 0, 7);
-  d.add('switch', 13, 0, { closed: true });
-  d.add('diode', 15, 2, {}, UP);
-  d.wire(8, 0, 11, 0);
-  d.wire(8, 4, 15, 4);
-  d.add('ground', 8, 8);
-  d.add('ground', 0, 11);
-  d.add('text', 1, -3, { text: tr('Open S1 to remove the diode: the coil\'s spike punches through the transistor.') });
-  d.point(8, 4);
+  const draft = new Draft({ name: tr('Coil without a diode'), speed: 0.05, window: 0.1 });
+  draft.add('rail', 8, 0, { v: 12 });
+  draft.add('inductor', 8, 2, { l: 0.1, rs: 150 }, UPRIGHT);
+  draft.add('npn', 7, 6, {});
+  draft.add('resistor', 2, 6, { r: 2200 });
+  draft.wire(4, 6, 5, 6);
+  draft.add('function', 0, 9, { wave: 'pulse', amp: 5, freq: 20, duty: 50 }, UPRIGHT);
+  draft.wire(0, 6, 0, 7);
+  draft.add('switch', 13, 0, { closed: true });
+  draft.add('diode', 15, 2, {}, UP);
+  draft.wire(8, 0, 11, 0);
+  draft.wire(8, 4, 15, 4);
+  draft.add('ground', 8, 8);
+  draft.add('ground', 0, 11);
+  draft.add('text', 1, -3, { text: tr('Open S1 to remove the diode: the coil\'s spike punches through the transistor.') });
+  draft.point(8, 4);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function drain(): CircuitDoc {
-  const d = new Draft({ name: tr('Battery discharging'), speed: 1, window: 10, aging: 0.25 });
-  const b = d.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, V);
-  d.wire(0, 2, 0, 0, 14, 0, 14, 2);
-  d.wire(0, 6, 0, 8, 14, 8, 14, 6);
-  d.add('lamp', 14, 4, { v: 9, w: 0.7 }, V);
-  d.add('resistor', 8, 2, { r: 330 }, V);
-  d.add('led', 8, 6, {}, V);
-  d.add('ground', 0, 8);
-  d.add('text', 0, -2, { text: tr('Each second on the screen is worth 15 minutes of use.') });
-  d.scope('voltage', b);
-  d.scope('current', b);
+  const draft = new Draft({ name: tr('Battery discharging'), speed: 1, window: 10, aging: 0.25 });
+  const battery = draft.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, UPRIGHT);
+  draft.wire(0, 2, 0, 0, 14, 0, 14, 2);
+  draft.wire(0, 6, 0, 8, 14, 8, 14, 6);
+  draft.add('lamp', 14, 4, { v: 9, w: 0.7 }, UPRIGHT);
+  draft.add('resistor', 8, 2, { r: 330 }, UPRIGHT);
+  draft.add('led', 8, 6, {}, UPRIGHT);
+  draft.add('ground', 0, 8);
+  draft.add('text', 0, -2, { text: tr('Each second on the screen is worth 15 minutes of use.') });
+  draft.scope('voltage', battery);
+  draft.scope('current', battery);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function discharge(): CircuitDoc {
-  const d = new Draft({ name: tr('Capacitor lighting an LED in real time'), speed: 1, window: 10 });
-  d.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, V);
-  d.wire(0, 2, 0, 0, 2, 0);
-  d.add('resistor', 4, 0, { r: 100, pmax: 1 });
-  d.wire(6, 0, 7, 0);
-  d.add('spdt', 9, 0, { closed: false }, 2);
-  d.wire(7, 0, 7, 1);
-  d.wire(7, -1, 5, -1, 5, -3, 17, -3, 17, 0);
-  d.wire(11, 0, 13, 0, 13, 2);
-  const c = d.add('capacitor', 13, 4, { c: 0.01, polar: true, vmax: 16 }, V);
-  d.add('resistor', 17, 2, { r: 470 }, V);
-  const l = d.add('led', 17, 6, {}, V);
-  d.wire(0, 6, 0, 8, 17, 8);
-  d.wire(13, 6, 13, 8);
-  d.add('ground', 0, 8);
-  d.scope('voltage', c);
-  d.scope('current', l);
+  const draft = new Draft({ name: tr('Capacitor lighting an LED in real time'), speed: 1, window: 10 });
+  draft.add('battery', 0, 4, { v: 9, rs: 1.5, mah: 500, imax: 1 }, UPRIGHT);
+  draft.wire(0, 2, 0, 0, 2, 0);
+  draft.add('resistor', 4, 0, { r: 100, pmax: 1 });
+  draft.wire(6, 0, 7, 0);
+  draft.add('spdt', 9, 0, { closed: false }, 2);
+  draft.wire(7, 0, 7, 1);
+  draft.wire(7, -1, 5, -1, 5, -3, 17, -3, 17, 0);
+  draft.wire(11, 0, 13, 0, 13, 2);
+  const capacitor = draft.add('capacitor', 13, 4, { c: 0.01, polar: true, vmax: 16 }, UPRIGHT);
+  draft.add('resistor', 17, 2, { r: 470 }, UPRIGHT);
+  const light = draft.add('led', 17, 6, {}, UPRIGHT);
+  draft.wire(0, 6, 0, 8, 17, 8);
+  draft.wire(13, 6, 13, 8);
+  draft.add('ground', 0, 8);
+  draft.scope('voltage', capacitor);
+  draft.scope('current', light);
 
-  return d.doc;
+  return draft.doc;
 }
 
 function dimmer(): CircuitDoc {
-  const d = new Draft({ name: tr('Dimmer with TRIAC'), speed: 0.05, window: 0.05 });
-  d.add('vac', 0, 6, { amp: 180, freq: 60 }, V);
-  d.wire(0, 4, 0, 0, 4, 0);
-  const l = d.add('lamp', 6, 0, { v: 127, w: 60 });
-  d.wire(8, 0, 16, 0, 16, 4);
-  d.add('potentiometer', 10, 2, { r: 2e5, pos: 0.3 }, V);
-  d.wire(8, 2, 8, 4, 10, 4);
-  d.add('triac', 16, 6, { igt: 1e-3, ih: 5e-3 }, V);
-  d.wire(10, 4, 10, 7);
-  d.add('resistor', 12, 7, { r: 4700, pmax: 1 });
-  d.wire(16, 8, 16, 12, 0, 12, 0, 8);
-  d.add('ground', 0, 12);
-  d.scope('voltage', l);
+  const draft = new Draft({ name: tr('Dimmer with TRIAC'), speed: 0.05, window: 0.05 });
+  draft.add('vac', 0, 6, { amp: 180, freq: 60 }, UPRIGHT);
+  draft.wire(0, 4, 0, 0, 4, 0);
+  const load = draft.add('lamp', 6, 0, { v: 127, w: 60 });
+  draft.wire(8, 0, 16, 0, 16, 4);
+  draft.add('potentiometer', 10, 2, { r: 2e5, pos: 0.3 }, UPRIGHT);
+  draft.wire(8, 2, 8, 4, 10, 4);
+  draft.add('triac', 16, 6, { igt: 1e-3, ih: 5e-3 }, UPRIGHT);
+  draft.wire(10, 4, 10, 7);
+  draft.add('resistor', 12, 7, { r: 4700, pmax: 1 });
+  draft.wire(16, 8, 16, 12, 0, 12, 0, 8);
+  draft.add('ground', 0, 12);
+  draft.scope('voltage', load);
 
-  return d.doc;
+  return draft.doc;
 }
 
 export const EXAMPLES: { group: string; title: string; build: () => CircuitDoc }[] = [

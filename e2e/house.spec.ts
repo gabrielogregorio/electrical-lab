@@ -5,11 +5,11 @@ test('house: walls by hand, suggested points, cuts, 3D and tables', async ({ pag
   await page.goto('/#house');
   await page.getByRole('button', { name: 'Novo', exact: true }).click();
   await page.getByRole('button', { name: 'Parede', exact: true }).click();
-  const b = (await page.locator('.plan').boundingBox())!;
-  const at = (x: number, y: number): [number, number] => [b.x + b.width / 2 + x, b.y + b.height / 2 + y];
+  const second = (await page.locator('.plan').boundingBox())!;
+  const at = (x: number, y: number): [number, number] => [second.x + second.width / 2 + x, second.y + second.height / 2 + y];
 
-  for (const p of [at(-200, -150), at(200, -150), at(200, 150), at(-200, 150), at(-200, -150)]) {
-    await page.mouse.click(...p);
+  for (const point of [at(-200, -150), at(200, -150), at(200, 150), at(-200, 150), at(-200, -150)]) {
+    await page.mouse.click(...point);
   }
 
   await page.getByRole('button', { name: 'Nome do cômodo' }).click();
@@ -59,13 +59,13 @@ test('house: feed by hand, splice, loose points, highlight, floor outlet, layers
   const saved = (): Promise<Saved> => stored(page, 'house');
   const mark = (id: string): ReturnType<Page['locator']> => page.locator(`.plan [data-id="${id}"]`);
   const spot = async (id: string): Promise<[number, number]> => {
-    const b = (await mark(id).boundingBox())!;
+    const second = (await mark(id).boundingBox())!;
 
-    return [b.x + b.width / 2, b.y + b.height / 2];
+    return [second.x + second.width / 2, second.y + second.height / 2];
   };
   await expect.poll(async () => (await saved())?.devices?.length ?? 0).toBeGreaterThan(20);
-  const outlets = (await saved()).devices.filter((d) => d.kind === 'outlet').map((d) => d.id);
-  const one = async (id: string): Promise<Saved['devices'][number]> => (await saved()).devices.find((d) => d.id === id)!;
+  const outlets = (await saved()).devices.filter((device) => device.kind === 'outlet').map((device) => device.id);
+  const one = async (id: string): Promise<Saved['devices'][number]> => (await saved()).devices.find((device) => device.id === id)!;
 
   const field = (name: string): ReturnType<Page['locator']> => page.locator('.inspector label', { hasText: new RegExp(`^${name}`) }).locator('select');
 
@@ -130,22 +130,22 @@ test('dragging from the menu places one thing and lets go of the tool', async ({
   const drag = async (name: string, x: number, y: number): Promise<void> => {
     const button = page.locator('.palette').getByRole('button', { name, exact: true });
     await button.scrollIntoViewIfNeeded();
-    const b = (await button.boundingBox())!;
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    const second = (await button.boundingBox())!;
+    await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
     await page.mouse.down();
-    await page.mouse.move(b.x + b.width / 2 + 20, b.y + 10);
+    await page.mouse.move(second.x + second.width / 2 + 20, second.y + 10);
     await expect(page.locator('.carried')).toBeVisible();
     await page.mouse.move(x, y, { steps: 5 });
     await page.mouse.up();
     await expect(page.locator('.carried')).toHaveCount(0);
   };
   const middle = async (selector: string): Promise<[number, number]> => {
-    const b = (await page.locator(selector).boundingBox())!;
+    const second = (await page.locator(selector).boundingBox())!;
 
-    return [b.x + b.width / 2, b.y + b.height / 2];
+    return [second.x + second.width / 2, second.y + second.height / 2];
   };
   type Saved = { devices: { kind: string }[]; items: { type: string; x: number; y: number }[] };
-  const saved = (): Promise<Saved> => stored<Saved | undefined>(page, 'house').then((d) => d ?? { devices: [], items: [] } as unknown as Saved);
+  const saved = (): Promise<Saved> => stored<Saved | undefined>(page, 'house').then((otherSaved) => otherSaved ?? { devices: [], items: [] } as unknown as Saved);
   await page.goto('/#house');
   await example(page, 'Casa térrea de 63 m²');
   await expect.poll(async () => (await saved()).devices.length).toBeGreaterThan(20);
@@ -166,16 +166,16 @@ test('dragging from the menu places one thing and lets go of the tool', async ({
   expect((await saved()).items).toHaveLength(first.items.length + 1);
   await page.getByRole('tab', { name: 'Arquitetura' }).click();
   await expect(page.locator('.stage canvas')).toBeVisible();
-  const [a, b] = await middle('.stage canvas');
+  const [one, two] = await middle('.stage canvas');
   await page.waitForTimeout(500);
-  await drag('Árvore', a - 300, b + 200);
-  await expect.poll(async () => (await saved()).items.some((i) => i.type === 'tree')).toBe(true);
+  await drag('Árvore', one - 300, two + 200);
+  await expect.poll(async () => (await saved()).items.some((item) => item.type === 'tree')).toBe(true);
   await page.goto('/');
   await page.getByRole('button', { name: 'Novo', exact: true }).click();
   await expect(page.locator('.inspector')).toContainText('0 componentes');
   const [cx, cy] = await middle('canvas.board');
   await drag('Resistor', cx, cy);
-  await expect.poll(() => stored(page, 'circuit').then((d) => JSON.stringify(d ?? '').match(/resistor/gi)?.length ?? 0)).toBeGreaterThan(0);
+  await expect.poll(() => stored(page, 'circuit').then((device) => JSON.stringify(device ?? '').match(/resistor/gi)?.length ?? 0)).toBeGreaterThan(0);
 });
 
 test('menus are filtered by what is typed, with or without accents', async ({ page }) => {

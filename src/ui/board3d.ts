@@ -27,27 +27,27 @@ function jointShape(state: JointState, amount: number, scale: number): THREE.Buf
   const wide = state === 'little' ? PAD * 0.72 : PAD * (state === 'excess' ? 1.12 : 1) * Math.min(0.88 + 0.12 * amount, 1.08);
   // Good solder climbs in a hollow curve; too much makes a ball.
   const power = state === 'excess' ? 0.42 : state === 'cold' ? 0.7 : 2.3 - 1.1 * (amount - 1);
-  const points = Array.from({ length: 13 }, (_, k) => {
-    const t = k / 12;
+  const points = Array.from({ length: 13 }, (_, index) => {
+    const angle = index / 12;
 
-    return new THREE.Vector2(state === 'excess' ? Math.max(wide * Math.sqrt(Math.max(1 - (t * 1.02 - 0.12) ** 2, 0)), 0.001) : wire + (wide - wire) * (1 - t) ** Math.max(power, 0.5), t * tall);
+    return new THREE.Vector2(state === 'excess' ? Math.max(wide * Math.sqrt(Math.max(1 - (angle * 1.02 - 0.12) ** 2, 0)), 0.001) : wire + (wide - wire) * (1 - angle) ** Math.max(power, 0.5), angle * tall);
   });
   points.push(new THREE.Vector2(0.001, tall));
-  const g = new THREE.LatheGeometry(points, state === 'cold' ? 14 : 24);
+  const geometry = new THREE.LatheGeometry(points, state === 'cold' ? 14 : 24);
 
   if (state === 'cold') {
-    const at = g.attributes.position;
+    const at = geometry.attributes.position;
 
-    for (let k = 0; k < at.count; k += 1) {
-      const [x, y, z] = [at.getX(k), at.getY(k), at.getZ(k)];
+    for (let index = 0; index < at.count; index += 1) {
+      const [x, y, z] = [at.getX(index), at.getY(index), at.getZ(index)];
       const bump = 1 + 0.16 * Math.sin(Math.atan2(z, x) * 5 + y * 30) + 0.09 * Math.sin(Math.atan2(z, x) * 3 - y * 47);
-      at.setXYZ(k, x * bump, y * (1 + 0.12 * Math.sin(x * 40 + z * 31)), z * bump);
+      at.setXYZ(index, x * bump, y * (1 + 0.12 * Math.sin(x * 40 + z * 31)), z * bump);
     }
 
-    g.computeVertexNormals();
+    geometry.computeVertexNormals();
   }
 
-  return g;
+  return geometry;
 }
 
 interface Shown {
@@ -123,102 +123,102 @@ export class BoardScene {
   }
 
   fit(id = ''): void {
-    const l = this.board.layout;
+    const layout = this.board.layout;
 
-    if (!l) {
+    if (!layout) {
       this.framed = false;
 
       return;
     }
 
-    const item = l.items.find((i) => i.id === id);
-    const [a, b, c, d] = l.edge;
-    const [cx, cz] = [(a + c) / 2, (b + d) / 2];
+    const item = layout.items.find((otherItem) => otherItem.id === id);
+    const [left, top, right, bottom] = layout.edge;
+    const [cx, cz] = [(left + right) / 2, (top + bottom) / 2];
     const aspect = Math.max(this.stage.camera.aspect, 0.5);
-    const size = item ? 11 : Math.max(((c - a) * 1.25) / aspect, (d - b) * 1.6, 14) * 1.02;
+    const size = item ? 11 : Math.max(((right - left) * 1.25) / aspect, (bottom - top) * 1.6, 14) * 1.02;
     const [x, z] = item ? [item.x, this.upside ? 2 * cz - item.y : item.y] : [cx, cz];
     this.stage.controls.target.set(x, LIFT, z);
     this.stage.camera.position.set(x + size * 0.12, LIFT + size * 0.85, z + size * 0.72);
     this.stage.controls.update();
   }
 
-  private net(n: number): number {
-    return n === VCC ? this.store.doc.logicVoltage : n === GND ? 0 : (this.sim.frame?.voltages[n] ?? 0);
+  private net(node: number): number {
+    return node === VCC ? this.store.doc.logicVoltage : node === GND ? 0 : (this.sim.frame?.voltages[node] ?? 0);
   }
 
-  private syncPlate(l: Layout): void {
+  private syncPlate(layout: Layout): void {
     const { board, name, parts } = this.store.doc;
-    const values = parts.map((p) => silkText(p, p.id).join(' ')).join('|');
+    const values = parts.map((part) => silkText(part, part.id).join(' ')).join('|');
     const text = JSON.stringify([board.kind, board.color, board.finish, board.trace, board.thickness, board.corner, board.silk, board.pour, name, values]);
 
-    if (this.known === l && this.drawn === text) {
+    if (this.known === layout && this.drawn === text) {
       return;
     }
 
     this.drawn = text;
-    this.plate.children.slice().forEach((o) => {
-      this.plate.remove(o);
-      release(o);
+    this.plate.children.slice().forEach((object) => {
+      this.plate.remove(object);
+      release(object);
     });
-    const [x0, y0, x1, y1] = l.edge;
-    const r = Math.max(board.corner * MM, 0.01);
-    const s = new THREE.Shape();
-    s.absarc(x1 - r, -(y0 + r), r, 0, Math.PI / 2);
-    s.absarc(x0 + r, -(y0 + r), r, Math.PI / 2, Math.PI);
-    s.absarc(x0 + r, -(y1 - r), r, Math.PI, Math.PI * 1.5);
-    s.absarc(x1 - r, -(y1 - r), r, Math.PI * 1.5, Math.PI * 2);
-    s.closePath();
-    l.holes.forEach((h) => {
-      const p = new THREE.Path();
-      p.absarc(h.x, -h.y, 1.6 * MM, 0, Math.PI * 2);
-      s.holes.push(p);
+    const [x0, y0, x1, y1] = layout.edge;
+    const radius = Math.max(board.corner * MM, 0.01);
+    const shape = new THREE.Shape();
+    shape.absarc(x1 - radius, -(y0 + radius), radius, 0, Math.PI / 2);
+    shape.absarc(x0 + radius, -(y0 + radius), radius, Math.PI / 2, Math.PI);
+    shape.absarc(x0 + radius, -(y1 - radius), radius, Math.PI, Math.PI * 1.5);
+    shape.absarc(x1 - radius, -(y1 - radius), radius, Math.PI * 1.5, Math.PI * 2);
+    shape.closePath();
+    layout.holes.forEach((hole) => {
+      const path = new THREE.Path();
+      path.absarc(hole.x, -hole.y, 1.6 * MM, 0, Math.PI * 2);
+      shape.holes.push(path);
     });
-    const t = board.thickness * MM;
-    const core = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: t - 0.02, bevelEnabled: false, curveSegments: 12 }).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: SUBSTRATE[board.kind], roughness: 0.75 }));
-    core.position.y = -t + 0.01;
+    const thickness = board.thickness * MM;
+    const core = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: thickness - 0.02, bevelEnabled: false, curveSegments: 12 }).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: SUBSTRATE[board.kind], roughness: 0.75 }));
+    core.position.y = -thickness + 0.01;
     core.castShadow = true;
     this.plate.add(core);
-    const byId = new Map(parts.map((p) => [p.id, p]));
+    const byId = new Map(parts.map((part) => [part.id, part]));
 
     for (const side of [0, 1] as const) {
-      const g = new THREE.ShapeGeometry(s, 12);
-      const at = g.attributes.position;
-      const uv = g.attributes.uv;
+      const geometry = new THREE.ShapeGeometry(shape, 12);
+      const at = geometry.attributes.position;
+      const uv = geometry.attributes.uv;
 
-      for (let k = 0; k < at.count; k += 1) {
-        uv.setXY(k, (at.getX(k) - x0) / (x1 - x0), 1 - (-at.getY(k) - y0) / (y1 - y0));
+      for (let index = 0; index < at.count; index += 1) {
+        uv.setXY(index, (at.getX(index) - x0) / (x1 - x0), 1 - (-at.getY(index) - y0) / (y1 - y0));
       }
 
-      g.rotateX(-Math.PI / 2);
-      const art = faceArt(l, board, side, byId, name);
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: art.color, roughnessMap: art.surface, metalnessMap: art.surface, bumpMap: art.bump, bumpScale: 1.2, roughness: 1, metalness: 1, side: side === 0 ? THREE.FrontSide : THREE.BackSide }));
-      m.position.y = side === 0 ? 0 : -t;
-      m.receiveShadow = true;
-      this.plate.add(m);
+      geometry.rotateX(-Math.PI / 2);
+      const art = faceArt(layout, board, side, byId, name);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: art.color, roughnessMap: art.surface, metalnessMap: art.surface, bumpMap: art.bump, bumpScale: 1.2, roughness: 1, metalness: 1, side: side === 0 ? THREE.FrontSide : THREE.BackSide }));
+      mesh.position.y = side === 0 ? 0 : -thickness;
+      mesh.receiveShadow = true;
+      this.plate.add(mesh);
     }
 
     const brass = new THREE.MeshStandardMaterial({ color: '#cfa650', metalness: 0.85, roughness: 0.3 });
     const steel = new THREE.MeshStandardMaterial({ color: '#cfd2d0', metalness: 0.85, roughness: 0.3 });
-    l.holes.forEach((h) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(2.7 * MM, 2.7 * MM, LIFT - t, 6), brass);
-      post.position.set(h.x, -t - (LIFT - t) / 2, h.y);
+    layout.holes.forEach((hole) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(2.7 * MM, 2.7 * MM, LIFT - thickness, 6), brass);
+      post.position.set(hole.x, -thickness - (LIFT - thickness) / 2, hole.y);
       const head = new THREE.Mesh(new THREE.CylinderGeometry(2.5 * MM, 2.8 * MM, 1.7 * MM, 24), steel);
-      head.position.set(h.x, 0.85 * MM, h.y);
+      head.position.set(hole.x, 0.85 * MM, hole.y);
       const slot = new THREE.Mesh(new THREE.BoxGeometry(3.6 * MM, 0.1 * MM, 0.6 * MM), new THREE.MeshStandardMaterial({ color: '#6d7472', roughness: 0.6 }));
-      slot.position.set(h.x, 1.72 * MM, h.y);
-      slot.rotation.y = h.x * 0.7;
-      [post, head, slot].forEach((m) => {
-        m.castShadow = true;
-        this.plate.add(m);
+      slot.position.set(hole.x, 1.72 * MM, hole.y);
+      slot.rotation.y = hole.x * 0.7;
+      [post, head, slot].forEach((mesh) => {
+        mesh.castShadow = true;
+        this.plate.add(mesh);
       });
     });
 
     // Links that did not fit in copper: insulated wire over the parts.
-    l.jumpers.forEach((j, k) => {
-      const long = Math.hypot(j.x2 - j.x1, j.y2 - j.y1);
-      const up = 1.2 + Math.min(long * 0.12, 2.5) + (k % 3) * 0.3;
-      const curve = new THREE.CatmullRomCurve3([[j.x1, 0, j.y1], [j.x1, up * 0.7, j.y1], [(j.x1 + j.x2) / 2, up, (j.y1 + j.y2) / 2 + 0.4], [j.x2, up * 0.7, j.y2], [j.x2, 0, j.y2]].map((p) => new THREE.Vector3(...(p as [number, number, number]))), false, 'catmullrom', 0.4);
-      const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.5 * MM, 8), new THREE.MeshStandardMaterial({ color: ['#e0b13a', '#3f8fc4', '#c2512f', '#5da35a'][k % 4], roughness: 0.45 }));
+    layout.jumpers.forEach((jumper, index) => {
+      const long = Math.hypot(jumper.x2 - jumper.x1, jumper.y2 - jumper.y1);
+      const up = 1.2 + Math.min(long * 0.12, 2.5) + (index % 3) * 0.3;
+      const curve = new THREE.CatmullRomCurve3([[jumper.x1, 0, jumper.y1], [jumper.x1, up * 0.7, jumper.y1], [(jumper.x1 + jumper.x2) / 2, up, (jumper.y1 + jumper.y2) / 2 + 0.4], [jumper.x2, up * 0.7, jumper.y2], [jumper.x2, 0, jumper.y2]].map((point) => new THREE.Vector3(...(point as [number, number, number]))), false, 'catmullrom', 0.4);
+      const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.5 * MM, 8), new THREE.MeshStandardMaterial({ color: ['#e0b13a', '#3f8fc4', '#c2512f', '#5da35a'][index % 4], roughness: 0.45 }));
       wire.castShadow = true;
       this.plate.add(wire);
     });
@@ -234,22 +234,22 @@ export class BoardScene {
     this.root.position.set(-cx, 0, -cz);
   }
 
-  private syncParts(l: Layout): void {
+  private syncParts(layout: Layout): void {
     const { board, parts } = this.store.doc;
-    const byId = new Map(parts.map((p) => [p.id, p]));
-    const alive = new Set<string>();
+    const byId = new Map(parts.map((part) => [part.id, part]));
+    const present = new Set<string>();
     this.tallest = 3;
 
-    for (const i of l.items) {
-      const part = byId.get(i.id);
+    for (const item of layout.items) {
+      const part = byId.get(item.id);
 
-      if (!part && i.id !== SUPPLY_ID) {
+      if (!part && item.id !== SUPPLY_ID) {
         continue;
       }
 
-      alive.add(i.id);
-      const text = JSON.stringify([i.x, i.y, i.rot, i.foot, board.thickness, i.foot.remote ? 0 : part?.props, this.options.names]);
-      let shown = this.models.get(i.id);
+      present.add(item.id);
+      const text = JSON.stringify([item.x, item.y, item.rot, item.foot, board.thickness, item.foot.remote ? 0 : part?.props, this.options.names]);
+      let shown = this.models.get(item.id);
 
       if (shown?.text !== text) {
         if (shown) {
@@ -257,60 +257,60 @@ export class BoardScene {
           release(shown.model.group);
         }
 
-        const model = part && !i.foot.remote ? buildPackage(part, i.foot, board.thickness) : terminalModel(board.thickness);
-        model.group.position.set(i.x, 0, i.y);
-        model.group.rotation.y = (-i.rot * Math.PI) / 2;
-        model.group.userData.id = i.id;
+        const model = part && !item.foot.remote ? buildPackage(part, item.foot, board.thickness) : terminalModel(board.thickness);
+        model.group.position.set(item.x, 0, item.y);
+        model.group.rotation.y = (-item.rot * Math.PI) / 2;
+        model.group.userData.id = item.id;
 
         if (this.options.names) {
-          const tag = label([silkText(part, i.id).join(' ')], 0.8);
-          tag.position.set((i.foot.body[0] + i.foot.body[2]) / 2, model.height + 0.7, 0);
+          const tag = label([silkText(part, item.id).join(' ')], 0.8);
+          tag.position.set((item.foot.body[0] + item.foot.body[2]) / 2, model.height + 0.7, 0);
           model.group.add(tag);
         }
 
         this.root.add(model.group);
         shown = { model, text };
-        this.models.set(i.id, shown);
+        this.models.set(item.id, shown);
       }
 
       shown.model.group.visible = !this.options.bare;
       this.tallest = Math.max(this.tallest, shown.model.height);
     }
 
-    for (const [id, m] of this.models) {
-      if (!alive.has(id)) {
-        this.root.remove(m.model.group);
-        release(m.model.group);
+    for (const [id, shown] of this.models) {
+      if (!present.has(id)) {
+        this.root.remove(shown.model.group);
+        release(shown.model.group);
         this.models.delete(id);
       }
     }
   }
 
-  private syncRemotes(l: Layout): void {
+  private syncRemotes(layout: Layout): void {
     const { parts, logicVoltage } = this.store.doc;
-    const wanted = l.items.filter((i) => i.foot.remote);
-    const text = JSON.stringify([l.edge, wanted.map((i) => [i.id, i.x, i.y, i.rot, parts.find((p) => p.id === i.id)?.props]), logicVoltage]);
+    const wanted = layout.items.filter((item) => item.foot.remote);
+    const text = JSON.stringify([layout.edge, wanted.map((item) => [item.id, item.x, item.y, item.rot, parts.find((part) => part.id === item.id)?.props]), logicVoltage]);
 
     if (text === this.wired) {
       return;
     }
 
     this.wired = text;
-    this.table.children.slice().forEach((o) => {
-      this.table.remove(o);
-      release(o);
+    this.table.children.slice().forEach((object) => {
+      this.table.remove(object);
+      release(object);
     });
     this.remotes.clear();
-    const mid = (l.edge[0] + l.edge[2]) / 2;
+    const mid = (layout.edge[0] + layout.edge[2]) / 2;
 
     for (const left of [true, false]) {
-      const list = wanted.filter((i) => i.x < mid === left).sort((a, b) => a.y - b.y);
-      const built = list.map((i) => ({ i, remote: buildRemote(parts.find((p) => p.id === i.id) ?? null, logicVoltage) }));
-      const total = built.reduce((n, q) => n + q.remote.depth + 2, -2);
-      let z = list.length > 0 ? list.reduce((n, i) => n + i.y, 0) / list.length - total / 2 : 0;
+      const list = wanted.filter((item) => item.x < mid === left).sort((minX, right) => minX.y - right.y);
+      const built = list.map((item) => ({ i: item, remote: buildRemote(parts.find((part) => part.id === item.id) ?? null, logicVoltage) }));
+      const total = built.reduce((sum, model) => sum + model.remote.depth + 2, -2);
+      let z = list.length > 0 ? list.reduce((sum, item) => sum + item.y, 0) / list.length - total / 2 : 0;
 
-      for (const { i, remote } of built) {
-        const x = left ? l.edge[0] - 9 : l.edge[2] + 9;
+      for (const { i: item, remote } of built) {
+        const x = left ? layout.edge[0] - 9 : layout.edge[2] + 9;
         const at = z + remote.depth / 2;
         z += remote.depth + 2;
         const { group } = remote;
@@ -321,27 +321,27 @@ export class BoardScene {
           group.rotation.y = Math.PI;
         }
 
-        group.userData.id = i.id;
+        group.userData.id = item.id;
         this.table.add(group);
-        this.remotes.set(i.id, { model: remote, remote, text: '' });
-        const ends = i.foot.pads.map((p): THREE.Vector3 => {
-          const [ax, ay] = turned(-1.6, p.y, i.rot);
+        this.remotes.set(item.id, { model: remote, remote, text: '' });
+        const ends = item.foot.pads.map((pad): THREE.Vector3 => {
+          const [ax, ay] = turned(-1.6, pad.y, item.rot);
 
-          return new THREE.Vector3(i.x + ax, LIFT + 2.8 * MM, i.y + ay);
+          return new THREE.Vector3(item.x + ax, LIFT + 2.8 * MM, item.y + ay);
         });
-        const posts = remote.posts.map((p) => new THREE.Vector3(...p).applyAxisAngle(new THREE.Vector3(0, 1, 0), left ? 0 : Math.PI).add(group.position));
-        const colors = i.type === 'vac' || i.type === 'lamp' ? ['#8a6a45', '#4a78a8'] : ['#c93c2c', '#3f4648'];
-        ends.forEach((end, k) => {
-          const post = posts[k];
+        const posts = remote.posts.map((post) => new THREE.Vector3(...post).applyAxisAngle(new THREE.Vector3(0, 1, 0), left ? 0 : Math.PI).add(group.position));
+        const colors = item.type === 'vac' || item.type === 'lamp' ? ['#8a6a45', '#4a78a8'] : ['#c93c2c', '#3f4648'];
+        ends.forEach((end, index) => {
+          const post = posts[index];
           const out = left ? -1 : 1;
-          const curve = new THREE.CatmullRomCurve3([end, end.clone().add(new THREE.Vector3(out * 1.6, 0.1, 0)), end.clone().lerp(post, 0.5).setY(0.5 + k * 0.3), post.clone().add(new THREE.Vector3(-out * 1.4, 0, 0)), post], false, 'catmullrom', 0.5);
-          const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.75 * MM, 10), new THREE.MeshStandardMaterial({ color: colors[k], roughness: 0.42 }));
+          const curve = new THREE.CatmullRomCurve3([end, end.clone().add(new THREE.Vector3(out * 1.6, 0.1, 0)), end.clone().lerp(post, 0.5).setY(0.5 + index * 0.3), post.clone().add(new THREE.Vector3(-out * 1.4, 0, 0)), post], false, 'catmullrom', 0.5);
+          const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.75 * MM, 10), new THREE.MeshStandardMaterial({ color: colors[index], roughness: 0.42 }));
           cable.castShadow = true;
           this.table.add(cable);
         });
 
         if (this.options.names) {
-          const tag = label([silkText(parts.find((p) => p.id === i.id), i.id).join(' ')], 1.2);
+          const tag = label([silkText(parts.find((part) => part.id === item.id), item.id).join(' ')], 1.2);
           tag.position.set(-6, remote.height + 2, 0);
           group.add(tag);
         }
@@ -349,39 +349,39 @@ export class BoardScene {
     }
   }
 
-  private syncSolder(l: Layout): void {
+  private syncSolder(layout: Layout): void {
     const { board, parts } = this.store.doc;
-    const text = JSON.stringify([board.joints, board.amount, board.alloy, board.kind, board.thickness, l.items.map((i) => [i.id, i.x, i.y, i.rot]), l.jumpers.length]);
+    const text = JSON.stringify([board.joints, board.amount, board.alloy, board.kind, board.thickness, layout.items.map((item) => [item.id, item.x, item.y, item.rot]), layout.jumpers.length]);
 
     if (text === this.soldered) {
       return;
     }
 
     this.soldered = text;
-    this.solder.children.slice().forEach((o) => {
-      this.solder.remove(o);
-      release(o);
+    this.solder.children.slice().forEach((object) => {
+      this.solder.remove(object);
+      release(object);
     });
-    const t = board.thickness * MM;
+    const thickness = board.thickness * MM;
     const groups = new Map<JointState, { x: number; y: number; id: string; pin: number }[]>();
     const shiny = { color: board.alloy === 'snpb' ? '#d9dcdb' : '#c3c6c2', metalness: 0.92, roughness: board.alloy === 'snpb' ? 0.16 : 0.36 };
 
-    for (const i of l.items) {
-      for (const p of i.pads) {
-        const state = (p.pin >= 0 && board.joints[jointKey(i.id, p.pin)]) || 'ok';
+    for (const item of layout.items) {
+      for (const otherPad of item.pads) {
+        const state = (otherPad.pin >= 0 && board.joints[jointKey(item.id, otherPad.pin)]) || 'ok';
         const list = groups.get(state) ?? [];
-        list.push({ x: p.x, y: p.y, id: i.id, pin: p.pin });
+        list.push({ x: otherPad.x, y: otherPad.y, id: item.id, pin: otherPad.pin });
         groups.set(state, list);
 
         if (state === 'bridge') {
-          const part = parts.find((q) => q.id === i.id);
-          const other = part ? i.pads.find((q) => q.pin === neighbour(part, p.pin)) : undefined;
+          const part = parts.find((otherPart) => otherPart.id === item.id);
+          const other = part ? item.pads.find((pad) => pad.pin === neighbour(part, otherPad.pin)) : undefined;
 
           if (other) {
             const blob = new THREE.Mesh(new THREE.CapsuleGeometry(PAD * 0.8, 1, 8, 16).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial(shiny));
             blob.scale.y = 0.62;
-            blob.rotation.y = -Math.atan2(other.y - p.y, other.x - p.x);
-            blob.position.set((p.x + other.x) / 2, -t - 0.08, (p.y + other.y) / 2);
+            blob.rotation.y = -Math.atan2(other.y - otherPad.y, other.x - otherPad.x);
+            blob.position.set((otherPad.x + other.x) / 2, -thickness - 0.08, (otherPad.y + other.y) / 2);
             blob.castShadow = true;
             this.solder.add(blob);
           }
@@ -389,27 +389,27 @@ export class BoardScene {
       }
     }
 
-    const m = new THREE.Matrix4();
+    const matrix = new THREE.Matrix4();
 
     for (const [state, list] of groups) {
       const material = new THREE.MeshStandardMaterial(state === 'cold' ? { color: '#a3a6a2', metalness: 0.45, roughness: 0.78 } : shiny);
 
       // Plated holes let the solder climb to the other side; a single-sided board has it only underneath.
       for (const side of board.kind === 'fr4' ? [1, 0] : [1]) {
-        const g = jointShape(state, board.amount, side === 1 ? 1 : 0.4);
+        const geometry = jointShape(state, board.amount, side === 1 ? 1 : 0.4);
         // A missing joint keeps an invisible target, or there would be nothing to click to fix it.
-        const mesh = new THREE.InstancedMesh(g ?? new THREE.CylinderGeometry(PAD, PAD, 0.3, 12), g ? material : new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), list.length);
-        list.forEach((p, k) => {
-          m.makeRotationY((p.x * 1.7 + p.y * 2.3) % 6.28);
+        const mesh = new THREE.InstancedMesh(geometry ?? new THREE.CylinderGeometry(PAD, PAD, 0.3, 12), geometry ? material : new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), list.length);
+        list.forEach((point, index) => {
+          matrix.makeRotationY((point.x * 1.7 + point.y * 2.3) % 6.28);
 
           if (side === 1) {
-            m.premultiply(new THREE.Matrix4().makeRotationX(Math.PI));
+            matrix.premultiply(new THREE.Matrix4().makeRotationX(Math.PI));
           }
 
-          m.setPosition(p.x, side === 1 ? -t : 0, p.y);
-          mesh.setMatrixAt(k, m);
+          matrix.setPosition(point.x, side === 1 ? -thickness : 0, point.y);
+          mesh.setMatrixAt(index, matrix);
         });
-        mesh.castShadow = !!g;
+        mesh.castShadow = Boolean(geometry);
         mesh.receiveShadow = true;
         mesh.userData.joints = list;
         this.solder.add(mesh);
@@ -417,8 +417,8 @@ export class BoardScene {
     }
   }
 
-  private syncFlow(l: Layout): void {
-    const pieces = l.traces.flatMap((t) => t.points.slice(1).map((p, k) => ({ net: t.net, layer: t.layer, a: t.points[k], b: p })));
+  private syncFlow(layout: Layout): void {
+    const pieces = layout.traces.flatMap((trace) => trace.points.slice(1).map((point, index) => ({ net: trace.net, layer: trace.layer, a: trace.points[index], b: point })));
 
     if (this.flow) {
       this.root.remove(this.flow);
@@ -429,24 +429,24 @@ export class BoardScene {
     this.flow.count = pieces.length;
     this.flow.frustumCulled = false;
     this.flow.raycast = () => undefined;
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const t = this.store.doc.board.thickness * MM;
-    pieces.forEach((p, k) => {
-      const [dx, dy] = [p.b[0] - p.a[0], p.b[1] - p.a[1]];
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(dy, dx));
-      m.compose(new THREE.Vector3((p.a[0] + p.b[0]) / 2, p.layer === 0 ? 0.012 : -t - 0.012, (p.a[1] + p.b[1]) / 2), q, new THREE.Vector3(Math.hypot(dx, dy) + 0.1, 1, 1));
-      this.flow!.setMatrixAt(k, m);
-      this.flow!.setColorAt(k, new THREE.Color('#ffffff'));
+    const matrix = new THREE.Matrix4();
+    const quaternion = new THREE.Quaternion();
+    const thickness = this.store.doc.board.thickness * MM;
+    pieces.forEach((piece, index) => {
+      const [dx, dy] = [piece.b[0] - piece.a[0], piece.b[1] - piece.a[1]];
+      quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(dy, dx));
+      matrix.compose(new THREE.Vector3((piece.a[0] + piece.b[0]) / 2, piece.layer === 0 ? 0.012 : -thickness - 0.012, (piece.a[1] + piece.b[1]) / 2), quaternion, new THREE.Vector3(Math.hypot(dx, dy) + 0.1, 1, 1));
+      this.flow!.setMatrixAt(index, matrix);
+      this.flow!.setColorAt(index, new THREE.Color('#ffffff'));
     });
-    this.flowNets = pieces.map((p) => p.net);
+    this.flowNets = pieces.map((piece) => piece.net);
     this.root.add(this.flow);
   }
 
   private press: { x: number; y: number; id: string; joint: { id: string; pin: number } | null; button: string; from: THREE.Vector3 | null; moved: boolean; to: [number, number] | null } | null = null;
 
-  private hit(e: PointerEvent): { id: string; joint: { id: string; pin: number } | null } {
-    const found = this.stage.pick(e, [this.root, this.table]).find((f) => f.object !== this.halo && f.object !== this.spot);
+  private hit(event: PointerEvent): { id: string; joint: { id: string; pin: number } | null } {
+    const found = this.stage.pick(event, [this.root, this.table]).find((hit) => hit.object !== this.halo && hit.object !== this.spot);
 
     if (!found) {
       return { id: '', joint: null };
@@ -455,37 +455,37 @@ export class BoardScene {
     const joints = found.object.userData.joints as { id: string; pin: number }[] | undefined;
 
     if (joints) {
-      const j = joints[found.instanceId!];
+      const joint = joints[found.instanceId!];
 
-      return { id: j.id, joint: j.pin >= 0 ? j : null };
+      return { id: joint.id, joint: joint.pin >= 0 ? joint : null };
     }
 
-    for (let o: THREE.Object3D | null = found.object; o; o = o.parent) {
-      if (o.userData.id) {
-        return { id: String(o.userData.id), joint: null };
+    for (let object: THREE.Object3D | null = found.object; object; object = object.parent) {
+      if (object.userData.id) {
+        return { id: String(object.userData.id), joint: null };
       }
     }
 
     return { id: '', joint: null };
   }
 
-  private ground(e: PointerEvent): THREE.Vector3 | null {
-    const c = this.stage.canvas.getBoundingClientRect();
+  private ground(event: PointerEvent): THREE.Vector3 | null {
+    const bounds = this.stage.canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - c.left) / c.width) * 2 - 1, 1 - ((e.clientY - c.top) / c.height) * 2), this.stage.camera);
+    ray.setFromCamera(new THREE.Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, 1 - ((event.clientY - bounds.top) / bounds.height) * 2), this.stage.camera);
 
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -LIFT), new THREE.Vector3());
   }
 
-  private down = (e: PointerEvent): void => {
-    if (e.button !== 0) {
+  private down = (event: PointerEvent): void => {
+    if (event.button !== 0) {
       return;
     }
 
-    const { id, joint } = this.hit(e);
-    const type = this.store.doc.parts.find((p) => p.id === id)?.type;
-    const onBoard = this.models.has(id) && !this.upside && !joint && id !== SUPPLY_ID && this.board.layout?.items.some((i) => i.id === id);
-    this.press = { x: e.clientX, y: e.clientY, id, joint, button: type === 'button' ? id : '', from: onBoard ? this.ground(e) : null, moved: false, to: null };
+    const { id, joint } = this.hit(event);
+    const type = this.store.doc.parts.find((part) => part.id === id)?.type;
+    const onBoard = this.models.has(id) && !this.upside && !joint && id !== SUPPLY_ID && this.board.layout?.items.some((item) => item.id === id);
+    this.press = { x: event.clientX, y: event.clientY, id, joint, button: type === 'button' ? id : '', from: onBoard ? this.ground(event) : null, moved: false, to: null };
 
     if (onBoard) {
       this.stage.controls.enabled = false;
@@ -497,12 +497,12 @@ export class BoardScene {
     }
   };
 
-  private move = (e: PointerEvent): void => {
+  private move = (event: PointerEvent): void => {
     const { press } = this;
-    const item = press?.from ? this.board.layout?.items.find((i) => i.id === press.id) : undefined;
-    const at = item ? this.ground(e) : null;
+    const item = press?.from ? this.board.layout?.items.find((otherItem) => otherItem.id === press.id) : undefined;
+    const at = item ? this.ground(event) : null;
 
-    if (!press || !item || !at || (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5)) {
+    if (!press || !item || !at || (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5)) {
       return;
     }
 
@@ -514,14 +514,14 @@ export class BoardScene {
   };
 
   private showSpot(item: Item, [x, y]: [number, number]): void {
-    const [a, b, c, d] = item.foot.body;
-    const [p, q] = [turned(a, b, item.rot), turned(c, d, item.rot)];
+    const [left, top, right, bottom] = item.foot.body;
+    const [near, far] = [turned(left, top, item.rot), turned(right, bottom, item.rot)];
     this.spot.visible = true;
-    this.spot.position.set(x + (p[0] + q[0]) / 2, 0.03, y + (p[1] + q[1]) / 2);
-    this.spot.scale.set(Math.abs(q[0] - p[0]) + 0.3, 1, Math.abs(q[1] - p[1]) + 0.3);
+    this.spot.position.set(x + (near[0] + far[0]) / 2, 0.03, y + (near[1] + far[1]) / 2);
+    this.spot.scale.set(Math.abs(far[0] - near[0]) + 0.3, 1, Math.abs(far[1] - near[1]) + 0.3);
   }
 
-  private up = (e: PointerEvent): void => {
+  private up = (event: PointerEvent): void => {
     const { press } = this;
     this.press = null;
     this.stage.controls.enabled = true;
@@ -539,7 +539,7 @@ export class BoardScene {
       this.place(press.id, press.to);
     } else if (press.button) {
       this.store.select([press.button]);
-    } else if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) {
+    } else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) {
       if (press.joint) {
         this.store.select([press.joint.id]);
         this.onJoint(press.joint.id, press.joint.pin);
@@ -552,7 +552,7 @@ export class BoardScene {
   };
 
   place(id: string, to: [number, number], turn = 0): void {
-    const item = this.board.layout?.items.find((i) => i.id === id);
+    const item = this.board.layout?.items.find((otherItem) => otherItem.id === id);
     const { doc } = this.store;
 
     if (item && id !== SUPPLY_ID) {
@@ -563,7 +563,7 @@ export class BoardScene {
 
   turn(): void {
     const id = [...this.store.selection][0];
-    const item = this.board.layout?.items.find((i) => i.id === id);
+    const item = this.board.layout?.items.find((otherItem) => otherItem.id === id);
 
     if (item) {
       this.place(id, [item.x, item.y], 1);
@@ -574,27 +574,27 @@ export class BoardScene {
 
   private loop = (): void => {
     this.raf = requestAnimationFrame(this.loop);
-    const l = this.board.layout;
+    const layout = this.board.layout;
     const now = performance.now() / 1000;
-    this.flip.visible = !!l;
-    this.table.visible = !!l && this.angle < 0.02;
+    this.flip.visible = Boolean(layout);
+    this.table.visible = Boolean(layout) && this.angle < 0.02;
 
-    if (l) {
+    if (layout) {
       if (!this.press?.moved) {
         if (this.wasNamed !== this.options.names) {
           this.wasNamed = this.options.names;
           this.wired = '';
         }
 
-        this.syncPlate(l);
-        this.syncParts(l);
-        this.syncRemotes(l);
-        this.syncSolder(l);
+        this.syncPlate(layout);
+        this.syncParts(layout);
+        this.syncRemotes(layout);
+        this.syncSolder(layout);
       }
 
-      if (this.known !== l) {
-        this.known = l;
-        this.syncFlow(l);
+      if (this.known !== layout) {
+        this.known = layout;
+        this.syncFlow(layout);
       }
 
       if (!this.framed) {
@@ -610,35 +610,35 @@ export class BoardScene {
       }
 
       this.flip.rotation.x = this.angle;
-      this.flip.position.y = LIFT + Math.sin(this.angle) * ((l.edge[3] - l.edge[1]) / 2) + (1 - Math.cos(this.angle)) * 0.5 * Math.max(this.tallest + 0.6 - LIFT, 0);
+      this.flip.position.y = LIFT + Math.sin(this.angle) * ((layout.edge[3] - layout.edge[1]) / 2) + (1 - Math.cos(this.angle)) * 0.5 * Math.max(this.tallest + 0.6 - LIFT, 0);
       const view = this.view();
-      const byId = new Map(this.store.doc.parts.map((p): [string, Part] => [p.id, p]));
-      this.models.forEach((m, id) => {
-        const p = byId.get(id);
-        m.model.update(p ? view?.live(p) ?? null : null, now);
+      const byId = new Map(this.store.doc.parts.map((part): [string, Part] => [part.id, part]));
+      this.models.forEach((shown, id) => {
+        const part = byId.get(id);
+        shown.model.update(part ? view?.live(part) ?? null : null, now);
       });
-      this.remotes.forEach((m, id) => {
-        const p = byId.get(id);
-        m.model.update(p ? view?.live(p) ?? null : null, now);
+      this.remotes.forEach((remote, id) => {
+        const part = byId.get(id);
+        remote.model.update(part ? view?.live(part) ?? null : null, now);
       });
       this.flow!.visible = this.options.flow;
 
       if (this.options.flow && this.sim.frame) {
-        const f = this.sim.frame;
-        this.range += (f.voltages.reduce((n, v) => Math.max(n, Math.abs(v)), 0.1) - this.range) * 0.1;
-        const c = new THREE.Color();
-        this.flowNets.forEach((n, k) => this.flow!.setColorAt(k, c.set(voltageColor(this.net(n), this.range))));
+        const frame = this.sim.frame;
+        this.range += (frame.voltages.reduce((total, value) => Math.max(total, Math.abs(value)), 0.1) - this.range) * 0.1;
+        const color = new THREE.Color();
+        this.flowNets.forEach((flowNet, index) => this.flow!.setColorAt(index, color.set(voltageColor(this.net(flowNet), this.range))));
         this.flow!.instanceColor!.needsUpdate = true;
       }
 
-      const picked = l.items.find((i) => this.store.selection.has(i.id));
-      this.halo.visible = !!picked && !this.press?.moved;
+      const picked = layout.items.find((item) => this.store.selection.has(item.id));
+      this.halo.visible = Boolean(picked) && !this.press?.moved;
 
       if (picked) {
-        const [a, b, c, d] = picked.foot.body;
-        const [x, y] = turned((a + c) / 2, (b + d) / 2, picked.rot);
+        const [left, top, right, bottom] = picked.foot.body;
+        const [x, y] = turned((left + right) / 2, (top + bottom) / 2, picked.rot);
         this.halo.position.set(picked.x + x, this.upside ? -this.store.doc.board.thickness * MM - 0.06 : 0.06, picked.y + y);
-        this.halo.scale.setScalar(Math.max(Math.hypot(c - a, d - b) / 2, 0.9) + 0.35);
+        this.halo.scale.setScalar(Math.max(Math.hypot(right - left, bottom - top) / 2, 0.9) + 0.35);
       }
     }
 
@@ -646,28 +646,28 @@ export class BoardScene {
   };
 
   async glb(): Promise<Blob> {
-    for (let k = 0; k < 100 && !this.board.layout; k += 1) {
+    for (let index = 0; index < 100 && !this.board.layout; index += 1) {
       await new Promise((done) => window.setTimeout(done, 100));
     }
 
-    const hidden = [this.halo, this.spot, this.flow!].map((o): [THREE.Object3D, boolean] => [o, o.visible]);
-    hidden.forEach(([o]) => {
-      o.visible = false;
+    const hidden = [this.halo, this.spot, this.flow!].map((mesh): [THREE.Object3D, boolean] => [mesh, mesh.visible]);
+    hidden.forEach(([object]) => {
+      object.visible = false;
     });
 
     try {
       return await baked(this.flip, () => toGlb(this.flip));
     } finally {
-      hidden.forEach(([o, on]) => {
-        o.visible = on;
+      hidden.forEach(([object, on]) => {
+        object.visible = on;
       });
     }
   }
 }
 
 function terminalModel(thickness: number): Model {
-  const b = new Builder();
-  buildTerminal(b, -(thickness + 1.3) * MM, b.mat('#d2d5d3', { metalness: 0.85, roughness: 0.28 }));
+  const builder = new Builder();
+  buildTerminal(builder, -(thickness + 1.3) * MM, builder.mat('#d2d5d3', { metalness: 0.85, roughness: 0.28 }));
 
-  return alive(b, () => undefined, 10 * MM, 0);
+  return alive(builder, () => undefined, 10 * MM, 0);
 }

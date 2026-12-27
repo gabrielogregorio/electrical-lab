@@ -22,93 +22,93 @@ export function silkText(part: Part | undefined, id: string): string[] {
   }
 
   const def = CATALOG[part.type];
-  const show = def.props.find((q) => q.key === def.show);
+  const show = def.props.find((definition) => definition.key === def.show);
 
   return show ? [part.id, formatValue(Number(part.props[show.key]), show.unit ?? '')] : [part.id];
 }
 
-function lines(p: Paint, l: Layout, side: 0 | 1, color: string, width: number, only?: (net: number) => boolean): void {
-  p.g.strokeStyle = color;
-  p.g.lineWidth = width;
-  p.g.lineCap = 'round';
-  p.g.lineJoin = 'round';
+function lines(paint: Paint, layout: Layout, side: 0 | 1, color: string, width: number, only?: (net: number) => boolean): void {
+  paint.g.strokeStyle = color;
+  paint.g.lineWidth = width;
+  paint.g.lineCap = 'round';
+  paint.g.lineJoin = 'round';
 
-  for (const t of l.traces) {
-    if (t.layer === side && (!only || only(t.net))) {
-      p.g.beginPath();
-      t.points.forEach(([x, y], k) => (k === 0 ? p.g.moveTo(x, y) : p.g.lineTo(x, y)));
-      p.g.stroke();
+  for (const trace of layout.traces) {
+    if (trace.layer === side && (!only || only(trace.net))) {
+      paint.g.beginPath();
+      trace.points.forEach(([x, y], index) => (index === 0 ? paint.g.moveTo(x, y) : paint.g.lineTo(x, y)));
+      paint.g.stroke();
     }
   }
 }
 
-function dot(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
-  g.fillStyle = color;
-  g.beginPath();
-  g.arc(x, y, r, 0, 7);
-  g.fill();
+function dot(canvas: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void {
+  canvas.fillStyle = color;
+  canvas.beginPath();
+  canvas.arc(x, y, radius, 0, 7);
+  canvas.fill();
 }
 
-function pad(g: CanvasRenderingContext2D, item: Item, k: number, r: number, color: string): void {
-  const { x, y } = item.pads[k];
+function pad(canvas: CanvasRenderingContext2D, item: Item, pin: number, radius: number, color: string): void {
+  const { x, y } = item.pads[pin];
 
   // Pin 1 is square, as usual.
-  if (k === 0 && item.pads.length > 2) {
-    g.fillStyle = color;
-    g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  if (pin === 0 && item.pads.length > 2) {
+    canvas.fillStyle = color;
+    canvas.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
   } else {
-    dot(g, x, y, r, color);
+    dot(canvas, x, y, radius, color);
   }
 }
 
-function silkscreen(p: Paint, l: Layout, parts: Map<string, Part>, color: string): void {
-  const { g } = p;
-  g.strokeStyle = color;
-  g.lineWidth = 0.15 * MM * 1.3;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
+function silkscreen(paint: Paint, layout: Layout, parts: Map<string, Part>, color: string): void {
+  const { g: canvas } = paint;
+  canvas.strokeStyle = color;
+  canvas.lineWidth = 0.15 * MM * 1.3;
+  canvas.textAlign = 'center';
+  canvas.textBaseline = 'middle';
 
-  for (const i of l.items) {
-    const [a, b, c, d] = i.foot.body;
-    const corners = [[a, b], [c, b], [c, d], [a, d]].map(([x, y]) => turned(x, y, i.rot));
-    const x0 = i.x + Math.min(...corners.map((q) => q[0]));
-    const x1 = i.x + Math.max(...corners.map((q) => q[0]));
-    const y0 = i.y + Math.min(...corners.map((q) => q[1]));
-    const y1 = i.y + Math.max(...corners.map((q) => q[1]));
-    const round = i.foot.kind === 'electrolytic' || i.foot.kind === 'led' || i.foot.kind === 'buzzer' || i.foot.kind === 'radialcoil' || i.foot.kind === 'rgbled';
-    g.beginPath();
+  for (const otherItem of layout.items) {
+    const [left, minY, right, maxY] = otherItem.foot.body;
+    const corners = [[left, minY], [right, minY], [right, maxY], [left, maxY]].map(([x, y]) => turned(x, y, otherItem.rot));
+    const x0 = otherItem.x + Math.min(...corners.map((corner) => corner[0]));
+    const x1 = otherItem.x + Math.max(...corners.map((corner) => corner[0]));
+    const y0 = otherItem.y + Math.min(...corners.map((corner) => corner[1]));
+    const y1 = otherItem.y + Math.max(...corners.map((corner) => corner[1]));
+    const round = otherItem.foot.kind === 'electrolytic' || otherItem.foot.kind === 'led' || otherItem.foot.kind === 'buzzer' || otherItem.foot.kind === 'radialcoil' || otherItem.foot.kind === 'rgbled';
+    canvas.beginPath();
 
     if (round) {
-      g.arc((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 + 0.08, 0, 7);
+      canvas.arc((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 + 0.08, 0, 7);
     } else {
-      g.roundRect(x0 - 0.06, y0 - 0.06, x1 - x0 + 0.12, y1 - y0 + 0.12, 0.1);
+      canvas.roundRect(x0 - 0.06, y0 - 0.06, x1 - x0 + 0.12, y1 - y0 + 0.12, 0.1);
     }
 
-    g.stroke();
+    canvas.stroke();
 
-    if (i.foot.kind === 'dip') {
-      dot(g, i.x + turned(a - 0.65, i.foot.pads[0].y - 0.6, i.rot)[0], i.y + turned(a - 0.65, i.foot.pads[0].y - 0.6, i.rot)[1], 0.12, color);
+    if (otherItem.foot.kind === 'dip') {
+      dot(canvas, otherItem.x + turned(left - 0.65, otherItem.foot.pads[0].y - 0.6, otherItem.rot)[0], otherItem.y + turned(left - 0.65, otherItem.foot.pads[0].y - 0.6, otherItem.rot)[1], 0.12, color);
     }
 
-    const mark = i.foot.kind === 'electrolytic' && parts.get(i.id)?.props.polar === true ? '+' : i.foot.kind === 'terminal' && i.type !== 'lamp' && i.type !== 'motor' ? '+' : '';
+    const mark = otherItem.foot.kind === 'electrolytic' && parts.get(otherItem.id)?.props.polar === true ? '+' : otherItem.foot.kind === 'terminal' && otherItem.type !== 'lamp' && otherItem.type !== 'motor' ? '+' : '';
 
     if (mark) {
-      const [ux, uy] = i.foot.kind === 'terminal' ? turned(2.1, -1, i.rot) : turned(a - 0.4, 0, i.rot);
-      g.fillStyle = color;
-      g.font = '700 0.9px "IBM Plex Mono", monospace';
-      g.fillText(mark, i.x + ux, i.y + uy);
+      const [ux, uy] = otherItem.foot.kind === 'terminal' ? turned(2.1, -1, otherItem.rot) : turned(left - 0.4, 0, otherItem.rot);
+      canvas.fillStyle = color;
+      canvas.font = '700 0.9px "IBM Plex Mono", monospace';
+      canvas.fillText(mark, otherItem.x + ux, otherItem.y + uy);
     }
 
-    const text = silkText(parts.get(i.id), i.id).join(' ');
+    const text = silkText(parts.get(otherItem.id), otherItem.id).join(' ');
     const size = 0.62;
-    const above = l.items.some((o) => o !== i && Math.abs(o.x - i.x) < 2 && o.y < y0 && o.y > y0 - 1.6);
-    g.fillStyle = color;
-    g.font = `600 ${size}px "IBM Plex Mono", monospace`;
-    const half = g.measureText(text).width / 2;
-    const pads = i.pads.map((q) => q.y);
+    const above = layout.items.some((item) => item !== otherItem && Math.abs(item.x - otherItem.x) < 2 && item.y < y0 && item.y > y0 - 1.6);
+    canvas.fillStyle = color;
+    canvas.font = `600 ${size}px "IBM Plex Mono", monospace`;
+    const half = canvas.measureText(text).width / 2;
+    const pads = otherItem.pads.map((otherPad) => otherPad.y);
     const top = Math.min(y0, Math.min(...pads) - PAD);
     const bottom = Math.max(y1, Math.max(...pads) + PAD);
-    g.fillText(text, Math.min(Math.max((x0 + x1) / 2, l.edge[0] + half + 0.3), l.edge[2] - half - 0.3), above ? bottom + 0.5 : top - 0.45);
+    canvas.fillText(text, Math.min(Math.max((x0 + x1) / 2, layout.edge[0] + half + 0.3), layout.edge[2] - half - 0.3), above ? bottom + 0.5 : top - 0.45);
   }
 }
 
@@ -119,22 +119,22 @@ export interface FaceArt {
   bump: THREE.CanvasTexture;
 }
 
-export function faceArt(l: Layout, board: Board, side: 0 | 1, parts: Map<string, Part>, title: string): FaceArt {
-  const [x0, y0, x1, y1] = l.edge;
-  const k = Math.min(56, 4096 / Math.max(x1 - x0, y1 - y0));
-  const make = (paint: (p: Paint) => void, base: string): THREE.CanvasTexture => {
+export function faceArt(layout: Layout, board: Board, side: 0 | 1, parts: Map<string, Part>, title: string): FaceArt {
+  const [x0, y0, x1, y1] = layout.edge;
+  const scale = Math.min(56, 4096 / Math.max(x1 - x0, y1 - y0));
+  const make = (paint: (otherPaint: Paint) => void, base: string): THREE.CanvasTexture => {
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round((x1 - x0) * k);
-    canvas.height = Math.round((y1 - y0) * k);
-    const g = canvas.getContext('2d')!;
-    g.fillStyle = base;
-    g.fillRect(0, 0, canvas.width, canvas.height);
-    g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
-    paint({ g, k });
-    const t = new THREE.CanvasTexture(canvas);
-    t.anisotropy = 8;
+    canvas.width = Math.round((x1 - x0) * scale);
+    canvas.height = Math.round((y1 - y0) * scale);
+    const otherCanvas = canvas.getContext('2d')!;
+    otherCanvas.fillStyle = base;
+    otherCanvas.fillRect(0, 0, canvas.width, canvas.height);
+    otherCanvas.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
+    paint({ g: otherCanvas, k: scale });
+    const canvasTexture = new THREE.CanvasTexture(canvas);
+    canvasTexture.anisotropy = 8;
 
-    return t;
+    return canvasTexture;
   };
   const masked = board.kind === 'fr4';
   const copper = masked || side === 1;
@@ -142,72 +142,72 @@ export function faceArt(l: Layout, board: Board, side: 0 | 1, parts: Map<string,
   const plate = board.kind === 'fr4' ? (board.finish === 'enig' ? '#dcb052' : '#c9cdca') : board.kind === 'perfboard' ? '#c98352' : '#c9cdca';
   const bare = board.kind === 'phenolic' ? '#c9cdca' : '#cfd2cf';
   const silk = board.color === 'white' && masked ? '#2b2f31' : '#f2f3ee';
-  const w = board.trace * MM;
-  const draw = (p: Paint, c: { body: string; pour: string; gap: string; trace: string; pad: string; silk: string; hole: string }): void => {
-    const { g } = p;
+  const width = board.trace * MM;
+  const draw = (paint: Paint, colors: { body: string; pour: string; gap: string; trace: string; pad: string; silk: string; hole: string }): void => {
+    const { g: canvas } = paint;
 
-    if (copper && board.pour && board.kind !== 'perfboard' && l.items.some((i) => i.pads.some((q) => q.net === l.ground))) {
+    if (copper && board.pour && board.kind !== 'perfboard' && layout.items.some((item) => item.pads.some((otherPad) => otherPad.net === layout.ground))) {
       const inset = 0.35;
-      g.fillStyle = c.pour;
-      g.beginPath();
-      g.roundRect(x0 + inset, y0 + inset, x1 - x0 - 2 * inset, y1 - y0 - 2 * inset, Math.max(board.corner * MM - inset, 0));
-      g.fill();
-      l.holes.forEach((h) => dot(g, h.x, h.y, 1.45, c.gap));
-      lines(p, l, side, c.gap, w + 0.32, (n) => n !== l.ground);
-      l.items.forEach((i) => i.pads.forEach((q, n) => q.net !== l.ground && pad(g, i, n, PAD + 0.16, c.gap)));
-      l.vias.filter((v) => v.net !== l.ground).forEach((v) => dot(g, v.x, v.y, 0.5 * MM + 0.16, c.gap));
+      canvas.fillStyle = colors.pour;
+      canvas.beginPath();
+      canvas.roundRect(x0 + inset, y0 + inset, x1 - x0 - 2 * inset, y1 - y0 - 2 * inset, Math.max(board.corner * MM - inset, 0));
+      canvas.fill();
+      layout.holes.forEach((hole) => dot(canvas, hole.x, hole.y, 1.45, colors.gap));
+      lines(paint, layout, side, colors.gap, width + 0.32, (net) => net !== layout.ground);
+      layout.items.forEach((item) => item.pads.forEach((otherPad, index) => otherPad.net !== layout.ground && pad(canvas, item, index, PAD + 0.16, colors.gap)));
+      layout.vias.filter((via) => via.net !== layout.ground).forEach((via) => dot(canvas, via.x, via.y, 0.5 * MM + 0.16, colors.gap));
     }
 
     if (board.kind === 'perfboard') {
       for (let y = Math.ceil(y0) + 1; y < y1; y += 1) {
         for (let x = Math.ceil(x0) + 1; x < x1; x += 1) {
-          if (!l.holes.some((h) => Math.hypot(h.x - x, h.y - y) < 1.3)) {
+          if (!layout.holes.some((hole) => Math.hypot(hole.x - x, hole.y - y) < 1.3)) {
             if (side === 1) {
-              dot(g, x, y, 0.36, c.pad);
+              dot(canvas, x, y, 0.36, colors.pad);
             }
 
-            dot(g, x, y, 0.2, c.hole);
+            dot(canvas, x, y, 0.2, colors.hole);
           }
         }
       }
 
       if (side === 1) {
-        lines(p, l, 1, c.trace, 0.3);
+        lines(paint, layout, 1, colors.trace, 0.3);
       }
     } else if (copper) {
-      lines(p, l, side, c.trace, w);
-      l.vias.forEach((v) => {
-        dot(g, v.x, v.y, 0.5 * MM, c.trace);
-        dot(g, v.x, v.y, 0.22 * MM, c.hole);
+      lines(paint, layout, side, colors.trace, width);
+      layout.vias.forEach((via) => {
+        dot(canvas, via.x, via.y, 0.5 * MM, colors.trace);
+        dot(canvas, via.x, via.y, 0.22 * MM, colors.hole);
       });
     }
 
     if (side === 0 && (board.silk || !masked)) {
       if (board.silk) {
-        silkscreen(p, l, parts, c.silk);
-        g.font = '600 0.7px "IBM Plex Mono", monospace';
-        g.textAlign = 'center';
-        g.fillStyle = c.silk;
-        g.fillText(title, (x0 + x1) / 2, y1 - 0.8, x1 - x0 - 8);
+        silkscreen(paint, layout, parts, colors.silk);
+        canvas.font = '600 0.7px "IBM Plex Mono", monospace';
+        canvas.textAlign = 'center';
+        canvas.fillStyle = colors.silk;
+        canvas.fillText(title, (x0 + x1) / 2, y1 - 0.8, x1 - x0 - 8);
       }
     }
 
-    for (const i of l.items) {
-      i.pads.forEach((q, n) => {
+    for (const item of layout.items) {
+      item.pads.forEach((otherPad, index) => {
         if (copper && board.kind !== 'perfboard') {
-          pad(g, i, n, PAD, c.pad);
+          pad(canvas, item, index, PAD, colors.pad);
         }
 
-        dot(g, q.x, q.y, 0.45 * MM, c.hole);
+        dot(canvas, otherPad.x, otherPad.y, 0.45 * MM, colors.hole);
       });
     }
   };
-  const color = make((p) => draw(p, { body: '', pour: masked ? trace : bare, gap: masked ? mask : SUBSTRATE[board.kind], trace: masked ? trace : bare, pad: plate, silk, hole: '#3a3630' }), masked ? mask : SUBSTRATE[board.kind]);
+  const color = make((paint) => draw(paint, { body: '', pour: masked ? trace : bare, gap: masked ? mask : SUBSTRATE[board.kind], trace: masked ? trace : bare, pad: plate, silk, hole: '#3a3630' }), masked ? mask : SUBSTRATE[board.kind]);
   color.colorSpace = THREE.SRGBColorSpace;
   const gloss = masked ? 'rgb(0,95,20)' : 'rgb(0,190,0)';
   const metal = 'rgb(0,85,230)';
-  const surface = make((p) => draw(p, { body: '', pour: masked ? gloss : metal, gap: gloss, trace: masked ? 'rgb(0,90,45)' : metal, pad: metal, silk: 'rgb(0,200,0)', hole: 'rgb(0,255,0)' }), gloss);
-  const bump = make((p) => draw(p, { body: '', pour: '#a8a8a8', gap: '#707070', trace: '#a8a8a8', pad: '#b4b4b4', silk: '#808080', hole: '#202020' }), '#707070');
+  const surface = make((paint) => draw(paint, { body: '', pour: masked ? gloss : metal, gap: gloss, trace: masked ? 'rgb(0,90,45)' : metal, pad: metal, silk: 'rgb(0,200,0)', hole: 'rgb(0,255,0)' }), gloss);
+  const bump = make((paint) => draw(paint, { body: '', pour: '#a8a8a8', gap: '#707070', trace: '#a8a8a8', pad: '#b4b4b4', silk: '#808080', hole: '#202020' }), '#707070');
 
   return { color, surface, bump };
 }

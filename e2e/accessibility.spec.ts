@@ -7,7 +7,7 @@ const WCAG_AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 async function audit(page: Page, name: string): Promise<void> {
   const { violations, passes } = await new AxeBuilder({ page }).withTags(WCAG_AA_TAGS).analyze();
   expect(passes.length, name).toBeGreaterThan(5);
-  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 160)).join(' | ')}`), name).toEqual([]);
+  expect(violations.map((result) => `${result.id}: ${result.nodes.map((nodeResult) => nodeResult.html.slice(0, 160)).join(' | ')}`), name).toEqual([]);
 }
 
 test('circuits have no WCAG A or AA violation, dialogs and warnings included', async ({ page }) => {
@@ -32,7 +32,7 @@ test('every view of the house has no WCAG A or AA violation', async ({ page }) =
   }
 
   for (const kind of ['outlet', 'light', 'switch', 'appliance']) {
-    await pick(page, devices.find((d) => d.kind === kind)!.id);
+    await pick(page, devices.find((device) => device.kind === kind)!.id);
     await audit(page, kind);
     await page.keyboard.press('Escape');
   }

@@ -44,24 +44,24 @@ class Heap {
 
   push(key: number, item: number): void {
     const { keys, items } = this;
-    let k = items.length;
+    let length = items.length;
     keys.push(key);
     items.push(item);
 
-    while (k > 0) {
-      const up = (k - 1) >> 1;
+    while (length > 0) {
+      const up = (length - 1) >> 1;
 
       if (keys[up] <= key) {
         break;
       }
 
-      keys[k] = keys[up];
-      items[k] = items[up];
-      k = up;
+      keys[length] = keys[up];
+      items[length] = items[up];
+      length = up;
     }
 
-    keys[k] = key;
-    items[k] = item;
+    keys[length] = key;
+    items[length] = item;
   }
 
   pop(): number {
@@ -69,19 +69,19 @@ class Heap {
     const best = items[0];
     const key = keys.pop()!;
     const item = items.pop()!;
-    const n = items.length;
+    const length = items.length;
 
-    if (n > 0) {
-      let k = 0;
+    if (length > 0) {
+      let at = 0;
 
       for (;;) {
-        let next = 2 * k + 1;
+        let next = 2 * at + 1;
 
-        if (next >= n) {
+        if (next >= length) {
           break;
         }
 
-        if (next + 1 < n && keys[next + 1] < keys[next]) {
+        if (next + 1 < length && keys[next + 1] < keys[next]) {
           next += 1;
         }
 
@@ -89,13 +89,13 @@ class Heap {
           break;
         }
 
-        keys[k] = keys[next];
-        items[k] = items[next];
-        k = next;
+        keys[at] = keys[next];
+        items[at] = items[next];
+        at = next;
       }
 
-      keys[k] = key;
-      items[k] = item;
+      keys[at] = key;
+      items[at] = item;
     }
 
     return best;
@@ -116,20 +116,20 @@ const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -
 
 export function route(input: RouteInput): RouteResult {
   const { x0, y0, step, layers } = input;
-  const W = Math.round((input.x1 - x0) / step) + 1;
-  const H = Math.round((input.y1 - y0) / step) + 1;
-  const N = W * H;
+  const columns = Math.round((input.x1 - x0) / step) + 1;
+  const rows = Math.round((input.y1 - y0) / step) + 1;
+  const cells = columns * rows;
   const every = Math.round(1 / step);
-  const cell = (x: number, y: number): number => Math.round((y - y0) / step) * W + Math.round((x - x0) / step);
+  const cell = (x: number, y: number): number => Math.round((y - y0) / step) * columns + Math.round((x - x0) / step);
   /** 0 free, -1 forbidden, otherwise 1 + index of the net that owns the pad. */
-  const owner = new Int32Array(N);
+  const owner = new Int32Array(cells);
 
-  for (let y = 0; y < H; y += 1) {
-    for (let x = 0; x < W; x += 1) {
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
       const [px, py] = [x0 + x * step, y0 + y * step];
 
-      if (px - x0 < 0.5 || py - y0 < 0.5 || input.x1 - px < 0.5 || input.y1 - py < 0.5 || input.holes.some((h) => Math.hypot(h.x - px, h.y - py) < h.r)) {
-        owner[y * W + x] = -1;
+      if (px - x0 < 0.5 || py - y0 < 0.5 || input.x1 - px < 0.5 || input.y1 - py < 0.5 || input.holes.some((hole) => Math.hypot(hole.x - px, hole.y - py) < hole.r)) {
+        owner[y * columns + x] = -1;
       }
     }
   }
@@ -137,38 +137,38 @@ export function route(input: RouteInput): RouteResult {
   const nets = new Map<number, NetWork>();
   const index = new Map<number, number>();
 
-  for (const p of input.pads) {
-    const c = cell(p.x, p.y);
+  for (const pad of input.pads) {
+    const spot = cell(pad.x, pad.y);
 
-    if (p.net === null) {
-      owner[c] = -1;
+    if (pad.net === null) {
+      owner[spot] = -1;
       continue;
     }
 
-    if (!nets.has(p.net)) {
-      index.set(p.net, index.size + 1);
-      nets.set(p.net, { net: p.net, pads: [], paths: [], used: new Set(), squares: new Set(), missing: [] });
+    if (!nets.has(pad.net)) {
+      index.set(pad.net, index.size + 1);
+      nets.set(pad.net, { net: pad.net, pads: [], paths: [], used: new Set(), squares: new Set(), missing: [] });
     }
 
-    owner[c] = index.get(p.net)!;
-    nets.get(p.net)!.pads.push(c);
+    owner[spot] = index.get(pad.net)!;
+    nets.get(pad.net)!.pads.push(spot);
   }
 
-  const work = [...nets.values()].filter((n) => n.pads.length > 1);
-  const reach = (n: NetWork): number => {
-    const xs = n.pads.map((c) => c % W);
-    const ys = n.pads.map((c) => Math.floor(c / W));
+  const work = [...nets.values()].filter((net) => net.pads.length > 1);
+  const reach = (net: NetWork): number => {
+    const xs = net.pads.map((pad) => pad % columns);
+    const ys = net.pads.map((pad) => Math.floor(pad / columns));
 
     return Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys);
   };
-  work.sort((a, b) => reach(a) - reach(b));
-  const occupied = new Uint16Array(2 * N);
-  const crossed = new Uint16Array(2 * N);
-  const history = new Float32Array(2 * N);
-  const best = new Float64Array(2 * N);
-  const from = new Int32Array(2 * N);
-  const seen = new Int32Array(2 * N);
-  const done = new Int32Array(2 * N);
+  work.sort((left, right) => reach(left) - reach(right));
+  const occupied = new Uint16Array(2 * cells);
+  const crossed = new Uint16Array(2 * cells);
+  const history = new Float32Array(2 * cells);
+  const best = new Float64Array(2 * cells);
+  const from = new Int32Array(2 * cells);
+  const seen = new Int32Array(2 * cells);
+  const done = new Int32Array(2 * cells);
   const heap = new Heap();
   let round = 0;
   const first = layers === 2 ? 0 : 1;
@@ -177,98 +177,98 @@ export function route(input: RouteInput): RouteResult {
   const search = (id: number, tree: Set<number>, target: number, pressure: number, strict: boolean): number[] | null => {
     round += 1;
     heap.clear();
-    const tx = target % W;
-    const ty = Math.floor(target / W);
-    const guess = (c: number): number => {
-      const dx = Math.abs((c % W) - tx);
-      const dy = Math.abs(Math.floor(c / W) - ty);
+    const tx = target % columns;
+    const ty = Math.floor(target / columns);
+    const guess = (spot: number): number => {
+      const dx = Math.abs((spot % columns) - tx);
+      const dy = Math.abs(Math.floor(spot / columns) - ty);
 
       return input.diagonal ? Math.max(dx, dy) + 0.414 * Math.min(dx, dy) : dx + dy;
     };
 
-    for (const n of tree) {
-      best[n] = 0;
-      from[n] = -1;
-      seen[n] = round;
-      heap.push(guess(n % N), n);
+    for (const root of tree) {
+      best[root] = 0;
+      from[root] = -1;
+      seen[root] = round;
+      heap.push(guess(root % cells), root);
     }
 
-    const visit = (n: number, cost: number, back: number): void => {
-      if (seen[n] !== round || cost < best[n] - 1e-9) {
-        seen[n] = round;
-        best[n] = cost;
-        from[n] = back;
-        heap.push(cost + guess(n % N), n);
+    const visit = (node: number, cost: number, back: number): void => {
+      if (seen[node] !== round || cost < best[node] - 1e-9) {
+        seen[node] = round;
+        best[node] = cost;
+        from[node] = back;
+        heap.push(cost + guess(node % cells), node);
       }
     };
 
     while (heap.size > 0) {
-      const n = heap.pop();
+      const current = heap.pop();
 
-      if (done[n] === round) {
+      if (done[current] === round) {
         continue;
       }
 
-      done[n] = round;
-      const c = n % N;
-      const layer = n >= N ? 1 : 0;
+      done[current] = round;
+      const spot = current % cells;
+      const layer = current >= cells ? 1 : 0;
 
-      if (c === target) {
-        const path = [n];
+      if (spot === target) {
+        const path = [current];
 
-        for (let k = from[n]; k >= 0; k = from[k]) {
-          path.push(k);
+        for (let back = from[current]; back >= 0; back = from[back]) {
+          path.push(back);
         }
 
         return path.reverse();
       }
 
-      const x = c % W;
-      const y = Math.floor(c / W);
-      const prior = from[n] >= 0 ? c - (from[n] % N) : 0;
+      const x = spot % columns;
+      const y = Math.floor(spot / columns);
+      const prior = from[current] >= 0 ? spot - (from[current] % cells) : 0;
 
-      for (let k = 0; k < (input.diagonal ? 8 : 4); k += 1) {
-        const [dx, dy] = DIRS[k];
+      for (let inner = 0; inner < (input.diagonal ? 8 : 4); inner += 1) {
+        const [dx, dy] = DIRS[inner];
         const [nx, ny] = [x + dx, y + dy];
 
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H) {
+        if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) {
           continue;
         }
 
-        const d = ny * W + nx;
-        const m = layer * N + d;
+        const neighbour = ny * columns + nx;
+        const mirror = layer * cells + neighbour;
 
-        if (done[m] === round || (owner[d] !== 0 && owner[d] !== id) || (strict && occupied[m] > 0)) {
+        if (done[mirror] === round || (owner[neighbour] !== 0 && owner[neighbour] !== id) || (strict && occupied[mirror] > 0)) {
           continue;
         }
 
-        let toll = 1 + history[m] + occupied[m] * pressure;
+        let toll = 1 + history[mirror] + occupied[mirror] * pressure;
 
-        if (k >= 4) {
+        if (inner >= 4) {
           // A diagonal squeezes past the two corners it cuts.
-          const a = owner[y * W + nx];
-          const b = owner[ny * W + x];
-          const s = layer * N + Math.min(y, ny) * W + Math.min(x, nx);
+          const start = owner[y * columns + nx];
+          const to = owner[ny * columns + x];
+          const crossing = layer * cells + Math.min(y, ny) * columns + Math.min(x, nx);
 
-          if ((a !== 0 && a !== id) || (b !== 0 && b !== id) || (strict && crossed[s] > 0)) {
+          if ((start !== 0 && start !== id) || (to !== 0 && to !== id) || (strict && crossed[crossing] > 0)) {
             continue;
           }
 
-          toll = (toll + crossed[s] * pressure) * 1.414;
+          toll = (toll + crossed[crossing] * pressure) * 1.414;
         } else if (layers === 2 && (layer === 0) === (dx === 0)) {
           toll *= 1.25;
         }
 
-        visit(m, best[n] + toll + (prior !== 0 && prior !== dx + dy * W ? 0.15 : 0), n);
+        visit(mirror, best[current] + toll + (prior !== 0 && prior !== dx + dy * columns ? 0.15 : 0), current);
       }
 
       if (layers === 2) {
-        const m = (1 - layer) * N + c;
+        const mirror = (1 - layer) * cells + spot;
 
-        if (owner[c] === id) {
-          visit(m, best[n] + 0.01, n);
-        } else if (owner[c] === 0 && x % every === 0 && y % every === 0 && !(strict && occupied[m] > 0)) {
-          visit(m, best[n] + 9 + history[m] + occupied[m] * pressure, n);
+        if (owner[spot] === id) {
+          visit(mirror, best[current] + 0.01, current);
+        } else if (owner[spot] === 0 && x % every === 0 && y % every === 0 && !(strict && occupied[mirror] > 0)) {
+          visit(mirror, best[current] + 9 + history[mirror] + occupied[mirror] * pressure, current);
         }
       }
     }
@@ -276,49 +276,49 @@ export function route(input: RouteInput): RouteResult {
     return null;
   };
 
-  const square = (a: number, b: number): number => {
-    const [ca, cb] = [a % N, b % N];
-    const [ax, ay, bx, by] = [ca % W, Math.floor(ca / W), cb % W, Math.floor(cb / W)];
+  const square = (start: number, to: number): number => {
+    const [ca, cb] = [start % cells, to % cells];
+    const [ax, ay, bx, by] = [ca % columns, Math.floor(ca / columns), cb % columns, Math.floor(cb / columns)];
 
-    return ax !== bx && ay !== by ? (a >= N ? N : 0) + Math.min(ay, by) * W + Math.min(ax, bx) : -1;
+    return ax !== bx && ay !== by ? (start >= cells ? cells : 0) + Math.min(ay, by) * columns + Math.min(ax, bx) : -1;
   };
-  const lift = (n: NetWork): void => {
-    n.used.forEach((k) => {
-      occupied[k] -= 1;
+  const lift = (net: NetWork): void => {
+    net.used.forEach((node) => {
+      occupied[node] -= 1;
     });
-    n.squares.forEach((k) => {
-      crossed[k] -= 1;
+    net.squares.forEach((crossing) => {
+      crossed[crossing] -= 1;
     });
-    n.used.clear();
-    n.squares.clear();
-    n.paths = [];
-    n.missing = [];
+    net.used.clear();
+    net.squares.clear();
+    net.paths = [];
+    net.missing = [];
   };
-  const lay = (n: NetWork, pressure: number, strict: boolean): void => {
-    const id = index.get(n.net)!;
+  const lay = (net: NetWork, pressure: number, strict: boolean): void => {
+    const id = index.get(net.net)!;
     const tree = new Set<number>();
-    const enter = (c: number): void => {
-      for (let l = first; l < 2; l += 1) {
-        tree.add(l * N + c);
+    const enter = (spot: number): void => {
+      for (let side = first; side < 2; side += 1) {
+        tree.add(side * cells + spot);
       }
     };
-    enter(n.pads[0]);
-    const joined = [n.pads[0]];
-    const waiting = new Set(n.pads.slice(1).filter((c) => c !== n.pads[0]));
+    enter(net.pads[0]);
+    const joined = [net.pads[0]];
+    const waiting = new Set(net.pads.slice(1).filter((spot) => spot !== net.pads[0]));
 
     while (waiting.size > 0) {
       let target = -1;
       let near = joined[0];
       let least = Infinity;
 
-      for (const c of waiting) {
-        for (const j of joined) {
-          const d = Math.hypot((c % W) - (j % W), Math.floor(c / W) - Math.floor(j / W));
+      for (const spot of waiting) {
+        for (const goal of joined) {
+          const distance = Math.hypot((spot % columns) - (goal % columns), Math.floor(spot / columns) - Math.floor(goal / columns));
 
-          if (d < least) {
-            least = d;
-            target = c;
-            near = j;
+          if (distance < least) {
+            least = distance;
+            target = spot;
+            near = goal;
           }
         }
       }
@@ -327,38 +327,38 @@ export function route(input: RouteInput): RouteResult {
       const path = search(id, tree, target, pressure, strict);
 
       if (path) {
-        n.paths.push(path);
-        path.forEach((k, i) => {
-          tree.add(k);
-          n.used.add(k);
+        net.paths.push(path);
+        path.forEach((node, position) => {
+          tree.add(node);
+          net.used.add(node);
 
-          if (i > 0) {
-            const s = square(path[i - 1], k);
+          if (position > 0) {
+            const corner = square(path[position - 1], node);
 
-            if (s >= 0) {
-              n.squares.add(s);
+            if (corner >= 0) {
+              net.squares.add(corner);
             }
           }
         });
       } else {
-        n.missing.push([near, target]);
+        net.missing.push([near, target]);
       }
 
       enter(target);
       joined.push(target);
     }
 
-    n.used.forEach((k) => {
-      occupied[k] += 1;
+    net.used.forEach((node) => {
+      occupied[node] += 1;
     });
-    n.squares.forEach((k) => {
-      crossed[k] += 1;
+    net.squares.forEach((crossing) => {
+      crossed[crossing] += 1;
     });
   };
-  const clash = (n: NetWork): boolean => [...n.used].some((k) => occupied[k] > 1) || [...n.squares].some((k) => crossed[k] > 1);
+  const clash = (net: NetWork): boolean => [...net.used].some((node) => occupied[node] > 1) || [...net.squares].some((node) => crossed[node] > 1);
 
   const end = performance.now() + input.limitMs;
-  work.forEach((n) => lay(n, 0.5, false));
+  work.forEach((net) => lay(net, 0.5, false));
   let pressure = 1;
 
   for (let turn = 0; turn < 60 && performance.now() < end; turn += 1) {
@@ -368,15 +368,15 @@ export function route(input: RouteInput): RouteResult {
       break;
     }
 
-    for (let k = 0; k < 2 * N; k += 1) {
-      if (occupied[k] > 1) {
-        history[k] += 0.6;
+    for (let inner = 0; inner < 2 * cells; inner += 1) {
+      if (occupied[inner] > 1) {
+        history[inner] += 0.6;
       }
     }
 
-    for (const n of bad) {
-      lift(n);
-      lay(n, pressure, false);
+    for (const net of bad) {
+      lift(net);
+      lay(net, pressure, false);
     }
 
     pressure *= 1.35;
@@ -386,55 +386,55 @@ export function route(input: RouteInput): RouteResult {
   const loose: NetWork[] = [];
 
   for (let bad = work.filter(clash); bad.length > 0; bad = work.filter(clash)) {
-    const worst = bad.reduce((a, b) => (b.used.size > a.used.size ? b : a));
+    const worst = bad.reduce((firstNet, secondNet) => (secondNet.used.size > firstNet.used.size ? secondNet : firstNet));
     lift(worst);
     loose.push(worst);
   }
 
-  loose.reverse().forEach((n) => lay(n, 0, true));
+  loose.reverse().forEach((net) => lay(net, 0, true));
 
-  return collect(work, N, (c) => [x0 + (c % W) * step, y0 + Math.floor(c / W) * step], owner);
+  return collect(work, cells, (spot) => [x0 + (spot % columns) * step, y0 + Math.floor(spot / columns) * step], owner);
 }
 
-function collect(work: NetWork[], N: number, at: (c: number) => [number, number], owner: Int32Array): RouteResult {
+function collect(work: NetWork[], cells: number, at: (cell: number) => [number, number], owner: Int32Array): RouteResult {
   const out: RouteResult = { traces: [], vias: [], jumpers: [] };
 
-  for (const n of work) {
+  for (const net of work) {
     const drilled = new Set<number>();
 
-    for (const path of n.paths) {
+    for (const path of net.paths) {
       let run: number[] = [path[0]];
       const close = (): void => {
         if (run.length > 1) {
-          const points = run.map((k) => at(k % N));
-          const corners = points.filter((p, k) => k === 0 || k === points.length - 1 || (points[k + 1][0] - p[0]) * (p[1] - points[k - 1][1]) !== (points[k + 1][1] - p[1]) * (p[0] - points[k - 1][0]));
-          out.traces.push({ net: n.net, layer: run[0] >= N ? 1 : 0, points: corners });
+          const points = run.map((node) => at(node % cells));
+          const corners = points.filter((point, index) => index === 0 || index === points.length - 1 || (points[index + 1][0] - point[0]) * (point[1] - points[index - 1][1]) !== (points[index + 1][1] - point[1]) * (point[0] - points[index - 1][0]));
+          out.traces.push({ net: net.net, layer: run[0] >= cells ? 1 : 0, points: corners });
         }
       };
 
-      for (let k = 1; k < path.length; k += 1) {
-        if (path[k] % N === path[k - 1] % N) {
+      for (let index = 1; index < path.length; index += 1) {
+        if (path[index] % cells === path[index - 1] % cells) {
           close();
-          run = [path[k]];
-          const c = path[k] % N;
+          run = [path[index]];
+          const cell = path[index] % cells;
 
-          if (owner[c] === 0 && !drilled.has(c)) {
-            drilled.add(c);
-            const [x, y] = at(c);
-            out.vias.push({ x, y, net: n.net });
+          if (owner[cell] === 0 && !drilled.has(cell)) {
+            drilled.add(cell);
+            const [x, y] = at(cell);
+            out.vias.push({ x, y, net: net.net });
           }
         } else {
-          run.push(path[k]);
+          run.push(path[index]);
         }
       }
 
       close();
     }
 
-    for (const [a, b] of n.missing) {
-      const [x1, y1] = at(a);
-      const [x2, y2] = at(b);
-      out.jumpers.push({ net: n.net, x1, y1, x2, y2 });
+    for (const [from, to] of net.missing) {
+      const [x1, y1] = at(from);
+      const [x2, y2] = at(to);
+      out.jumpers.push({ net: net.net, x1, y1, x2, y2 });
     }
   }
 

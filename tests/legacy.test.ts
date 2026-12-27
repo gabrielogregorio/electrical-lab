@@ -10,14 +10,14 @@ const [roles, uses, kinds, finishes] = [ROLES, USES, KINDS, FINISHES].map(back);
 function aged(doc: ReturnType<typeof sampleHouse>): unknown {
   const old = JSON.parse(JSON.stringify(doc)) as ReturnType<typeof sampleHouse>;
   const rename = <T extends string>(names: Map<string, string>, value: T): T => (names.get(value) ?? value) as T;
-  old.rooms.forEach((r) => {
-    r.use = rename(uses, r.use);
+  old.rooms.forEach((tag) => {
+    tag.use = rename(uses, tag.use);
   });
-  old.items.forEach((i) => {
-    i.type = rename(kinds, i.type);
+  old.items.forEach((item) => {
+    item.type = rename(kinds, item.type);
   });
-  old.devices.forEach((d) => {
-    d.wires = d.wires && Object.fromEntries(Object.entries(d.wires).map(([role, on]) => [rename(roles, role), on]));
+  old.devices.forEach((device) => {
+    device.wires = device.wires && Object.fromEntries(Object.entries(device.wires).map(([role, on]) => [rename(roles, role), on]));
   });
   old.look.facade.kind = rename(finishes, old.look.facade.kind);
   old.look.roof.kind = rename(finishes, old.look.roof.kind);

@@ -1,0 +1,841 @@
+{
+  "src/board/footprints.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 7
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/board/layout.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "local/no-magic-numbers": {
+      "count": 31
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/board/model.ts": {
+    "local/no-magic-numbers": {
+      "count": 26
+    }
+  },
+  "src/board/route.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "local/no-magic-numbers": {
+      "count": 17
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 2
+    },
+    "no-param-reassign": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/board/solder.ts": {
+    "local/no-magic-numbers": {
+      "count": 2
+    }
+  },
+  "src/circuit/catalog.ts": {
+    "max-params": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/circuit/document.ts": {
+    "local/no-magic-numbers": {
+      "count": 11
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    },
+    "no-param-reassign": {
+      "count": 1
+    }
+  },
+  "src/circuit/edit.ts": {
+    "local/no-magic-numbers": {
+      "count": 8
+    },
+    "max-params": {
+      "count": 2
+    }
+  },
+  "src/circuit/examples.ts": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/circuit/runner.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "local/no-magic-numbers": {
+      "count": 9
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-param-reassign": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/circuit/sim.worker.ts": {
+    "local/no-magic-numbers": {
+      "count": 3
+    }
+  },
+  "src/circuit/spice.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "local/no-magic-numbers": {
+      "count": 19
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/circuit/units.ts": {
+    "local/no-magic-numbers": {
+      "count": 10
+    }
+  },
+  "src/engine/analog.ts": {
+    "local/no-magic-numbers": {
+      "count": 128
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    },
+    "sonarjs/no-identical-functions": {
+      "count": 1
+    }
+  },
+  "src/engine/analysis.ts": {
+    "local/no-magic-numbers": {
+      "count": 12
+    },
+    "max-params": {
+      "count": 2
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/engine/damage.ts": {
+    "local/no-magic-numbers": {
+      "count": 7
+    },
+    "no-nested-ternary": {
+      "count": 1
+    },
+    "no-param-reassign": {
+      "count": 1
+    }
+  },
+  "src/engine/digital.ts": {
+    "local/no-magic-numbers": {
+      "count": 89
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 11
+    },
+    "no-param-reassign": {
+      "count": 13
+    }
+  },
+  "src/engine/ratings.ts": {
+    "local/no-magic-numbers": {
+      "count": 28
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/engine/simulator.ts": {
+    "complexity": {
+      "count": 4
+    },
+    "local/no-magic-numbers": {
+      "count": 27
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 4
+    },
+    "no-param-reassign": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/engine/sparse.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "local/no-magic-numbers": {
+      "count": 3
+    },
+    "max-depth": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/engine/special.ts": {
+    "local/no-magic-numbers": {
+      "count": 48
+    },
+    "no-param-reassign": {
+      "count": 1
+    }
+  },
+  "src/house/edit.ts": {
+    "local/no-magic-numbers": {
+      "count": 48
+    },
+    "max-params": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/house/electrical.ts": {
+    "complexity": {
+      "count": 9
+    },
+    "local/no-magic-numbers": {
+      "count": 98
+    },
+    "max-depth": {
+      "count": 3
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 5
+    },
+    "no-nested-ternary": {
+      "count": 5
+    },
+    "no-param-reassign": {
+      "count": 16
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 8
+    }
+  },
+  "src/house/feed.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/house/items.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/house/look.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/house/model.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "local/no-magic-numbers": {
+      "count": 12
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/house/norm.ts": {
+    "no-nested-ternary": {
+      "count": 6
+    }
+  },
+  "src/house/rooms.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "local/no-magic-numbers": {
+      "count": 12
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/house/rules.ts": {
+    "local/no-magic-numbers": {
+      "count": 6
+    }
+  },
+  "src/house/samples.ts": {
+    "max-params": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 2
+    },
+    "no-param-reassign": {
+      "count": 2
+    }
+  },
+  "src/house/sheets.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/house/shell.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "local/no-magic-numbers": {
+      "count": 19
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/house/suggest.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/storage.ts": {
+    "no-param-reassign": {
+      "count": 2
+    }
+  },
+  "src/ui/Analysis.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/Architecture.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/ui/Board.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/Circuit3D.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/ui/CircuitApp.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/ui/Elevation.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/ui/Feeding.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/ui/House3D.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/HouseApp.tsx": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "max-statements": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 6
+    }
+  },
+  "src/ui/Marks.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/ui/Plan.tsx": {
+    "complexity": {
+      "count": 7
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "max-statements": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 7
+    },
+    "no-param-reassign": {
+      "count": 4
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/ui/Scope.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "max-statements": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/Sizing.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/ui/Wiring.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 5
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/archScene.ts": {
+    "@typescript-eslint/class-methods-use-this": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 3
+    },
+    "max-statements": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 3
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/board3d.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 5
+    },
+    "no-nested-ternary": {
+      "count": 4
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 3
+    }
+  },
+  "src/ui/boardArt.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 2
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    },
+    "sonarjs/no-collapsible-if": {
+      "count": 1
+    }
+  },
+  "src/ui/carry.ts": {
+    "local/no-magic-numbers": {
+      "count": 4
+    }
+  },
+  "src/ui/circuitView.ts": {
+    "complexity": {
+      "count": 4
+    },
+    "local/no-magic-numbers": {
+      "count": 88
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 6
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/finishes.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/items3d.ts": {
+    "@typescript-eslint/class-methods-use-this": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 2
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/packages3d.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 2
+    },
+    "max-statements": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 13
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/ui/parts3d.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 3
+    },
+    "max-statements": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 12
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/simClient.ts": {
+    "local/no-magic-numbers": {
+      "count": 8
+    },
+    "no-param-reassign": {
+      "count": 1
+    }
+  },
+  "src/ui/stage3d.ts": {
+    "max-params": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    }
+  },
+  "src/ui/store.ts": {
+    "local/no-magic-numbers": {
+      "count": 3
+    }
+  },
+  "src/ui/symbols.ts": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 4
+    },
+    "max-statements": {
+      "count": 4
+    },
+    "no-nested-ternary": {
+      "count": 3
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "tests/circuit.test.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "tests/digital.test.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "tests/feed.test.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  },
+  "tests/house.test.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  },
+  "tests/legacy.test.ts": {
+    "no-param-reassign": {
+      "count": 3
+    }
+  }
+}

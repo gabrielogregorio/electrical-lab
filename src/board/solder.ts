@@ -8,16 +8,16 @@ export const jointKey = (part: string, pin: number): string => `${part}.${pin}`;
 /** Pin of the same part that a blob of solder would reach first; -1 when none is close enough. */
 export function neighbour(part: { type: string; props: CircuitDoc['parts'][number]['props'] }, pin: number): number {
   const pads = footprint(part)?.pads ?? [];
-  const at = pads.find((p) => p.pin === pin);
+  const at = pads.find((pad) => pad.pin === pin);
   let found = -1;
   let least = 1.5;
 
-  for (const p of at ? pads : []) {
-    const d = Math.hypot(p.x - at!.x, p.y - at!.y);
+  for (const pad of at ? pads : []) {
+    const distance = Math.hypot(pad.x - at!.x, pad.y - at!.y);
 
-    if (p.pin >= 0 && p.pin !== pin && d < least) {
-      least = d;
-      found = p.pin;
+    if (pad.pin >= 0 && pad.pin !== pin && distance < least) {
+      least = distance;
+      found = pad.pin;
     }
   }
 
@@ -27,7 +27,7 @@ export function neighbour(part: { type: string; props: CircuitDoc['parts'][numbe
 /** Puts bad joints into the circuit: a missing one opens the pin, a cold one adds resistance and a bridge shorts two pins. */
 export function applySolder(ex: Extraction, doc: CircuitDoc): Extraction {
   const { board } = doc;
-  const bad = Object.entries(board.joints).filter(([, s]) => s === 'open' || s === 'cold' || s === 'bridge');
+  const bad = Object.entries(board.joints).filter(([, jointState]) => jointState === 'open' || jointState === 'cold' || jointState === 'bridge');
 
   if (!board.on || bad.length === 0) {
     return ex;
@@ -38,25 +38,25 @@ export function applySolder(ex: Extraction, doc: CircuitDoc): Extraction {
   const pins = new Map(ex.pins);
   const extra: NetPart[] = [];
   // Never burns: it is not a part.
-  const link = (id: string, a: number, b: number, r: number): void => {
-    extra.push({ id, type: 'resistor', nodes: [a, b], props: { r, pmax: 1e12 } });
+  const link = (id: string, from: number, to: number, ohms: number): void => {
+    extra.push({ id, type: 'resistor', nodes: [from, to], props: { r: ohms, pmax: 1e12 } });
   };
 
   for (const [key, state] of bad) {
     const dot = key.lastIndexOf('.');
     const [id, pin] = [key.slice(0, dot), Number(key.slice(dot + 1))];
-    const k = parts.findIndex((p) => p.id === id);
-    const part = doc.parts.find((p) => p.id === id);
+    const at = parts.findIndex((otherPart) => otherPart.id === id);
+    const part = doc.parts.find((otherPart) => otherPart.id === id);
 
-    if (k < 0 || !part || !(pin < parts[k].nodes.length) || !(pin < (ex.pins.get(id)?.length ?? 0))) {
+    if (at < 0 || !part || !(pin < parts[at].nodes.length) || !(pin < (ex.pins.get(id)?.length ?? 0))) {
       continue;
     }
 
     if (state === 'bridge') {
       const other = neighbour(part, pin);
 
-      if (other >= 0 && parts[k].nodes[pin] !== parts[k].nodes[other]) {
-        link(tr('solder {0}', key), parts[k].nodes[pin], parts[k].nodes[other], 0.01);
+      if (other >= 0 && parts[at].nodes[pin] !== parts[at].nodes[other]) {
+        link(tr('solder {0}', key), parts[at].nodes[pin], parts[at].nodes[other], 0.01);
       }
 
       continue;
@@ -66,13 +66,13 @@ export function applySolder(ex: Extraction, doc: CircuitDoc): Extraction {
     nodes += 1;
 
     if (state === 'cold') {
-      link(tr('solder {0}', key), parts[k].nodes[pin], cut, board.coldOhms);
+      link(tr('solder {0}', key), parts[at].nodes[pin], cut, board.coldOhms);
     }
 
-    parts[k] = { ...parts[k], nodes: parts[k].nodes.map((n, i) => (i === pin ? cut : n)) };
+    parts[at] = { ...parts[at], nodes: parts[at].nodes.map((node, index) => (index === pin ? cut : node)) };
 
     if (part.type !== 'rail') {
-      pins.set(id, parts[k].nodes);
+      pins.set(id, parts[at].nodes);
     }
   }
 

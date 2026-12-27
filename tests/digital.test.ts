@@ -4,16 +4,16 @@ import { L0, L1, LX } from '../src/engine/digital';
 import { Simulator } from '../src/engine/simulator';
 import { netlist, random, type Row } from './helpers';
 
-function table(type: string, n = 2): string {
-  const inputs: Row[] = Array.from({ length: n }, (_, k) => [`I${k}`, 'logicin', [k]]);
-  const t = truthTable(netlist([...inputs, ['G', type, [...inputs.keys(), n], { inputs: n }], ['P', 'probe', [n]]], false));
+function table(type: string, count = 2): string {
+  const inputs: Row[] = Array.from({ length: count }, (_, index) => [`I${index}`, 'logicin', [index]]);
+  const otherTruthTable = truthTable(netlist([...inputs, ['G', type, [...inputs.keys(), count], { inputs: count }], ['P', 'probe', [count]]], false));
 
-  return t.rows.map((r) => r.out).join('');
+  return otherTruthTable.rows.map((row) => row.out).join('');
 }
 
-function harness(type: string, inputs: number, outputs: number, props = {}): { set: (w: Record<number, number>) => void; out: (from?: number, count?: number) => number; level: (k: number) => number } {
-  const rows: Row[] = Array.from({ length: inputs }, (_, k) => [`I${k}`, 'logicin', [k]]);
-  rows.push(['U', type, Array.from({ length: inputs + outputs }, (_, k) => k), props]);
+function harness(type: string, inputs: number, outputs: number, props = {}): { set: (word: Record<number, number>) => void; out: (from?: number, count?: number) => number; level: (index: number) => number } {
+  const rows: Row[] = Array.from({ length: inputs }, (_, index) => [`I${index}`, 'logicin', [index]]);
+  rows.push(['U', type, Array.from({ length: inputs + outputs }, (_, index) => index), props]);
   const sim = new Simulator(netlist(rows, false));
   const settle = (): void => {
     sim.logic.advance(sim.logic.time + 1e-6);
@@ -21,24 +21,24 @@ function harness(type: string, inputs: number, outputs: number, props = {}): { s
   settle();
 
   return {
-    set: (w) => {
-      Object.entries(w).forEach(([k, v]) => sim.update(`I${k}`, { on: v === 1 }));
+    set: (word) => {
+      Object.entries(word).forEach(([index, value]) => sim.update(`I${index}`, { on: value === 1 }));
       settle();
     },
-    level: (k) => sim.logic.read(inputs + k),
+    level: (index) => sim.logic.read(inputs + index),
     out: (from = 0, count = outputs) => {
-      let w = 0;
+      let word = 0;
 
-      for (let k = 0; k < count; k += 1) {
-        w += sim.logic.read(inputs + from + k) * 2 ** k;
+      for (let index = 0; index < count; index += 1) {
+        word += sim.logic.read(inputs + from + index) * 2 ** index;
       }
 
-      return w;
+      return word;
     },
   };
 }
 
-const bits = (from: number, count: number, w: number): Record<number, number> => Object.fromEntries(Array.from({ length: count }, (_, k) => [from + k, (w >> k) & 1]));
+const bits = (from: number, count: number, word: number): Record<number, number> => Object.fromEntries(Array.from({ length: count }, (_, index) => [from + index, (word >> index) & 1]));
 
 describe('gates', () => {
   it('truth tables', () => {
@@ -91,68 +91,68 @@ describe('gates', () => {
 
 describe('sequential', () => {
   it('D flip-flop samples on the rising edge only', () => {
-    const d = harness('dff', 3, 2);
-    d.set({ 0: 1 });
-    expect(d.level(0)).toBe(L0);
-    d.set({ 1: 1 });
-    expect([d.level(0), d.level(1)]).toEqual([L1, L0]);
-    d.set({ 0: 0 });
-    d.set({ 1: 0 });
-    expect(d.level(0)).toBe(L1);
-    d.set({ 2: 1 });
-    expect(d.level(0)).toBe(L0);
+    const device = harness('dff', 3, 2);
+    device.set({ 0: 1 });
+    expect(device.level(0)).toBe(L0);
+    device.set({ 1: 1 });
+    expect([device.level(0), device.level(1)]).toEqual([L1, L0]);
+    device.set({ 0: 0 });
+    device.set({ 1: 0 });
+    expect(device.level(0)).toBe(L1);
+    device.set({ 2: 1 });
+    expect(device.level(0)).toBe(L0);
   });
 
   it('JK: hold, set, reset, toggle', () => {
-    const d = harness('jkff', 4, 2);
-    const pulse = (j: number, k: number): number => {
-      d.set({ 0: j, 1: k });
-      d.set({ 2: 1 });
-      d.set({ 2: 0 });
+    const device = harness('jkff', 4, 2);
+    const pulse = (other: number, index: number): number => {
+      device.set({ 0: other, 1: index });
+      device.set({ 2: 1 });
+      device.set({ 2: 0 });
 
-      return d.level(0);
+      return device.level(0);
     };
     expect([pulse(1, 0), pulse(0, 0), pulse(1, 1), pulse(1, 1), pulse(0, 1)]).toEqual([1, 1, 0, 1, 0]);
   });
 
   it('SR latch remembers and flags the forbidden state', () => {
-    const d = harness('srlatch', 2, 2);
-    d.set({ 0: 1 });
-    d.set({ 0: 0 });
-    expect(d.level(0)).toBe(L1);
-    d.set({ 0: 1, 1: 1 });
-    expect(d.level(0)).toBe(LX);
+    const device = harness('srlatch', 2, 2);
+    device.set({ 0: 1 });
+    device.set({ 0: 0 });
+    expect(device.level(0)).toBe(L1);
+    device.set({ 0: 1, 1: 1 });
+    expect(device.level(0)).toBe(LX);
   });
 
   it('decade counter wraps at 10 and raises carry on 9', () => {
-    const d = harness('counter4', 3, 5, { mod: 10 });
-    d.set({ 2: 1 });
+    const device = harness('counter4', 3, 5, { mod: 10 });
+    device.set({ 2: 1 });
     const seen: number[] = [];
 
-    for (let k = 0; k < 12; k += 1) {
-      d.set({ 0: 1 });
-      d.set({ 0: 0 });
-      seen.push(d.out(0, 4));
-      expect(d.level(4)).toBe(d.out(0, 4) === 9 ? 1 : 0);
+    for (let index = 0; index < 12; index += 1) {
+      device.set({ 0: 1 });
+      device.set({ 0: 0 });
+      seen.push(device.out(0, 4));
+      expect(device.level(4)).toBe(device.out(0, 4) === 9 ? 1 : 0);
     }
 
     expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2]);
   });
 
   it('shift register, register, RAM and ROM', () => {
-    const s = harness('shift8', 3, 8);
+    const step = harness('shift8', 3, 8);
 
-    for (const b of [1, 0, 1, 1]) {
-      s.set({ 0: b });
-      s.set({ 1: 1 });
-      s.set({ 1: 0 });
+    for (const second of [1, 0, 1, 1]) {
+      step.set({ 0: second });
+      step.set({ 1: 1 });
+      step.set({ 1: 0 });
     }
 
-    expect(s.out()).toBe(0b1011);
+    expect(step.out()).toBe(0b1011);
     const ram = harness('ram16', 14, 8);
 
-    for (const [a, v] of [[3, 0xa5], [7, 0x3c]]) {
-      ram.set({ ...bits(0, 4, a), ...bits(4, 8, v), 13: 1 });
+    for (const [first, value] of [[3, 0xa5], [7, 0x3c]]) {
+      ram.set({ ...bits(0, 4, first), ...bits(4, 8, value), 13: 1 });
       ram.set({ 12: 1 });
       ram.set({ 12: 0 });
     }
@@ -170,18 +170,18 @@ describe('arithmetic', () => {
     const add = harness('adder4', 9, 5);
     const cmp = harness('comparator4', 8, 3);
 
-    for (let a = 0; a < 16; a += 1) {
-      for (let b = 0; b < 16; b += 1) {
-        add.set({ ...bits(0, 4, a), ...bits(4, 4, b), 8: (a ^ b) & 1 });
-        expect(add.out()).toBe(a + b + ((a ^ b) & 1));
-        cmp.set({ ...bits(0, 4, a), ...bits(4, 4, b) });
-        expect(cmp.out()).toBe(a > b ? 1 : a === b ? 2 : 4);
+    for (let first = 0; first < 16; first += 1) {
+      for (let second = 0; second < 16; second += 1) {
+        add.set({ ...bits(0, 4, first), ...bits(4, 4, second), 8: (first ^ second) & 1 });
+        expect(add.out()).toBe(first + second + ((first ^ second) & 1));
+        cmp.set({ ...bits(0, 4, first), ...bits(4, 4, second) });
+        expect(cmp.out()).toBe(first > second ? 1 : first === second ? 2 : 4);
       }
     }
   });
 
   it('32-bit ripple adder built from 160 gates', () => {
-    const n = 32;
+    const count = 32;
     const rows: Row[] = [];
     let node = 0;
     const fresh = (): number => {
@@ -189,33 +189,33 @@ describe('arithmetic', () => {
 
       return node - 1;
     };
-    const a = Array.from({ length: n }, fresh);
-    const b = Array.from({ length: n }, fresh);
+    const first = Array.from({ length: count }, fresh);
+    const second = Array.from({ length: count }, fresh);
     let carry = fresh();
     rows.push(['CI', 'logicin', [carry], { on: false }]);
     const sum: number[] = [];
 
-    for (let k = 0; k < n; k += 1) {
-      rows.push([`A${k}`, 'logicin', [a[k]]], [`B${k}`, 'logicin', [b[k]]]);
-      const [x, s, g, p, c] = Array.from({ length: 5 }, fresh);
-      rows.push([`X${k}`, 'xor', [a[k], b[k], x]], [`S${k}`, 'xor', [x, carry, s]], [`G${k}`, 'and', [a[k], b[k], g]], [`P${k}`, 'and', [x, carry, p]], [`C${k}`, 'or', [g, p, c]]);
-      sum.push(s);
-      carry = c;
+    for (let index = 0; index < count; index += 1) {
+      rows.push([`A${index}`, 'logicin', [first[index]]], [`B${index}`, 'logicin', [second[index]]]);
+      const [x, step, group, point, circuit] = Array.from({ length: 5 }, fresh);
+      rows.push([`X${index}`, 'xor', [first[index], second[index], x]], [`S${index}`, 'xor', [x, carry, step]], [`G${index}`, 'and', [first[index], second[index], group]], [`P${index}`, 'and', [x, carry, point]], [`C${index}`, 'or', [group, point, circuit]]);
+      sum.push(step);
+      carry = circuit;
     }
 
     const sim = new Simulator(netlist(rows, false));
     const rnd = random(3);
 
-    for (let k = 0; k < 50; k += 1) {
-      const [x, y] = [Math.floor(rnd() * 2 ** n), Math.floor(rnd() * 2 ** n)];
+    for (let inner = 0; inner < 50; inner += 1) {
+      const [x, y] = [Math.floor(rnd() * 2 ** count), Math.floor(rnd() * 2 ** count)];
 
-      for (let i = 0; i < n; i += 1) {
-        sim.update(`A${i}`, { on: Math.floor(x / 2 ** i) % 2 === 1 });
-        sim.update(`B${i}`, { on: Math.floor(y / 2 ** i) % 2 === 1 });
+      for (let index = 0; index < count; index += 1) {
+        sim.update(`A${index}`, { on: Math.floor(x / 2 ** index) % 2 === 1 });
+        sim.update(`B${index}`, { on: Math.floor(y / 2 ** index) % 2 === 1 });
       }
 
       sim.logic.advance(sim.logic.time + 2e-6);
-      const got = sum.reduce((w, s, i) => w + sim.logic.read(s) * 2 ** i, 0) + sim.logic.read(carry) * 2 ** n;
+      const got = sum.reduce((total, step, index) => total + sim.logic.read(step) * 2 ** index, 0) + sim.logic.read(carry) * 2 ** count;
       expect(got).toBe(x + y);
     }
   });
@@ -237,14 +237,14 @@ describe('mixed signal', () => {
     const sim = new Simulator(netlist([['N', 'not', [1, 2]], ['R', 'resistor', [2, 1], { r: 1e4 }], ['C', 'capacitor', [1, 0], { c: 1e-7 }]]), { maxStep: 2e-5 });
     const rises: number[] = [];
     let last = 5;
-    sim.runUntil(0.02, (s) => {
-      const v = s.voltage(2);
+    sim.runUntil(0.02, (simulator) => {
+      const value = simulator.voltage(2);
 
-      if (v > 2.5 && last < 2.5) {
-        rises.push(s.time);
+      if (value > 2.5 && last < 2.5) {
+        rises.push(simulator.time);
       }
 
-      last = v;
+      last = value;
     });
     const period = (rises[rises.length - 1] - rises[1]) / (rises.length - 2);
     expect(period / (2 * 1.0025e-3 * Math.log(7 / 3))).toBeCloseTo(1, 1.7);
@@ -256,11 +256,11 @@ describe('mixed signal', () => {
       ['C', 'counter4', [2, 0, 3, 4, 5, 6, 7, 8]], ['E', 'logicin', [3], { on: true }],
     ]));
 
-    for (let k = 1; k <= 3; k += 1) {
+    for (let index = 1; index <= 3; index += 1) {
       sim.update('S', { closed: true });
-      sim.runUntil(k * 0.01);
+      sim.runUntil(index * 0.01);
       sim.update('S', { closed: false });
-      sim.runUntil(k * 0.01 + 0.005);
+      sim.runUntil(index * 0.01 + 0.005);
     }
 
     expect(sim.logic.read(4) + 2 * sim.logic.read(5)).toBe(3);

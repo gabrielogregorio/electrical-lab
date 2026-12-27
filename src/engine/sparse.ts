@@ -28,15 +28,15 @@ export class SparseSystem {
   private lu: SparseLU | null = null;
   trash = 0;
 
-  constructor(readonly n: number) {}
+  constructor(readonly size: number) {}
 
   /** Returns the slot of entry (r, c). Index n means ground and maps to the trash slot (-1 until finalize). */
-  reserve(r: number, c: number): number {
-    if (r >= this.n || c >= this.n) {
+  reserve(row: number, column: number): number {
+    if (row >= this.size || column >= this.size) {
       return -1;
     }
 
-    const key = r * this.n + c;
+    const key = row * this.size + column;
     const known = this.slots.get(key);
 
     if (known !== undefined) {
@@ -45,8 +45,8 @@ export class SparseSystem {
 
     const slot = this.rows.length;
     this.slots.set(key, slot);
-    this.rows.push(r);
-    this.cols.push(c);
+    this.rows.push(row);
+    this.cols.push(column);
 
     return slot;
   }
@@ -55,28 +55,28 @@ export class SparseSystem {
     const nnz = this.rows.length;
     this.values = new Float64Array(nnz + 1);
     this.trash = nnz;
-    this.colPtr = new Int32Array(this.n + 1);
+    this.colPtr = new Int32Array(this.size + 1);
 
-    for (const c of this.cols) {
-      this.colPtr[c + 1] += 1;
+    for (const col of this.cols) {
+      this.colPtr[col + 1] += 1;
     }
 
-    for (let c = 0; c < this.n; c += 1) {
-      this.colPtr[c + 1] += this.colPtr[c];
+    for (let column = 0; column < this.size; column += 1) {
+      this.colPtr[column + 1] += this.colPtr[column];
     }
 
-    const next = this.colPtr.slice(0, this.n);
+    const next = this.colPtr.slice(0, this.size);
     this.rowIdx = new Int32Array(nnz);
     this.source = new Int32Array(nnz);
 
-    for (let s = 0; s < nnz; s += 1) {
-      const p = next[this.cols[s]];
-      next[this.cols[s]] += 1;
-      this.rowIdx[p] = this.rows[s];
-      this.source[p] = s;
+    for (let slot = 0; slot < nnz; slot += 1) {
+      const at = next[this.cols[slot]];
+      next[this.cols[slot]] += 1;
+      this.rowIdx[at] = this.rows[slot];
+      this.source[at] = slot;
     }
 
-    this.lu = new SparseLU(this.n, this.colPtr, this.rowIdx, this.source);
+    this.lu = new SparseLU(this.size, this.colPtr, this.rowIdx, this.source);
   }
 
   get nonZeros(): number {
@@ -95,82 +95,82 @@ export class SparseSystem {
     this.lu!.solve(rhs, out);
   }
 
-  forEach(visit: (r: number, c: number, slot: number) => void): void {
-    for (let s = 0; s < this.rows.length; s += 1) {
-      visit(this.rows[s], this.cols[s], s);
+  forEach(visit: (row: number, column: number, slot: number) => void): void {
+    for (let slot = 0; slot < this.rows.length; slot += 1) {
+      visit(this.rows[slot], this.cols[slot], slot);
     }
   }
 }
 
-export function minimumDegreeOrder(n: number, colPtr: Int32Array, rowIdx: Int32Array): Int32Array {
-  const adj: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
+export function minimumDegreeOrder(count: number, colPtr: Int32Array, rowIdx: Int32Array): Int32Array {
+  const adj: Set<number>[] = Array.from({ length: count }, () => new Set<number>());
 
-  for (let c = 0; c < n; c += 1) {
-    for (let p = colPtr[c]; p < colPtr[c + 1]; p += 1) {
-      const r = rowIdx[p];
+  for (let column = 0; column < count; column += 1) {
+    for (let at = colPtr[column]; at < colPtr[column + 1]; at += 1) {
+      const row = rowIdx[at];
 
-      if (r !== c) {
-        adj[r].add(c);
-        adj[c].add(r);
+      if (row !== column) {
+        adj[row].add(column);
+        adj[column].add(row);
       }
     }
   }
 
   const buckets: number[][] = [];
-  const push = (v: number): void => {
-    const d = adj[v].size;
+  const push = (node: number): void => {
+    const size = adj[node].size;
 
-    while (buckets.length <= d) {
+    while (buckets.length <= size) {
       buckets.push([]);
     }
 
-    buckets[d].push(v);
+    buckets[size].push(node);
   };
 
-  for (let v = n - 1; v >= 0; v -= 1) {
-    push(v);
+  for (let node = count - 1; node >= 0; node -= 1) {
+    push(node);
   }
 
-  const order = new Int32Array(n);
-  const done = new Uint8Array(n);
+  const order = new Int32Array(count);
+  const done = new Uint8Array(count);
   let lowest = 0;
 
-  for (let k = 0; k < n; ) {
+  for (let inner = 0; inner < count; ) {
     while (buckets[lowest].length === 0) {
       lowest += 1;
     }
 
-    const v = buckets[lowest].pop()!;
+    const node = buckets[lowest].pop()!;
 
     // Buckets hold stale entries on purpose; only the one that matches the current degree counts.
-    if (done[v] || adj[v].size !== lowest) {
+    if (done[node] || adj[node].size !== lowest) {
       continue;
     }
 
-    done[v] = 1;
-    order[k] = v;
-    k += 1;
-    const neighbors = [...adj[v]];
+    done[node] = 1;
+    order[inner] = node;
+    inner += 1;
+    const neighbors = [...adj[node]];
 
-    for (const u of neighbors) {
-      adj[u].delete(v);
+    for (const neighbor of neighbors) {
+      adj[neighbor].delete(node);
     }
 
-    for (let i = 0; i < neighbors.length; i += 1) {
-      const u = neighbors[i];
+    for (let index = 0; index < neighbors.length; index += 1) {
+      const neighbor = neighbors[index];
 
-      for (let j = i + 1; j < neighbors.length; j += 1) {
-        adj[u].add(neighbors[j]);
-        adj[neighbors[j]].add(u);
+      for (let other = index + 1; other < neighbors.length; other += 1) {
+        adj[neighbor].add(neighbors[other]);
+        adj[neighbors[other]].add(neighbor);
       }
     }
 
-    for (const u of neighbors) {
-      push(u);
-      lowest = Math.min(lowest, adj[u].size);
+    for (const neighbor of neighbors) {
+      push(neighbor);
+      lowest = Math.min(lowest, adj[neighbor].size);
     }
 
-    adj[v].clear();
+    adj[node].clear();
   }
 
   return order;
@@ -181,7 +181,7 @@ class GrowableColumns {
   val = new Float64Array(1024);
   size = 0;
 
-  push(i: number, v: number): void {
+  push(key: number, value: number): void {
     if (this.size === this.idx.length) {
       const idx = new Int32Array(this.size * 2);
       idx.set(this.idx);
@@ -191,8 +191,8 @@ class GrowableColumns {
       this.val = val;
     }
 
-    this.idx[this.size] = i;
-    this.val[this.size] = v;
+    this.idx[this.size] = key;
+    this.val[this.size] = value;
     this.size += 1;
   }
 }
@@ -210,22 +210,22 @@ class SparseLU {
   private factored = false;
 
   constructor(
-    private n: number,
+    private size: number,
     private colPtr: Int32Array,
     private rowIdx: Int32Array,
     private source: Int32Array,
   ) {
-    this.order = minimumDegreeOrder(n, colPtr, rowIdx);
-    this.lowerPtr = new Int32Array(n + 1);
-    this.upperPtr = new Int32Array(n + 1);
-    this.diag = new Float64Array(n);
-    this.rowToPivot = new Int32Array(n);
-    this.work = new Float64Array(n);
-    this.temp = new Float64Array(n);
+    this.order = minimumDegreeOrder(size, colPtr, rowIdx);
+    this.lowerPtr = new Int32Array(size + 1);
+    this.upperPtr = new Int32Array(size + 1);
+    this.diag = new Float64Array(size);
+    this.rowToPivot = new Int32Array(size);
+    this.work = new Float64Array(size);
+    this.temp = new Float64Array(size);
   }
 
   get fill(): number {
-    return this.lower.size + this.upper.size + this.n;
+    return this.lower.size + this.upper.size + this.size;
   }
 
   factorOrRefactor(values: Float64Array): void {
@@ -237,7 +237,7 @@ class SparseLU {
   }
 
   private factor(values: Float64Array): void {
-    const { n, colPtr, rowIdx, source, order, lowerPtr, upperPtr, diag, rowToPivot, work: x } = this;
+    const { size: size, colPtr, rowIdx, source, order, lowerPtr, upperPtr, diag, rowToPivot, work: x } = this;
     const lower = this.lower;
     const upper = this.upper;
     this.factored = false;
@@ -245,26 +245,26 @@ class SparseLU {
     upper.size = 0;
     x.fill(0);
     rowToPivot.fill(-1);
-    const mark = new Int32Array(n).fill(-1);
-    const topo = new Int32Array(n);
-    const stack = new Int32Array(n);
-    const cursor = new Int32Array(n);
+    const mark = new Int32Array(size).fill(-1);
+    const topo = new Int32Array(size);
+    const stack = new Int32Array(size);
+    const cursor = new Int32Array(size);
 
-    for (let k = 0; k < n; k += 1) {
-      const col = order[k];
-      lowerPtr[k] = lower.size;
-      upperPtr[k] = upper.size;
-      let top = n;
+    for (let index = 0; index < size; index += 1) {
+      const col = order[index];
+      lowerPtr[index] = lower.size;
+      upperPtr[index] = upper.size;
+      let top = size;
 
-      for (let p = colPtr[col]; p < colPtr[col + 1]; p += 1) {
-        if (mark[rowIdx[p]] === k) {
+      for (let at = colPtr[col]; at < colPtr[col + 1]; at += 1) {
+        if (mark[rowIdx[at]] === index) {
           continue;
         }
 
         let depth = 0;
-        stack[0] = rowIdx[p];
-        mark[rowIdx[p]] = k;
-        cursor[0] = rowToPivot[rowIdx[p]] >= 0 ? lowerPtr[rowToPivot[rowIdx[p]]] : 0;
+        stack[0] = rowIdx[at];
+        mark[rowIdx[at]] = index;
+        cursor[0] = rowToPivot[rowIdx[at]] >= 0 ? lowerPtr[rowToPivot[rowIdx[at]]] : 0;
 
         while (depth >= 0) {
           const row = stack[depth];
@@ -276,8 +276,8 @@ class SparseLU {
             const child = lower.idx[cursor[depth]];
             cursor[depth] += 1;
 
-            if (mark[child] !== k) {
-              mark[child] = k;
+            if (mark[child] !== index) {
+              mark[child] = index;
               depth += 1;
               stack[depth] = child;
               cursor[depth] = rowToPivot[child] >= 0 ? lowerPtr[rowToPivot[child]] : 0;
@@ -294,31 +294,31 @@ class SparseLU {
         }
       }
 
-      for (let p = colPtr[col]; p < colPtr[col + 1]; p += 1) {
-        x[rowIdx[p]] = values[source[p]];
+      for (let at = colPtr[col]; at < colPtr[col + 1]; at += 1) {
+        x[rowIdx[at]] = values[source[at]];
       }
 
       let best = 0;
       let bestRow = -1;
 
-      for (let t = top; t < n; t += 1) {
-        const row = topo[t];
+      for (let position = top; position < size; position += 1) {
+        const row = topo[position];
         const piv = rowToPivot[row];
 
         if (piv >= 0) {
-          const u = x[row];
-          upper.push(piv, u);
+          const known = x[row];
+          upper.push(piv, known);
 
-          if (u !== 0) {
-            for (let p = lowerPtr[piv]; p < lowerPtr[piv + 1]; p += 1) {
-              x[lower.idx[p]] -= lower.val[p] * u;
+          if (known !== 0) {
+            for (let at = lowerPtr[piv]; at < lowerPtr[piv + 1]; at += 1) {
+              x[lower.idx[at]] -= lower.val[at] * known;
             }
           }
         }
       }
 
-      for (let t = top; t < n; t += 1) {
-        const row = topo[t];
+      for (let position = top; position < size; position += 1) {
+        const row = topo[position];
 
         if (rowToPivot[row] < 0 && Math.abs(x[row]) > best) {
           best = Math.abs(x[row]);
@@ -331,15 +331,15 @@ class SparseLU {
         throw new SingularMatrixError(col);
       }
 
-      if (mark[col] === k && rowToPivot[col] < 0 && Math.abs(x[col]) >= PIVOT_TOLERANCE * best) {
+      if (mark[col] === index && rowToPivot[col] < 0 && Math.abs(x[col]) >= PIVOT_TOLERANCE * best) {
         bestRow = col;
       }
 
       const pivot = x[bestRow];
-      diag[k] = pivot;
+      diag[index] = pivot;
 
-      for (let t = top; t < n; t += 1) {
-        const row = topo[t];
+      for (let position = top; position < size; position += 1) {
+        const row = topo[position];
 
         if (rowToPivot[row] < 0 && row !== bestRow) {
           lower.push(row, x[row] / pivot);
@@ -348,13 +348,13 @@ class SparseLU {
         x[row] = 0;
       }
 
-      rowToPivot[bestRow] = k;
-      lowerPtr[k + 1] = lower.size;
-      upperPtr[k + 1] = upper.size;
+      rowToPivot[bestRow] = index;
+      lowerPtr[index + 1] = lower.size;
+      upperPtr[index + 1] = upper.size;
     }
 
-    for (let p = 0; p < lower.size; p += 1) {
-      lower.idx[p] = rowToPivot[lower.idx[p]];
+    for (let at = 0; at < lower.size; at += 1) {
+      lower.idx[at] = rowToPivot[lower.idx[at]];
     }
 
     this.factored = true;
@@ -362,41 +362,41 @@ class SparseLU {
 
   /** Same pattern, same pivots, new numbers. Returns false when a pivot became too small to trust. */
   private refactor(values: Float64Array): boolean {
-    const { n, colPtr, rowIdx, source, order, lowerPtr, upperPtr, diag, rowToPivot, work: x } = this;
+    const { size: size, colPtr, rowIdx, source, order, lowerPtr, upperPtr, diag, rowToPivot, work: x } = this;
     const li = this.lower.idx;
     const lx = this.lower.val;
     const ui = this.upper.idx;
     const ux = this.upper.val;
 
-    for (let k = 0; k < n; k += 1) {
-      const col = order[k];
+    for (let index = 0; index < size; index += 1) {
+      const col = order[index];
 
-      for (let p = colPtr[col]; p < colPtr[col + 1]; p += 1) {
-        x[rowToPivot[rowIdx[p]]] = values[source[p]];
+      for (let at = colPtr[col]; at < colPtr[col + 1]; at += 1) {
+        x[rowToPivot[rowIdx[at]]] = values[source[at]];
       }
 
-      for (let p = upperPtr[k]; p < upperPtr[k + 1]; p += 1) {
-        const j = ui[p];
-        const u = x[j];
-        ux[p] = u;
-        x[j] = 0;
+      for (let at = upperPtr[index]; at < upperPtr[index + 1]; at += 1) {
+        const other = ui[at];
+        const known = x[other];
+        ux[at] = known;
+        x[other] = 0;
 
-        if (u !== 0) {
-          for (let q = lowerPtr[j]; q < lowerPtr[j + 1]; q += 1) {
-            x[li[q]] -= lx[q] * u;
+        if (known !== 0) {
+          for (let inner = lowerPtr[other]; inner < lowerPtr[other + 1]; inner += 1) {
+            x[li[inner]] -= lx[inner] * known;
           }
         }
       }
 
-      const pivot = x[k];
-      x[k] = 0;
+      const pivot = x[index];
+      x[index] = 0;
       let biggest = 0;
 
-      for (let p = lowerPtr[k]; p < lowerPtr[k + 1]; p += 1) {
-        const v = x[li[p]];
-        x[li[p]] = 0;
-        biggest = Math.max(biggest, Math.abs(v));
-        lx[p] = v / pivot;
+      for (let at = lowerPtr[index]; at < lowerPtr[index + 1]; at += 1) {
+        const value = x[li[at]];
+        x[li[at]] = 0;
+        biggest = Math.max(biggest, Math.abs(value));
+        lx[at] = value / pivot;
       }
 
       if (!Number.isFinite(pivot) || pivot === 0 || Math.abs(pivot) < REFACTOR_PIVOT_LIMIT * biggest) {
@@ -405,46 +405,46 @@ class SparseLU {
         return false;
       }
 
-      diag[k] = pivot;
+      diag[index] = pivot;
     }
 
     return true;
   }
 
   solve(rhs: Float64Array, out: Float64Array): void {
-    const { n, order, lowerPtr, upperPtr, diag, rowToPivot, temp: y } = this;
+    const { size: size, order, lowerPtr, upperPtr, diag, rowToPivot, temp: y } = this;
     const li = this.lower.idx;
     const lx = this.lower.val;
     const ui = this.upper.idx;
     const ux = this.upper.val;
 
-    for (let r = 0; r < n; r += 1) {
-      y[rowToPivot[r]] = rhs[r];
+    for (let row = 0; row < size; row += 1) {
+      y[rowToPivot[row]] = rhs[row];
     }
 
-    for (let k = 0; k < n; k += 1) {
-      const v = y[k];
+    for (let index = 0; index < size; index += 1) {
+      const value = y[index];
 
-      if (v !== 0) {
-        for (let p = lowerPtr[k]; p < lowerPtr[k + 1]; p += 1) {
-          y[li[p]] -= lx[p] * v;
+      if (value !== 0) {
+        for (let at = lowerPtr[index]; at < lowerPtr[index + 1]; at += 1) {
+          y[li[at]] -= lx[at] * value;
         }
       }
     }
 
-    for (let k = n - 1; k >= 0; k -= 1) {
-      const v = y[k] / diag[k];
-      y[k] = v;
+    for (let step = size - 1; step >= 0; step -= 1) {
+      const value = y[step] / diag[step];
+      y[step] = value;
 
-      if (v !== 0) {
-        for (let p = upperPtr[k]; p < upperPtr[k + 1]; p += 1) {
-          y[ui[p]] -= ux[p] * v;
+      if (value !== 0) {
+        for (let at = upperPtr[step]; at < upperPtr[step + 1]; at += 1) {
+          y[ui[at]] -= ux[at] * value;
         }
       }
     }
 
-    for (let k = 0; k < n; k += 1) {
-      out[order[k]] = y[k];
+    for (let index = 0; index < size; index += 1) {
+      out[order[index]] = y[index];
     }
   }
 }

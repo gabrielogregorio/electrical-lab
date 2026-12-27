@@ -15,11 +15,11 @@ test('circuit board: settings, a missing joint cuts the current, turning over', 
   await page.getByLabel('Tipo de placa').selectOption('fr4');
   await page.getByLabel('Cor do verniz').selectOption('blue');
   await stage.waitFor();
-  const b = (await stage.boundingBox())!;
+  const second = (await stage.boundingBox())!;
 
   // Tries spots along the board until a part answers.
-  for (let k = 0; k < 24 && (await page.getByRole('region', { name: 'Na placa' }).count()) === 0; k += 1) {
-    await page.mouse.click(b.x + b.width * (0.36 + 0.05 * (k % 8)), b.y + b.height * (0.42 + 0.08 * Math.floor(k / 8)));
+  for (let index = 0; index < 24 && (await page.getByRole('region', { name: 'Na placa' }).count()) === 0; index += 1) {
+    await page.mouse.click(second.x + second.width * (0.36 + 0.05 * (index % 8)), second.y + second.height * (0.42 + 0.08 * Math.floor(index / 8)));
   }
 
   const joints = page.getByRole('region', { name: 'Na placa' });

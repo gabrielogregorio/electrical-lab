@@ -34,11 +34,11 @@ export function cableDiameter(section: Section, cores: number): number {
 /** Flexible PVC conduit: nominal size and typical inner diameter, mm. */
 export const CONDUITS: [number, number][] = [[20, 15.4], [25, 19], [32, 25], [40, 32]];
 
-export function temperatureFactor(t: number): number {
-  const k = TEMPERATURE.findIndex(([limit]) => t <= limit);
+export function temperatureFactor(celsius: number): number {
+  const row = TEMPERATURE.findIndex(([limit]) => celsius <= limit);
 
   // Always the next hotter row of the table: rounding against the cable.
-  return k < 0 ? TEMPERATURE[TEMPERATURE.length - 1][1] : TEMPERATURE[k][1];
+  return row < 0 ? TEMPERATURE[TEMPERATURE.length - 1][1] : TEMPERATURE[row][1];
 }
 
 export function groupingFactor(circuits: number): number {
@@ -59,8 +59,8 @@ export function voltageDrop(section: Section, ampMetres: number, threePhase = fa
 }
 
 /** Table 58. */
-export function earthSection(s: Section): Section {
-  return s <= 16 ? s : s <= 35 ? 16 : 25;
+export function earthSection(section: Section): Section {
+  return section <= 16 ? section : section <= 35 ? 16 : 25;
 }
 
 /** Item 6.2.11.1.6: share of the bore that may be filled. */
@@ -68,10 +68,10 @@ export function maxFill(wires: number): number {
   return wires <= 1 ? 0.53 : wires === 2 ? 0.31 : 0.4;
 }
 
-export const fillOf = (diameters: number[], dn: number): number => diameters.reduce((s, d) => s + d * d, 0) / CONDUITS.find(([n]) => n === dn)![1] ** 2;
+export const fillOf = (diameters: number[], dn: number): number => diameters.reduce((total, diameter) => total + diameter * diameter, 0) / CONDUITS.find(([nominal]) => nominal === dn)![1] ** 2;
 
 export function conduitFor(diameters: number[]): { dn: number; fill: number; fits: boolean } {
-  const area = diameters.reduce((s, d) => s + (Math.PI * d * d) / 4, 0);
+  const area = diameters.reduce((total, diameter) => total + (Math.PI * diameter * diameter) / 4, 0);
 
   for (const [dn, bore] of CONDUITS) {
     const fill = area / ((Math.PI * bore * bore) / 4);
@@ -114,8 +114,8 @@ export function minimumOutlets(use: RoomUse, area: number, perimeter: number): n
 }
 
 /** Item 9.5.2.2.2: load of the k-th general outlet of a room (from zero). */
-export function outletLoad(use: RoomUse, k: number): number {
-  return isWet(use) && k < 3 ? 600 : 100;
+export function outletLoad(use: RoomUse, order: number): number {
+  return isWet(use) && order < 3 ? 600 : 100;
 }
 
 export interface Sizing {
@@ -143,26 +143,26 @@ export interface LoadCase {
 }
 
 /** Checks a section and a breaker chosen by hand against the same rules. */
-export function judge(o: LoadCase, section: Section, breaker: number): { sizing: Sizing; faults: string[] } {
-  const current = o.va / o.volts / (o.threePhase ? Math.sqrt(3) : 1);
-  const iz = ampacity(section, o.temperature, o.grouped, o.threePhase ? 3 : 2, o.sheathed);
-  const dropVolts = voltageDrop(section, o.ampMetres, o.threePhase);
-  const dropShare = dropVolts / o.volts;
-  const show = (v: number): string => localMark(v.toFixed(1));
+export function judge(loadCase: LoadCase, section: Section, breaker: number): { sizing: Sizing; faults: string[] } {
+  const current = loadCase.va / loadCase.volts / (loadCase.threePhase ? Math.sqrt(3) : 1);
+  const iz = ampacity(section, loadCase.temperature, loadCase.grouped, loadCase.threePhase ? 3 : 2, loadCase.sheathed);
+  const dropVolts = voltageDrop(section, loadCase.ampMetres, loadCase.threePhase);
+  const dropShare = dropVolts / loadCase.volts;
+  const show = (value: number): string => localMark(value.toFixed(1));
   const faults = [
-    section < o.minSection && tr('{0} mm² is less than the minimum of {1} mm² (table 47)', show(section), show(o.minSection)),
+    section < loadCase.minSection && tr('{0} mm² is less than the minimum of {1} mm² (table 47)', show(section), show(loadCase.minSection)),
     current > breaker + 1e-9 && tr('the {0} A current is over the {1} A breaker (5.3.4.1)', show(current), breaker),
     breaker > iz + 1e-9 && tr('the {0} A breaker doesn\'t protect the cable, which takes {1} A (5.3.4.1)', breaker, show(iz)),
     dropShare > MAX_DROP_TERMINAL && tr('the {0}% drop is over 4% (6.2.7.2)', show(dropShare * 100)),
-  ].filter((f): f is string => typeof f === 'string');
+  ].filter((fault): fault is string => typeof fault === 'string');
 
   return { sizing: { current, section, breaker, iz, dropVolts, dropShare, reason: tr('manual choice') }, faults };
 }
 
 /** Smallest section and breaker with IB ≤ In ≤ Iz (item 5.3.4.1) and voltage drop within 4% (item 6.2.7.2). */
-export function sizeCircuit(o: LoadCase): Sizing | null {
-  const current = o.va / o.volts / (o.threePhase ? Math.sqrt(3) : 1);
-  const breaker = BREAKERS.find((b) => b >= Math.max(current, o.minBreaker) - 1e-9);
+export function sizeCircuit(loadCase: LoadCase): Sizing | null {
+  const current = loadCase.va / loadCase.volts / (loadCase.threePhase ? Math.sqrt(3) : 1);
+  const breaker = BREAKERS.find((rating) => rating >= Math.max(current, loadCase.minBreaker) - 1e-9);
 
   if (!breaker) {
     return null;
@@ -171,25 +171,25 @@ export function sizeCircuit(o: LoadCase): Sizing | null {
   let reason: Sizing['reason'] = tr('minimum section');
 
   for (const section of SECTIONS) {
-    if (section < o.minSection) {
+    if (section < loadCase.minSection) {
       continue;
     }
 
-    const iz = ampacity(section, o.temperature, o.grouped, o.threePhase ? 3 : 2, o.sheathed);
+    const iz = ampacity(section, loadCase.temperature, loadCase.grouped, loadCase.threePhase ? 3 : 2, loadCase.sheathed);
 
     if (iz + 1e-9 < breaker) {
       reason = tr('ampacity');
       continue;
     }
 
-    const dropVolts = voltageDrop(section, o.ampMetres, o.threePhase);
+    const dropVolts = voltageDrop(section, loadCase.ampMetres, loadCase.threePhase);
 
-    if (dropVolts / o.volts > MAX_DROP_TERMINAL) {
+    if (dropVolts / loadCase.volts > MAX_DROP_TERMINAL) {
       reason = tr('voltage drop');
       continue;
     }
 
-    return { current, section, breaker, iz, dropVolts, dropShare: dropVolts / o.volts, reason };
+    return { current, section, breaker, iz, dropVolts, dropShare: dropVolts / loadCase.volts, reason };
   }
 
   return null;

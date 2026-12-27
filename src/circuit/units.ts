@@ -1,41 +1,40 @@
 import { localMark } from '../i18n';
 
-const PREFIX: [string, number][] = [['T', 1e12], ['G', 1e9], ['M', 1e6], ['k', 1e3], ['', 1], ['m', 1e-3], ['µ', 1e-6], ['n', 1e-9], ['p', 1e-12], ['f', 1e-15]];
-const VALUE: Record<string, number> = { T: 1e12, G: 1e9, M: 1e6, k: 1e3, K: 1e3, R: 1, r: 1, m: 1e-3, u: 1e-6, µ: 1e-6, μ: 1e-6, n: 1e-9, p: 1e-12, f: 1e-15 };
+const PREFIXES: [prefix: string, scale: number][] = [['T', 1e12], ['G', 1e9], ['M', 1e6], ['k', 1e3], ['', 1], ['m', 1e-3], ['µ', 1e-6], ['n', 1e-9], ['p', 1e-12], ['f', 1e-15]];
+const SMALLEST = PREFIXES[PREFIXES.length - 1];
+const SCALES: Record<string, number> = { ...Object.fromEntries(PREFIXES), K: 1e3, R: 1, r: 1, u: 1e-6, μ: 1e-6 };
+const ROUNDING_SLACK = 1 - 1e-7;
+const SIGNIFICANT_DIGITS = 3;
 
 /** Reads "4k7", "10u", "2,2 M", "1e-3" and plain numbers. Returns NaN when it is not a number. */
 export function parseValue(text: string): number {
-  const t = text.trim().replace(/\s+/g, '').replace(',', '.');
-  const infix = /^([+-]?\d+)([TGMkKRrmuµμnpf])(\d+)$/.exec(t);
+  const compact = text.trim().replace(/\s+/g, '').replace(',', '.');
+  const infix = /^(?<whole>[+-]?\d+)(?<prefix>[TGMkKRrmuµμnpf])(?<decimals>\d+)$/.exec(compact)?.groups;
 
   if (infix) {
-    return parseFloat(`${infix[1]}.${infix[3]}`) * VALUE[infix[2]];
+    return parseFloat(`${infix.whole}.${infix.decimals}`) * SCALES[infix.prefix];
   }
 
-  const m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([TGMkKRrmuµμnpf]?)[a-zA-ZΩ%°²]*$/i.exec(t);
+  const plain = /^(?<number>[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(?<prefix>[TGMkKRrmuµμnpf]?)[a-zA-ZΩ%°²]*$/i.exec(compact)?.groups;
 
-  if (!m) {
-    return NaN;
-  }
-
-  return parseFloat(m[1]) * (m[2] ? VALUE[m[2]] ?? 1 : 1);
+  return plain ? parseFloat(plain.number) * (SCALES[plain.prefix] ?? 1) : NaN;
 }
 
-export function formatValue(v: number, unit = '', digits = 3): string {
-  if (!Number.isFinite(v)) {
+export function formatValue(value: number, unit = '', digits = SIGNIFICANT_DIGITS): string {
+  if (!Number.isFinite(value)) {
     return '--';
   }
 
-  const a = Math.abs(v);
+  const magnitude = Math.abs(value);
+  const [, smallestScale] = SMALLEST;
 
-  if (a < 1e-15) {
+  if (magnitude < smallestScale) {
     return `0 ${unit}`.trim();
   }
 
   // Rounding first avoids "1000 m" instead of "1".
-  const rounded = Number(a.toPrecision(digits));
-  const [p, s] = PREFIX.find(([, k]) => rounded >= k * 0.9999999) ?? PREFIX[PREFIX.length - 1];
-  const n = Number((v / s).toPrecision(digits));
+  const rounded = Number(magnitude.toPrecision(digits));
+  const [prefix, scale] = PREFIXES.find(([, candidate]) => rounded >= candidate * ROUNDING_SLACK) ?? SMALLEST;
 
-  return `${localMark(n)} ${p}${unit}`.trim();
+  return `${localMark(Number((value / scale).toPrecision(digits)))} ${prefix}${unit}`.trim();
 }

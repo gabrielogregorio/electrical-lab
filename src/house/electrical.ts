@@ -122,27 +122,27 @@ export interface Project {
   debris: number;
 }
 
-const natural = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
+const natural = (left: string, right: string): number => left.localeCompare(right, 'en', { numeric: true });
 
 function assignLoads(doc: HouseDoc, roomOf: Map<string, Room | undefined>): Map<string, number> {
   const loads = new Map<string, number>();
   const count = new Map<string, number>();
 
-  for (const d of doc.devices) {
-    const room = roomOf.get(d.id);
+  for (const otherDevice of doc.devices) {
+    const room = roomOf.get(otherDevice.id);
     const key = room?.id ?? tr('outside');
 
-    if (d.kind === 'light' || d.kind === 'sconce') {
-      const same = doc.devices.filter((o) => (o.kind === 'light' || o.kind === 'sconce') && roomOf.get(o.id) === room).length;
-      loads.set(d.id, room ? Math.max(lightingLoad(room.area) / same, 60) : 100);
-    } else if (d.kind === 'outlet') {
-      const k = count.get(key) ?? 0;
-      count.set(key, k + 1);
-      loads.set(d.id, outletLoad(room?.use ?? 'other', k));
-    } else if (d.kind === 'appliance') {
-      loads.set(d.id, d.watts);
+    if (otherDevice.kind === 'light' || otherDevice.kind === 'sconce') {
+      const same = doc.devices.filter((device) => (device.kind === 'light' || device.kind === 'sconce') && roomOf.get(device.id) === room).length;
+      loads.set(otherDevice.id, room ? Math.max(lightingLoad(room.area) / same, 60) : 100);
+    } else if (otherDevice.kind === 'outlet') {
+      const order = count.get(key) ?? 0;
+      count.set(key, order + 1);
+      loads.set(otherDevice.id, outletLoad(room?.use ?? 'other', order));
+    } else if (otherDevice.kind === 'appliance') {
+      loads.set(otherDevice.id, otherDevice.watts);
     } else {
-      loads.set(d.id, 0);
+      loads.set(otherDevice.id, 0);
     }
   }
 
@@ -151,21 +151,21 @@ function assignLoads(doc: HouseDoc, roomOf: Map<string, Room | undefined>): Map<
 
 /** Items 4.2.5.5, 9.5.3.1 and 9.5.3.2: lighting apart from outlets, wet areas on their own, one circuit per appliance. */
 export function divideCircuits(doc: HouseDoc, roomOf: Map<string, Room | undefined>, loads: Map<string, number>, host: Map<string, string> = new Map()): Circuit[] {
-  const own = doc.devices.filter((d) => !host.has(d.id));
-  const v = voltages(doc.settings);
+  const own = doc.devices.filter((device) => !host.has(device.id));
+  const value = voltages(doc.settings);
   const circuits: Circuit[] = [];
   const make = (kind: CircuitKind, name: string, link: Connection): Circuit => {
-    const c: Circuit = { id: '', key: '', suggested: null, faults: [], spliced: [], given: {}, needed: null, name, kind, volts: link.volts, poles: link.poles, neutral: link.neutral, earth: link.earth, sheathed: kind !== 'lighting' && doc.settings.cabling === 'multi', devices: [], va: 0, residual: false, phases: '', sizing: null, grouped: 1, length: 0 };
-    circuits.push(c);
+    const circuit: Circuit = { id: '', key: '', suggested: null, faults: [], spliced: [], given: {}, needed: null, name, kind, volts: link.volts, poles: link.poles, neutral: link.neutral, earth: link.earth, sheathed: kind !== 'lighting' && doc.settings.cabling === 'multi', devices: [], va: 0, residual: false, phases: '', sizing: null, grouped: 1, length: 0 };
+    circuits.push(circuit);
 
-    return c;
+    return circuit;
   };
   const pack = (kind: CircuitKind, label: string, devices: Device[], limitAmps: number): void => {
     const several = doc.floors.length > 1;
     const byRoom = new Map<string, Device[]>();
-    [...devices].sort((a, b) => a.floor - b.floor).forEach((d) => {
-      const key = `${d.floor}|${roomOf.get(d.id)?.name ?? tr('Outdoor')}`;
-      byRoom.set(key, [...(byRoom.get(key) ?? []), d]);
+    [...devices].sort((left, right) => left.floor - right.floor).forEach((device) => {
+      const key = `${device.floor}|${roomOf.get(device.id)?.name ?? tr('Outdoor')}`;
+      byRoom.set(key, [...(byRoom.get(key) ?? []), device]);
     });
     let current: Circuit | null = null;
     let names: string[] = [];
@@ -180,21 +180,21 @@ export function divideCircuits(doc: HouseDoc, roomOf: Map<string, Room | undefin
         floor = list[0].floor;
       }
 
-      const va = list.reduce((s, d) => s + loads.get(d.id)!, 0);
+      const va = list.reduce((total, device) => total + loads.get(device.id)!, 0);
 
-      if (current && current.va + va > limitAmps * v.phase && va <= limitAmps * v.phase) {
+      if (current && current.va + va > limitAmps * value.phase && va <= limitAmps * value.phase) {
         current = null;
       }
 
-      for (const d of list) {
-        const add = loads.get(d.id)!;
+      for (const device of list) {
+        const add = loads.get(device.id)!;
 
-        if (!current || current.va + add > limitAmps * v.phase) {
+        if (!current || current.va + add > limitAmps * value.phase) {
           current = make(kind, label, connectionOf(doc.settings));
           names = [];
         }
 
-        current.devices.push(d.id);
+        current.devices.push(device.id);
         current.va += add;
 
         if (!names.includes(room)) {
@@ -202,70 +202,70 @@ export function divideCircuits(doc: HouseDoc, roomOf: Map<string, Room | undefin
           current.name = `${label} ${names.join(', ')}${several ? ` (${doc.floors[floor]})` : ''}`;
         }
 
-        const use = roomOf.get(d.id)?.use;
+        const use = roomOf.get(device.id)?.use;
         current.residual ||= use ? needsResidual(use) && !(kind === 'lighting' && use !== 'bathroom' && doc.settings.ceiling >= 250) : true;
       }
     }
   };
-  pack('lighting', tr('Lighting'), own.filter((d) => d.kind === 'light' || d.kind === 'sconce'), 10);
-  const outlets = own.filter((d) => d.kind === 'outlet');
-  pack('outlets', tr('Outlets'), outlets.filter((d) => !isWet(roomOf.get(d.id)?.use ?? 'other')), 10);
-  pack('wet', tr('Outlets'), outlets.filter((d) => isWet(roomOf.get(d.id)?.use ?? 'other')), 16);
+  pack('lighting', tr('Lighting'), own.filter((device) => device.kind === 'light' || device.kind === 'sconce'), 10);
+  const outlets = own.filter((device) => device.kind === 'outlet');
+  pack('outlets', tr('Outlets'), outlets.filter((device) => !isWet(roomOf.get(device.id)?.use ?? 'other')), 10);
+  pack('wet', tr('Outlets'), outlets.filter((device) => isWet(roomOf.get(device.id)?.use ?? 'other')), 16);
 
-  for (const d of own.filter((q) => q.kind === 'appliance')) {
-    const room = roomOf.get(d.id);
-    const c = make('dedicated', `${d.name}${room ? ` ${room.name}` : ''}`, connectionOf(doc.settings, d));
-    c.devices.push(d.id);
-    c.va = d.watts;
-    c.residual = room ? needsResidual(room.use) : true;
+  for (const otherDevice of own.filter((device) => device.kind === 'appliance')) {
+    const room = roomOf.get(otherDevice.id);
+    const circuit = make('dedicated', `${otherDevice.name}${room ? ` ${room.name}` : ''}`, connectionOf(doc.settings, otherDevice));
+    circuit.devices.push(otherDevice.id);
+    circuit.va = otherDevice.watts;
+    circuit.residual = room ? needsResidual(room.use) : true;
   }
 
-  for (const d of doc.devices.filter((q) => host.has(q.id))) {
-    const c = circuits.find((q) => q.devices.includes(host.get(d.id)!))!;
-    const wanted = connectionOf(doc.settings, d.kind === 'appliance' ? d : undefined);
-    const given = wanted.poles === 1 && c.poles > 1 && c.neutral ? v.phase : c.volts;
+  for (const otherDevice of doc.devices.filter((device) => host.has(device.id))) {
+    const otherCircuit = circuits.find((circuit) => circuit.devices.includes(host.get(otherDevice.id)!))!;
+    const wanted = connectionOf(doc.settings, otherDevice.kind === 'appliance' ? otherDevice : undefined);
+    const given = wanted.poles === 1 && otherCircuit.poles > 1 && otherCircuit.neutral ? value.phase : otherCircuit.volts;
 
     // A heater takes power with the square of the voltage.
-    if (d.kind === 'appliance') {
-      loads.set(d.id, d.watts * (given / wanted.volts) ** 2);
+    if (otherDevice.kind === 'appliance') {
+      loads.set(otherDevice.id, otherDevice.watts * (given / wanted.volts) ** 2);
     }
 
-    c.name = `${c.name} + ${d.name || d.id}`;
-    c.given[d.id] = given;
-    c.spliced.push(d.id);
-    c.devices.push(d.id);
-    c.va += loads.get(d.id)!;
+    otherCircuit.name = `${otherCircuit.name} + ${otherDevice.name || otherDevice.id}`;
+    otherCircuit.given[otherDevice.id] = given;
+    otherCircuit.spliced.push(otherDevice.id);
+    otherCircuit.devices.push(otherDevice.id);
+    otherCircuit.va += loads.get(otherDevice.id)!;
   }
 
-  circuits.forEach((c, k) => {
-    c.id = String(k + 1);
-    c.key = `${c.kind}:${c.devices[0]}`;
+  circuits.forEach((circuit, index) => {
+    circuit.id = String(index + 1);
+    circuit.key = `${circuit.kind}:${circuit.devices[0]}`;
   });
 
   return circuits;
 }
 
-const top = (o: Opening): number => o.sill + o.height;
+const top = (opening: Opening): number => opening.sill + opening.height;
 
 /** Where the vertical cut of a wall point goes: straight up, unless a door or window is in the way. */
-export function dropPosition(doc: HouseDoc, d: Device): { at: number; detour: number; blocked: boolean } {
-  const wall = doc.walls.find((w) => w.id === d.wall);
-  const list = doc.openings.filter((o) => o.wall === d.wall && top(o) > d.height);
-  const clash = (at: number): Opening | undefined => list.find((o) => Math.abs(at - o.at) < o.width / 2 + 5);
-  const hit = clash(d.at);
+export function dropPosition(doc: HouseDoc, device: Device): { at: number; detour: number; blocked: boolean } {
+  const wall = doc.walls.find((otherWall) => otherWall.id === device.wall);
+  const list = doc.openings.filter((opening) => opening.wall === device.wall && top(opening) > device.height);
+  const clash = (at: number): Opening | undefined => list.find((opening) => Math.abs(at - opening.at) < opening.width / 2 + 5);
+  const hit = clash(device.at);
 
   if (!hit || !wall) {
-    return { at: d.at, detour: 0, blocked: false };
+    return { at: device.at, detour: 0, blocked: false };
   }
 
-  const options = list.flatMap((o) => [o.at - o.width / 2 - 10, o.at + o.width / 2 + 10]).filter((at) => at > 5 && at < wallLength(wall) - 5 && !clash(at) && clearPath(doc, d.wall, d.at, at, d.height));
-  options.sort((a, b) => Math.abs(a - d.at) - Math.abs(b - d.at));
+  const options = list.flatMap((opening) => [opening.at - opening.width / 2 - 10, opening.at + opening.width / 2 + 10]).filter((at) => at > 5 && at < wallLength(wall) - 5 && !clash(at) && clearPath(doc, device.wall, device.at, at, device.height));
+  options.sort((left, right) => Math.abs(left - device.at) - Math.abs(right - device.at));
 
-  return options.length > 0 ? { at: options[0], detour: Math.abs(options[0] - d.at), blocked: false } : { at: d.at, detour: 0, blocked: true };
+  return options.length > 0 ? { at: options[0], detour: Math.abs(options[0] - device.at), blocked: false } : { at: device.at, detour: 0, blocked: true };
 }
 
-function clearPath(doc: HouseDoc, wall: string, a: number, b: number, height: number): boolean {
-  return !doc.openings.some((o) => o.wall === wall && o.sill < height + 5 && top(o) > height - 5 && o.at + o.width / 2 > Math.min(a, b) && o.at - o.width / 2 < Math.max(a, b));
+function clearPath(doc: HouseDoc, wall: string, from: number, to: number, height: number): boolean {
+  return !doc.openings.some((opening) => opening.wall === wall && opening.sill < height + 5 && top(opening) > height - 5 && opening.at + opening.width / 2 > Math.min(from, to) && opening.at - opening.width / 2 < Math.max(from, to));
 }
 
 interface Candidate {
@@ -277,34 +277,34 @@ interface Candidate {
 }
 
 /** A wall point can be fed from the slab below when nothing opens under it. */
-export const reachableFromBelow = (doc: HouseDoc, d: Device): boolean => !onCeiling(d) && !doc.openings.some((o) => o.wall === d.wall && Math.abs(o.at - d.at) < o.width / 2 + 5 && o.sill < d.height);
+export const reachableFromBelow = (doc: HouseDoc, device: Device): boolean => !onCeiling(device) && !doc.openings.some((opening) => opening.wall === device.wall && Math.abs(opening.at - device.at) < opening.width / 2 + 5 && opening.sill < device.height);
 
 function candidates(doc: HouseDoc, boxes: Device[]): Candidate[][] {
-  const pos = boxes.map((d) => devicePoint(doc, d));
-  const drops = boxes.map((d) => {
-    if (offWall(d)) {
+  const pos = boxes.map((device) => devicePoint(doc, device));
+  const drops = boxes.map((device) => {
+    if (offWall(device)) {
       return { length: 0, bends: 0 };
     }
 
-    const p = dropPosition(doc, d);
+    const position = dropPosition(doc, device);
 
-    return { length: (doc.settings.ceiling - d.height + p.detour) / 100, bends: p.detour > 0 ? 3 : 1 };
+    return { length: (doc.settings.ceiling - device.height + position.detour) / 100, bends: position.detour > 0 ? 3 : 1 };
   });
-  const below = boxes.map((d) => reachableFromBelow(doc, d));
+  const below = boxes.map((device) => reachableFromBelow(doc, device));
   const list: Candidate[][] = boxes.map(() => []);
 
-  for (let i = 0; i < boxes.length; i += 1) {
-    for (let j = i + 1; j < boxes.length; j += 1) {
-      const [a, b] = [boxes[i], boxes[j]];
-      const plan = Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]) / 100;
+  for (let index = 0; index < boxes.length; index += 1) {
+    for (let other = index + 1; other < boxes.length; other += 1) {
+      const [device, otherDevice] = [boxes[index], boxes[other]];
+      const plan = Math.hypot(pos[index][0] - pos[other][0], pos[index][1] - pos[other][1]) / 100;
 
-      if (a.floor !== b.floor) {
-        const [low, high] = a.floor < b.floor ? [i, j] : [j, i];
+      if (device.floor !== otherDevice.floor) {
+        const [low, high] = device.floor < otherDevice.floor ? [index, other] : [other, index];
 
         if (boxes[high].floor - boxes[low].floor === 1 && below[high] && !inGround(boxes[low])) {
-          const e = { key: `${i}-${j}-r`, via: 'riser' as const, length: plan + drops[low].length + (doc.settings.slab + boxes[high].height) / 100, bends: drops[low].bends + 1 };
-          list[i].push({ ...e, to: j });
-          list[j].push({ ...e, to: i });
+          const edge = { key: `${index}-${other}-r`, via: 'riser' as const, length: plan + drops[low].length + (doc.settings.slab + boxes[high].height) / 100, bends: drops[low].bends + 1 };
+          list[index].push({ ...edge, to: other });
+          list[other].push({ ...edge, to: index });
         }
 
         continue;
@@ -312,26 +312,26 @@ function candidates(doc: HouseDoc, boxes: Device[]): Candidate[][] {
 
       const options: Omit<Candidate, 'to'>[] = [];
 
-      if (!inGround(a) && !inGround(b)) {
-        options.push({ key: `${i}-${j}-c`, via: 'ceiling', length: plan + drops[i].length + drops[j].length, bends: drops[i].bends + drops[j].bends });
-      } else if (below[i] && below[j]) {
-        options.push({ key: `${i}-${j}-f`, via: 'floor', length: plan + (a.height + b.height) / 100, bends: 2 });
+      if (!inGround(device) && !inGround(otherDevice)) {
+        options.push({ key: `${index}-${other}-c`, via: 'ceiling', length: plan + drops[index].length + drops[other].length, bends: drops[index].bends + drops[other].bends });
+      } else if (below[index] && below[other]) {
+        options.push({ key: `${index}-${other}-f`, via: 'floor', length: plan + (device.height + otherDevice.height) / 100, bends: 2 });
       }
 
-      if (!offWall(a) && !offWall(b) && a.wall === b.wall) {
-        const along = Math.abs(a.at - b.at);
-        const rise = Math.abs(a.height - b.height);
-        const level = rise <= 5 && along <= 250 && clearPath(doc, a.wall, a.at, b.at, a.height);
-        const stacked = along <= 15 && !doc.openings.some((o) => o.wall === a.wall && Math.abs(o.at - a.at) < o.width / 2 && top(o) > Math.min(a.height, b.height) && o.sill < Math.max(a.height, b.height));
+      if (!offWall(device) && !offWall(otherDevice) && device.wall === otherDevice.wall) {
+        const along = Math.abs(device.at - otherDevice.at);
+        const rise = Math.abs(device.height - otherDevice.height);
+        const level = rise <= 5 && along <= 250 && clearPath(doc, device.wall, device.at, otherDevice.at, device.height);
+        const stacked = along <= 15 && !doc.openings.some((opening) => opening.wall === device.wall && Math.abs(opening.at - device.at) < opening.width / 2 && top(opening) > Math.min(device.height, otherDevice.height) && opening.sill < Math.max(device.height, otherDevice.height));
 
         if (level || stacked) {
-          options.push({ key: `${i}-${j}-w`, via: 'wall', length: (along + rise) / 100, bends: 0 });
+          options.push({ key: `${index}-${other}-w`, via: 'wall', length: (along + rise) / 100, bends: 0 });
         }
       }
 
-      for (const o of options) {
-        list[i].push({ ...o, to: j });
-        list[j].push({ ...o, to: i });
+      for (const option of options) {
+        list[index].push({ ...option, to: other });
+        list[other].push({ ...option, to: index });
       }
     }
   }
@@ -350,63 +350,63 @@ interface Tree {
  */
 function route(doc: HouseDoc, boxes: Device[], circuits: Circuit[], terminals: Map<string, string[]>, parent: Map<string, string>): { conduits: Conduit[]; trees: Map<string, Tree> } {
   const graph = candidates(doc, boxes);
-  const index = new Map(boxes.map((b, k) => [b.id, k]));
+  const index = new Map(boxes.map((device, position) => [device.id, position]));
   /** Boxes that may only be entered from a chosen one. */
-  const only = boxes.map((b) => (parent.has(b.id) ? index.get(parent.get(b.id)!)! : -1));
+  const only = boxes.map((device) => (parent.has(device.id) ? index.get(parent.get(device.id)!)! : -1));
   const lanes = new Map<string, Conduit[]>();
   const conduits: Conduit[] = [];
   const trees = new Map<string, Tree>();
   const limit = Math.max(doc.settings.maxCircuitsPerConduit, 1);
-  const pass = boxes.map((b) => (b.kind === 'light' ? 0 : b.kind === 'appliance' ? 50 : 0.8));
+  const pass = boxes.map((device) => (device.kind === 'light' ? 0 : device.kind === 'appliance' ? 50 : 0.8));
 
-  for (const c of circuits) {
+  for (const circuit of circuits) {
     const tree: Tree = { up: new Map() };
-    trees.set(c.id, tree);
+    trees.set(circuit.id, tree);
     const reached = new Set([0]);
-    const pending = new Set(terminals.get(c.id)!.map((id) => index.get(id)!));
+    const pending = new Set(terminals.get(circuit.id)!.map((id) => index.get(id)!));
     pending.delete(0);
 
     while (pending.size > 0) {
       const cost = new Float64Array(boxes.length).fill(Infinity);
       const back = new Map<number, { from: number; edge: Candidate }>();
       const done = new Uint8Array(boxes.length);
-      reached.forEach((k) => {
-        cost[k] = 0;
+      reached.forEach((node) => {
+        cost[node] = 0;
       });
       let goal = -1;
 
       for (;;) {
-        let k = -1;
+        let node = -1;
 
-        for (let i = 0; i < boxes.length; i += 1) {
-          if (!done[i] && cost[i] < Infinity && (k < 0 || cost[i] < cost[k])) {
-            k = i;
+        for (let inner = 0; inner < boxes.length; inner += 1) {
+          if (!done[inner] && cost[inner] < Infinity && (node < 0 || cost[inner] < cost[node])) {
+            node = inner;
           }
         }
 
-        if (k < 0) {
+        if (node < 0) {
           break;
         }
 
-        done[k] = 1;
+        done[node] = 1;
 
-        if (pending.has(k)) {
-          goal = k;
+        if (pending.has(node)) {
+          goal = node;
           break;
         }
 
-        for (const e of graph[k]) {
-          if (reached.has(e.to) || (only[e.to] >= 0 && only[e.to] !== k)) {
+        for (const candidate of graph[node]) {
+          if (reached.has(candidate.to) || (only[candidate.to] >= 0 && only[candidate.to] !== node)) {
             continue;
           }
 
-          const open = lanes.get(e.key)?.some((l) => l.circuits.length < limit);
-          const price = open ? e.length * 0.3 : e.length * (e.via === 'wall' ? 1.6 : 1) + (e.via === 'riser' ? 2 : 1);
-          const total = cost[k] + price + (reached.has(k) ? 0 : pass[k]);
+          const open = lanes.get(candidate.key)?.some((conduit) => conduit.circuits.length < limit);
+          const price = open ? candidate.length * 0.3 : candidate.length * (candidate.via === 'wall' ? 1.6 : 1) + (candidate.via === 'riser' ? 2 : 1);
+          const total = cost[node] + price + (reached.has(node) ? 0 : pass[node]);
 
-          if (total < cost[e.to]) {
-            cost[e.to] = total;
-            back.set(e.to, { from: k, edge: e });
+          if (total < cost[candidate.to]) {
+            cost[candidate.to] = total;
+            back.set(candidate.to, { from: node, edge: candidate });
           }
         }
       }
@@ -415,23 +415,23 @@ function route(doc: HouseDoc, boxes: Device[], circuits: Circuit[], terminals: M
         break;
       }
 
-      for (let k = goal; !reached.has(k); ) {
-        const { from, edge } = back.get(k)!;
+      for (let node = goal; !reached.has(node); ) {
+        const { from, edge } = back.get(node)!;
         const lane = lanes.get(edge.key) ?? [];
         lanes.set(edge.key, lane);
-        let conduit = lane.find((l) => l.circuits.length < limit);
+        let conduit = lane.find((otherConduit) => otherConduit.circuits.length < limit);
 
         if (!conduit) {
-          conduit = { id: `EL${conduits.length + 1}`, a: boxes[from].id, b: boxes[k].id, via: edge.via, length: edge.length, bends: edge.bends, circuits: [], wires: [], cables: [], key: `${[boxes[from].id, boxes[k].id].sort().join('-')}:${edge.via}:${lane.length}`, dn: 20, suggested: 20, fill: 0, limit: 0.4, fits: true };
+          conduit = { id: `EL${conduits.length + 1}`, a: boxes[from].id, b: boxes[node].id, via: edge.via, length: edge.length, bends: edge.bends, circuits: [], wires: [], cables: [], key: `${[boxes[from].id, boxes[node].id].sort().join('-')}:${edge.via}:${lane.length}`, dn: 20, suggested: 20, fill: 0, limit: 0.4, fits: true };
           lane.push(conduit);
           conduits.push(conduit);
         }
 
-        conduit.circuits.push(c.id);
-        tree.up.set(k, { from, conduit });
-        reached.add(k);
-        pending.delete(k);
-        k = from;
+        conduit.circuits.push(circuit.id);
+        tree.up.set(node, { from, conduit });
+        reached.add(node);
+        pending.delete(node);
+        node = from;
       }
     }
   }
@@ -446,13 +446,13 @@ interface Net {
 }
 
 export function wiringNets(doc: HouseDoc, circuit: Circuit): Net[] {
-  const board = doc.devices.find((d) => d.kind === 'board')!.id;
+  const board = doc.devices.find((device) => device.kind === 'board')!.id;
 
-  const lit = (id: string): boolean => /light|sconce/.test(doc.devices.find((d) => d.id === id)?.kind ?? '');
+  const lit = (id: string): boolean => /light|sconce/.test(doc.devices.find((device) => device.id === id)?.kind ?? '');
 
-  const byId = new Map(doc.devices.map((d) => [d.id, d]));
+  const byId = new Map(doc.devices.map((device) => [device.id, device]));
   const has = (id: string, role: Carried): boolean => carries(doc.settings, byId.get(id)!, role);
-  const reach = (role: Carried): string[] => [board, ...circuit.devices.filter((id) => has(id, role)), ...(role === 'phase' ? [] : doc.devices.filter((d) => d.kind === 'switch' && circuit.devices.includes(d.controls[0]) && has(d.id, role)).map((d) => d.id))];
+  const reach = (role: Carried): string[] => [board, ...circuit.devices.filter((id) => has(id, role)), ...(role === 'phase' ? [] : doc.devices.filter((device) => device.kind === 'switch' && circuit.devices.includes(device.controls[0]) && has(device.id, role)).map((device) => device.id))];
   const rest: Net[] = [...(circuit.neutral ? [{ role: 'neutral' as const, points: reach('neutral'), count: 1 }] : []), ...(circuit.earth ? [{ role: 'earth' as const, points: reach('earth'), count: 1 }] : [])];
 
   if (!circuit.devices.some(lit)) {
@@ -464,7 +464,7 @@ export function wiringNets(doc: HouseDoc, circuit: Circuit): Net[] {
   const groups = new Map<string, { switches: string[]; lights: string[] }>();
 
   for (const light of circuit.devices.filter((id) => has(id, 'phase'))) {
-    const switches = doc.devices.filter((d) => lit(light) && d.kind === 'switch' && d.controls.includes(light)).map((d) => d.id);
+    const switches = doc.devices.filter((device) => lit(light) && device.kind === 'switch' && device.controls.includes(light)).map((device) => device.id);
 
     if (switches.length === 0) {
       live.add(light);
@@ -472,51 +472,51 @@ export function wiringNets(doc: HouseDoc, circuit: Circuit): Net[] {
     }
 
     const key = switches.join('+');
-    const g = groups.get(key) ?? { switches, lights: [] };
-    g.lights.push(light);
-    groups.set(key, g);
+    const group = groups.get(key) ?? { switches, lights: [] };
+    group.lights.push(light);
+    groups.set(key, group);
   }
 
-  for (const g of groups.values()) {
-    live.add(g.switches[0]);
+  for (const group of groups.values()) {
+    live.add(group.switches[0]);
 
-    for (let k = 1; k < g.switches.length; k += 1) {
-      nets.push({ role: 'traveler', points: [g.switches[k - 1], g.switches[k]], count: 2 });
+    for (let index = 1; index < group.switches.length; index += 1) {
+      nets.push({ role: 'traveler', points: [group.switches[index - 1], group.switches[index]], count: 2 });
     }
 
-    nets.push({ role: 'switched', points: [g.switches[g.switches.length - 1], ...g.lights], count: 1 });
+    nets.push({ role: 'switched', points: [group.switches[group.switches.length - 1], ...group.lights], count: 1 });
   }
 
   // The switch opens one phase only; any other goes straight to every point.
   return [{ role: 'phase', points: [...live], count: 1 }, ...(circuit.poles > 1 ? [{ role: 'phase' as const, points: reach('phase'), count: circuit.poles - 1 }] : []), ...rest, ...nets];
 }
 
-function switchesOf(doc: HouseDoc, c: Circuit): string[] {
-  return doc.devices.filter((d) => d.kind === 'switch' && d.controls.some((l) => c.devices.includes(l))).map((d) => d.id);
+function switchesOf(doc: HouseDoc, circuit: Circuit): string[] {
+  return doc.devices.filter((device) => device.kind === 'switch' && device.controls.some((control) => circuit.devices.includes(control))).map((device) => device.id);
 }
 
 export function designProject(house: HouseDoc): Project {
   const feeds = readFeeds(house);
   const doc = powered(house, feeds.dead);
-  const rooms = doc.floors.flatMap((_, floor) => detectRooms(onFloor(doc, floor)).map((r) => ({ ...r, floor, id: r.tag ? r.id : `${r.id}-${floor}` })));
-  const roomOf = new Map(house.devices.map((d) => {
-    const [x, y] = devicePoint(doc, d, 8);
+  const rooms = doc.floors.flatMap((_, floor) => detectRooms(onFloor(doc, floor)).map((room) => ({ ...room, floor, id: room.tag ? room.id : `${room.id}-${floor}` })));
+  const roomOf = new Map(house.devices.map((device) => {
+    const [x, y] = devicePoint(doc, device, 8);
 
-    return [d.id, rooms.find((r) => r.floor === d.floor && inside(r.polygon, x, y))] as const;
+    return [device.id, rooms.find((room) => room.floor === device.floor && inside(room.polygon, x, y))] as const;
   }));
   const loads = assignLoads(doc, roomOf);
   const circuits = divideCircuits(doc, roomOf, loads, feeds.host);
-  circuits.forEach((c) => {
-    c.earth = doc.devices.some((d) => (c.devices.includes(d.id) || (d.kind === 'switch' && c.devices.includes(d.controls[0]))) && carries(doc.settings, d, 'earth'));
+  circuits.forEach((circuit) => {
+    circuit.earth = doc.devices.some((device) => (circuit.devices.includes(device.id) || (device.kind === 'switch' && circuit.devices.includes(device.controls[0]))) && carries(doc.settings, device, 'earth'));
   });
-  const board = doc.devices.find((d) => d.kind === 'board');
+  const board = doc.devices.find((device) => device.kind === 'board');
   const checks: Check[] = [];
-  const project: Project = { rooms, roomOf, floorOf: new Map(house.devices.map((d) => [d.id, d.floor])), loads, dead: feeds.dead, lost: [], circuits, conduits: [], cuts: [], checks, materials: [], installed: circuits.reduce((s, c) => s + c.va, 0), demand: 0, mainBreaker: 0, mainSection: 10, phaseLoad: {}, debris: 0 };
+  const project: Project = { rooms, roomOf, floorOf: new Map(house.devices.map((device) => [device.id, device.floor])), loads, dead: feeds.dead, lost: [], circuits, conduits: [], cuts: [], checks, materials: [], installed: circuits.reduce((total, circuit) => total + circuit.va, 0), demand: 0, mainBreaker: 0, mainSection: 10, phaseLoad: {}, debris: 0 };
   checkRooms(doc, project);
   checkFeeds(house, project, feeds);
 
   if (!board) {
-    project.lost = doc.devices.map((d) => d.id);
+    project.lost = doc.devices.map((device) => device.id);
 
     if (doc.devices.length > 0) {
       checks.unshift({ level: 'error', text: tr('The distribution panel is missing. Without it there is no route and no sizing.') });
@@ -525,15 +525,15 @@ export function designProject(house: HouseDoc): Project {
     return project;
   }
 
-  const boxes = [board, ...doc.devices.filter((d) => d.kind !== 'board')];
-  const index = new Map(boxes.map((b, k) => [b.id, k]));
-  const terminals = new Map(circuits.map((c) => [c.id, [...c.devices, ...switchesOf(doc, c)]]));
+  const boxes = [board, ...doc.devices.filter((device) => device.kind !== 'board')];
+  const index = new Map(boxes.map((device, position) => [device.id, position]));
+  const terminals = new Map(circuits.map((circuit) => [circuit.id, [...circuit.devices, ...switchesOf(doc, circuit)]]));
   const { conduits, trees } = route(doc, boxes, circuits, terminals, feeds.parent);
   project.conduits = conduits;
   balance(doc, project);
 
-  for (const c of circuits) {
-    const lost = terminals.get(c.id)!.filter((id) => id !== board.id && !trees.get(c.id)!.up.has(index.get(id)!));
+  for (const circuit of circuits) {
+    const lost = terminals.get(circuit.id)!.filter((id) => id !== board.id && !trees.get(circuit.id)!.up.has(index.get(id)!));
 
     project.lost.push(...lost);
     const hard = lost.find((id) => feeds.parent.has(id));
@@ -541,23 +541,23 @@ export function designProject(house: HouseDoc): Project {
     if (hard) {
       checks.push({ level: 'error', text: tr('{0}: it can\'t be fed straight from {1}. Choose another point or go back to Automatic.', hard, feeds.parent.get(hard)), target: hard });
     } else if (lost.length > 0) {
-      checks.push({ level: 'error', text: tr('Circuit {0} ({1}): there is no way to take the conduit to {2}. Put a switch or an outlet on a wall of that floor, away from doors.', c.id, c.name, lost.join(', ')), target: lost[0] });
+      checks.push({ level: 'error', text: tr('Circuit {0} ({1}): there is no way to take the conduit to {2}. Put a switch or an outlet on a wall of that floor, away from doors.', circuit.id, circuit.name, lost.join(', ')), target: lost[0] });
     }
 
-    sizeOne(doc, c, trees.get(c.id)!, index, loads);
+    sizeOne(doc, circuit, trees.get(circuit.id)!, index, loads);
 
-    c.faults.forEach((f) => checks.push({ level: 'error', text: tr('Circuit {0} ({1}): {2}.', c.id, c.name, f), target: c.devices[0] }));
+    circuit.faults.forEach((fault) => checks.push({ level: 'error', text: tr('Circuit {0} ({1}): {2}.', circuit.id, circuit.name, fault), target: circuit.devices[0] }));
 
-    if (!c.sizing) {
-      checks.push({ level: 'error', text: tr('Circuit {0} ({1}): no section up to 50 mm² is enough.', c.id, c.name), target: c.devices[0] });
+    if (!circuit.sizing) {
+      checks.push({ level: 'error', text: tr('Circuit {0} ({1}): no section up to 50 mm² is enough.', circuit.id, circuit.name), target: circuit.devices[0] });
     }
 
-    if (c.poles > voltages(doc.settings).phases) {
-      checks.push({ level: 'error', text: tr('{0}: needs {1} phases and the supply has {2}.', c.name, c.poles, voltages(doc.settings).phases), target: c.devices[0] });
+    if (circuit.poles > voltages(doc.settings).phases) {
+      checks.push({ level: 'error', text: tr('{0}: needs {1} phases and the supply has {2}.', circuit.name, circuit.poles, voltages(doc.settings).phases), target: circuit.devices[0] });
     }
 
-    if (c.kind === 'dedicated' && c.poles === 1 && c.volts === 127 && c.va > 3000) {
-      checks.push({ level: 'warning', text: tr('{0}: {1} W at 127 V needs thick cable. Prefer 220 V.', c.name, c.va), target: c.devices[0] });
+    if (circuit.kind === 'dedicated' && circuit.poles === 1 && circuit.volts === 127 && circuit.va > 3000) {
+      checks.push({ level: 'warning', text: tr('{0}: {1} W at 127 V needs thick cable. Prefer 220 V.', circuit.name, circuit.va), target: circuit.devices[0] });
     }
   }
 
@@ -565,20 +565,20 @@ export function designProject(house: HouseDoc): Project {
   cutWalls(doc, project);
   mainSupply(doc, project);
 
-  for (const e of conduits) {
-    if (!e.fits) {
-      checks.push({ level: 'error', text: tr('Conduit {0}: {1}% full at DN {2}, the limit is {3}%. {4}', e.id, Math.round(e.fill * 100), e.dn, Math.round(e.limit * 100), e.dn < e.suggested ? tr('Use DN {0}.', e.suggested) : tr('Split the circuits.')), ref: '6.2.11.1.6', target: e.a });
+  for (const conduit of conduits) {
+    if (!conduit.fits) {
+      checks.push({ level: 'error', text: tr('Conduit {0}: {1}% full at DN {2}, the limit is {3}%. {4}', conduit.id, Math.round(conduit.fill * 100), conduit.dn, Math.round(conduit.limit * 100), conduit.dn < conduit.suggested ? tr('Use DN {0}.', conduit.suggested) : tr('Split the circuits.')), ref: '6.2.11.1.6', target: conduit.a });
     }
 
-    if (e.length > maxPull(e.bends)) {
-      checks.push({ level: 'warning', text: tr('Conduit {0} ({1} to {2}): {3} m with {4} bends. The limit is {5} m; add a pull box.', e.id, e.a, e.b, localMark(e.length.toFixed(1)), e.bends, maxPull(e.bends)), ref: '6.2.11.1.6', target: e.a });
+    if (conduit.length > maxPull(conduit.bends)) {
+      checks.push({ level: 'warning', text: tr('Conduit {0} ({1} to {2}): {3} m with {4} bends. The limit is {5} m; add a pull box.', conduit.id, conduit.a, conduit.b, localMark(conduit.length.toFixed(1)), conduit.bends, maxPull(conduit.bends)), ref: '6.2.11.1.6', target: conduit.a });
     }
   }
 
-  const under = conduits.filter((e) => e.via === 'floor');
+  const under = conduits.filter((conduit) => conduit.via === 'floor');
 
   if (under.length > 0) {
-    checks.push({ level: 'warning', text: tr('{0} {1} through the floor ({2}). Lay the conduit before the screed or expect to break the floor.', under.length, under.length === 1 ? tr('run goes') : tr('runs go'), under.map((e) => e.id).join(', ')), target: under[0].id });
+    checks.push({ level: 'warning', text: tr('{0} {1} through the floor ({2}). Lay the conduit before the screed or expect to break the floor.', under.length, under.length === 1 ? tr('run goes') : tr('runs go'), under.map((conduit) => conduit.id).join(', ')), target: under[0].id });
   }
 
   project.materials = listMaterials(doc, project);
@@ -586,113 +586,113 @@ export function designProject(house: HouseDoc): Project {
   return project;
 }
 
-function checkRooms(doc: HouseDoc, p: Project): void {
-  for (const room of p.rooms) {
-    const r = doc.floors.length > 1 ? { ...room, name: `${room.name}, ${doc.floors[room.floor]}` } : room;
-    const here = doc.devices.filter((d) => p.roomOf.get(d.id) === room);
+function checkRooms(doc: HouseDoc, project: Project): void {
+  for (const room of project.rooms) {
+    const otherRoom = doc.floors.length > 1 ? { ...room, name: `${room.name}, ${doc.floors[room.floor]}` } : room;
+    const here = doc.devices.filter((device) => project.roomOf.get(device.id) === room);
 
-    if (!r.tag) {
-      p.checks.push({ level: 'warning', text: tr('Room of {0} m² without a name and use. The load estimate depends on it.', localMark(r.area.toFixed(1))), target: r.id });
+    if (!otherRoom.tag) {
+      project.checks.push({ level: 'warning', text: tr('Room of {0} m² without a name and use. The load estimate depends on it.', localMark(otherRoom.area.toFixed(1))), target: otherRoom.id });
       continue;
     }
 
-    if (!here.some((d) => d.kind === 'light') && r.use !== 'outdoor') {
-      p.checks.push({ level: 'error', text: tr('{0}: no light point on the ceiling.', r.name), ref: '9.5.2.1.1', target: r.id });
+    if (!here.some((device) => device.kind === 'light') && otherRoom.use !== 'outdoor') {
+      project.checks.push({ level: 'error', text: tr('{0}: no light point on the ceiling.', otherRoom.name), ref: '9.5.2.1.1', target: otherRoom.id });
     }
 
-    const wanted = minimumOutlets(r.use, r.area, r.perimeter);
-    const has = here.filter((d) => d.kind === 'outlet').length;
+    const wanted = minimumOutlets(otherRoom.use, otherRoom.area, otherRoom.perimeter);
+    const has = here.filter((device) => device.kind === 'outlet').length;
 
     if (has < wanted) {
-      p.checks.push({ level: 'error', text: tr('{0}: has {1} {2}, the minimum is {3}.', r.name, has, has === 1 ? tr('outlet') : tr('outlets'), wanted), ref: '9.5.2.2.1', target: r.id });
+      project.checks.push({ level: 'error', text: tr('{0}: has {1} {2}, the minimum is {3}.', otherRoom.name, has, has === 1 ? tr('outlet') : tr('outlets'), wanted), ref: '9.5.2.2.1', target: otherRoom.id });
     }
 
-    if (r.use === 'bathroom' && !here.some((d) => d.kind === 'appliance')) {
-      p.checks.push({ level: 'warning', text: tr('{0}: no electric shower in the project. Make sure the water is heated some other way.', r.name), target: r.id });
+    if (otherRoom.use === 'bathroom' && !here.some((device) => device.kind === 'appliance')) {
+      project.checks.push({ level: 'warning', text: tr('{0}: no electric shower in the project. Make sure the water is heated some other way.', otherRoom.name), target: otherRoom.id });
     }
   }
 
-  for (const d of doc.devices) {
-    if ((d.kind === 'light' || d.kind === 'sconce') && !doc.devices.some((s) => s.kind === 'switch' && s.controls.includes(d.id))) {
-      p.checks.push({ level: 'error', text: tr('{0}: light without a switch.', d.id), ref: '9.5.2.1.1', target: d.id });
+  for (const otherDevice of doc.devices) {
+    if ((otherDevice.kind === 'light' || otherDevice.kind === 'sconce') && !doc.devices.some((device) => device.kind === 'switch' && device.controls.includes(otherDevice.id))) {
+      project.checks.push({ level: 'error', text: tr('{0}: light without a switch.', otherDevice.id), ref: '9.5.2.1.1', target: otherDevice.id });
     }
 
-    if (d.kind === 'switch' && !d.controls.some((c) => doc.devices.some((l) => l.id === c))) {
-      p.checks.push({ level: 'warning', text: tr('{0}: switch that controls nothing.', d.id), target: d.id });
+    if (otherDevice.kind === 'switch' && !otherDevice.controls.some((control) => doc.devices.some((device) => device.id === control))) {
+      project.checks.push({ level: 'warning', text: tr('{0}: switch that controls nothing.', otherDevice.id), target: otherDevice.id });
     }
 
-    const o = offWall(d) ? undefined : doc.openings.find((q) => q.wall === d.wall && Math.abs(q.at - d.at) < q.width / 2 && d.height > q.sill && d.height < top(q));
+    const otherOpening = offWall(otherDevice) ? undefined : doc.openings.find((opening) => opening.wall === otherDevice.wall && Math.abs(opening.at - otherDevice.at) < opening.width / 2 && otherDevice.height > opening.sill && otherDevice.height < top(opening));
 
-    if (o) {
-      p.checks.push({ level: 'error', text: tr('{0} is inside a {1}.', d.id, o.kind === 'window' ? tr('window') : tr('door')), target: d.id });
+    if (otherOpening) {
+      project.checks.push({ level: 'error', text: tr('{0} is inside a {1}.', otherDevice.id, otherOpening.kind === 'window' ? tr('window') : tr('door')), target: otherDevice.id });
     }
   }
 }
 
-function checkFeeds(doc: HouseDoc, p: Project, feeds: Feeds): void {
-  const byId = new Map(doc.devices.map((d) => [d.id, d]));
+function checkFeeds(doc: HouseDoc, project: Project, feeds: Feeds): void {
+  const byId = new Map(doc.devices.map((device) => [device.id, device]));
 
   for (const [id, why] of feeds.dead) {
-    p.checks.push(byId.get(id)!.feed === 'off' ? { level: 'warning', text: tr('{0}: not connected. It is left out of the calculation and of the material list.', id), target: id } : { level: 'error', text: tr('{0}: no power, {1}.', id, why), target: id });
+    project.checks.push(byId.get(id)!.feed === 'off' ? { level: 'warning', text: tr('{0}: not connected. It is left out of the calculation and of the material list.', id), target: id } : { level: 'error', text: tr('{0}: no power, {1}.', id, why), target: id });
   }
 
-  for (const d of doc.devices.filter((q) => inGround(q) && !feeds.dead.has(q.id))) {
-    const use = p.roomOf.get(d.id)?.use;
+  for (const otherDevice of doc.devices.filter((device) => inGround(device) && !feeds.dead.has(device.id))) {
+    const use = project.roomOf.get(otherDevice.id)?.use;
 
     if (use && needsResidual(use)) {
-      p.checks.push({ level: 'warning', text: tr('{0}: floor outlet in a place that gets wet. Use a box with a sealed cover or move it up to the wall.', d.id), target: d.id });
+      project.checks.push({ level: 'warning', text: tr('{0}: floor outlet in a place that gets wet. Use a box with a sealed cover or move it up to the wall.', otherDevice.id), target: otherDevice.id });
     }
   }
 
   const bare: string[] = [];
 
-  for (const c of p.circuits) {
-    for (const d of c.devices.map((id) => byId.get(id)!)) {
-      if (!carries(doc.settings, d, 'phase')) {
-        p.checks.push({ level: 'error', text: tr('{0}: no phase, it doesn\'t work.', d.name || d.id), target: d.id });
+  for (const circuit of project.circuits) {
+    for (const device of circuit.devices.map((id) => byId.get(id)!)) {
+      if (!carries(doc.settings, device, 'phase')) {
+        project.checks.push({ level: 'error', text: tr('{0}: no phase, it doesn\'t work.', device.name || device.id), target: device.id });
       }
 
-      if (c.neutral && !carries(doc.settings, d, 'neutral')) {
-        p.checks.push({ level: 'error', text: tr('{0}: no neutral, it doesn\'t work.', d.name || d.id), target: d.id });
+      if (circuit.neutral && !carries(doc.settings, device, 'neutral')) {
+        project.checks.push({ level: 'error', text: tr('{0}: no neutral, it doesn\'t work.', device.name || device.id), target: device.id });
       }
 
-      if (!carries(doc.settings, d, 'earth')) {
-        if (d.wires?.earth === false || (d.kind === 'appliance' && d.link !== 'auto')) {
-          p.checks.push({ level: 'error', text: tr('{0}: connection without ground. The standard asks for the protective conductor at every point.', d.name || d.id), target: d.id });
+      if (!carries(doc.settings, device, 'earth')) {
+        if (device.wires?.earth === false || (device.kind === 'appliance' && device.link !== 'auto')) {
+          project.checks.push({ level: 'error', text: tr('{0}: connection without ground. The standard asks for the protective conductor at every point.', device.name || device.id), target: device.id });
         } else {
-          bare.push(d.id);
+          bare.push(device.id);
         }
       }
     }
 
-    for (const id of c.spliced) {
-      const d = byId.get(id)!;
+    for (const id of circuit.spliced) {
+      const device = byId.get(id)!;
       const add = (level: Check['level'], text: string, ref?: string): void => {
-        p.checks.push({ level, text: tr('{0}, connected to circuit {1}: {2}', d.name || id, c.id, text), ref, target: id });
+        project.checks.push({ level, text: tr('{0}, connected to circuit {1}: {2}', device.name || id, circuit.id, text), ref, target: id });
       };
-      const wanted = connectionOf(doc.settings, d.kind === 'appliance' ? d : undefined);
-      const use = p.roomOf.get(id)?.use;
-      const light = d.kind === 'light' || d.kind === 'sconce';
+      const wanted = connectionOf(doc.settings, device.kind === 'appliance' ? device : undefined);
+      const use = project.roomOf.get(id)?.use;
+      const light = device.kind === 'light' || device.kind === 'sconce';
 
-      if (c.given[id] > wanted.volts * 1.2) {
-        add('error', tr('gets {0} V and is made for {1} V. {2}.', c.given[id], wanted.volts, d.kind === 'outlet' ? tr('Whatever is plugged in there burns') : tr('It burns')));
-      } else if (c.given[id] < wanted.volts * 0.8) {
-        add('error', tr('gets {0} V and is made for {1} V. It works weakly or doesn\'t turn on.', c.given[id], wanted.volts));
+      if (circuit.given[id] > wanted.volts * 1.2) {
+        add('error', tr('gets {0} V and is made for {1} V. {2}.', circuit.given[id], wanted.volts, device.kind === 'outlet' ? tr('Whatever is plugged in there burns') : tr('It burns')));
+      } else if (circuit.given[id] < wanted.volts * 0.8) {
+        add('error', tr('gets {0} V and is made for {1} V. It works weakly or doesn\'t turn on.', circuit.given[id], wanted.volts));
       }
 
-      if (wanted.poles === 3 && c.poles < 3) {
+      if (wanted.poles === 3 && circuit.poles < 3) {
         add('error', tr('needs three phases and the circuit doesn\'t have them.'));
       }
 
-      if (d.kind === 'appliance' && d.watts / wanted.volts / (wanted.poles === 3 ? Math.sqrt(3) : 1) > 10) {
+      if (device.kind === 'appliance' && device.watts / wanted.volts / (wanted.poles === 3 ? Math.sqrt(3) : 1) > 10) {
         add('error', tr('equipment above 10 A needs a circuit of its own.'), '9.5.3.1');
-      } else if (d.kind === 'outlet' && use && isWet(use) && c.kind !== 'wet') {
+      } else if (device.kind === 'outlet' && use && isWet(use) && circuit.kind !== 'wet') {
         add('warning', tr('an outlet in a kitchen, laundry or similar must have a circuit apart from the others.'), '9.5.3.2');
-      } else if (light !== (c.kind === 'lighting')) {
+      } else if (light !== (circuit.kind === 'lighting')) {
         add('warning', tr('lights and outlets on the same circuit. The standard only accepts it in limited cases.'), '9.5.3.3');
       }
 
-      if (!c.residual && (use ? needsResidual(use) && !(light && use !== 'bathroom') : true)) {
+      if (!circuit.residual && (use ? needsResidual(use) && !(light && use !== 'bathroom') : true)) {
         add('error', tr('loses the RCD protection, which is mandatory in this place.'), '5.1.3.2');
       }
     }
@@ -700,29 +700,29 @@ function checkFeeds(doc: HouseDoc, p: Project, feeds: Feeds): void {
 
   // The rule of the house is one choice, so it is one line and not one for each point.
   if (bare.length > 0) {
-    p.checks.push({ level: 'error', text: tr('{0} {1} without ground, by the rule chosen for the house. The standard asks for the protective conductor at every point.', bare.length, bare.length === 1 ? tr('point') : tr('points')) });
+    project.checks.push({ level: 'error', text: tr('{0} {1} without ground, by the rule chosen for the house. The standard asks for the protective conductor at every point.', bare.length, bare.length === 1 ? tr('point') : tr('points')) });
   }
 }
 
-function balance(doc: HouseDoc, p: Project): void {
+function balance(doc: HouseDoc, project: Project): void {
   const names = ['A', 'B', 'C'].slice(0, voltages(doc.settings).phases);
-  const load: Record<string, number> = Object.fromEntries(names.map((n) => [n, 0]));
+  const load: Record<string, number> = Object.fromEntries(names.map((name) => [name, 0]));
 
-  for (const c of [...p.circuits].sort((a, b) => b.va - a.va)) {
-    const order = [...names].sort((a, b) => load[a] - load[b] || natural(a, b));
-    const used = order.slice(0, c.poles).sort();
-    used.forEach((n) => {
-      load[n] += c.va / used.length;
+  for (const circuit of [...project.circuits].sort((left, right) => right.va - left.va)) {
+    const order = [...names].sort((left, right) => load[left] - load[right] || natural(left, right));
+    const used = order.slice(0, circuit.poles).sort();
+    used.forEach((node) => {
+      load[node] += circuit.va / used.length;
     });
-    c.phases = used.join('');
+    circuit.phases = used.join('');
   }
 
-  p.phaseLoad = load;
+  project.phaseLoad = load;
 }
 
-function sizeOne(doc: HouseDoc, c: Circuit, tree: Tree, index: Map<string, number>, loads: Map<string, number>): void {
-  const path = (k: number): number[] => {
-    const list = [k];
+function sizeOne(doc: HouseDoc, circuit: Circuit, tree: Tree, index: Map<string, number>, loads: Map<string, number>): void {
+  const path = (node: number): number[] => {
+    const list = [node];
 
     while (tree.up.has(list[list.length - 1])) {
       list.push(tree.up.get(list[list.length - 1])!.from);
@@ -730,205 +730,205 @@ function sizeOne(doc: HouseDoc, c: Circuit, tree: Tree, index: Map<string, numbe
 
     return list;
   };
-  const metres = (nodes: number[]): number => nodes.reduce((s, k) => s + (tree.up.get(k)?.conduit.length ?? 0), 0);
+  const metres = (nodes: number[]): number => nodes.reduce((total, node) => total + (tree.up.get(node)?.conduit.length ?? 0), 0);
   const amps = (id: string): number => {
-    const three = c.poles === 3 && (!(id in c.given) || connectionOf(doc.settings, doc.devices.find((d) => d.id === id)).poles === 3);
+    const three = circuit.poles === 3 && (!(id in circuit.given) || connectionOf(doc.settings, doc.devices.find((device) => device.id === id)).poles === 3);
 
-    return loads.get(id)! / (c.given[id] ?? c.volts) / (three ? Math.sqrt(3) : 1);
+    return loads.get(id)! / (circuit.given[id] ?? circuit.volts) / (three ? Math.sqrt(3) : 1);
   };
-  const { worst, length } = farthest(c.devices);
-  c.length = length;
+  const { worst, length } = farthest(circuit.devices);
+  circuit.length = length;
 
   for (const { conduit } of tree.up.values()) {
-    c.grouped = Math.max(c.grouped, conduit.circuits.length);
+    circuit.grouped = Math.max(circuit.grouped, conduit.circuits.length);
   }
 
-  const lit = c.kind === 'lighting';
-  const caseOf = (va: number, ampMetres: number, light: boolean): LoadCase => ({ va, volts: c.volts, minSection: light ? 1.5 : 2.5, minBreaker: light ? 10 : 16, temperature: doc.settings.temperature, grouped: c.grouped, ampMetres, threePhase: c.poles === 3, sheathed: c.sheathed });
-  let load = caseOf(c.va, worst, lit);
-  c.suggested = sizeCircuit(load);
-  c.sizing = c.suggested;
-  const mine = doc.overrides.circuits[c.key];
+  const lit = circuit.kind === 'lighting';
+  const caseOf = (va: number, ampMetres: number, light: boolean): LoadCase => ({ va, volts: circuit.volts, minSection: light ? 1.5 : 2.5, minBreaker: light ? 10 : 16, temperature: doc.settings.temperature, grouped: circuit.grouped, ampMetres, threePhase: circuit.poles === 3, sheathed: circuit.sheathed });
+  let load = caseOf(circuit.va, worst, lit);
+  circuit.suggested = sizeCircuit(load);
+  circuit.sizing = circuit.suggested;
+  const mine = doc.overrides.circuits[circuit.key];
 
-  if (c.spliced.length > 0) {
+  if (circuit.spliced.length > 0) {
     // Nobody changes the cable to hang one more thing on it: cable and breaker stay the ones chosen without it.
-    const before = c.devices.filter((id) => !c.spliced.includes(id));
-    const pull = c.devices.reduce((s, id) => s + amps(id), 0) * c.volts * (c.poles === 3 ? Math.sqrt(3) : 1);
-    c.suggested = sizeCircuit(caseOf(before.reduce((s, id) => s + loads.get(id)!, 0), farthest(before).worst, lit));
-    load = caseOf(pull, worst, lit && c.spliced.every((id) => /light|sconce/.test(doc.devices.find((d) => d.id === id)!.kind)));
+    const before = circuit.devices.filter((id) => !circuit.spliced.includes(id));
+    const pull = circuit.devices.reduce((total, id) => total + amps(id), 0) * circuit.volts * (circuit.poles === 3 ? Math.sqrt(3) : 1);
+    circuit.suggested = sizeCircuit(caseOf(before.reduce((total, id) => total + loads.get(id)!, 0), farthest(before).worst, lit));
+    load = caseOf(pull, worst, lit && circuit.spliced.every((id) => /light|sconce/.test(doc.devices.find((device) => device.id === id)!.kind)));
   }
 
-  c.needed = sizeCircuit(load);
+  circuit.needed = sizeCircuit(load);
 
-  if (mine || c.spliced.length > 0) {
-    const chosen = judge(load, (mine?.section ?? c.suggested?.section ?? 50) as Section, mine?.breaker ?? c.suggested?.breaker ?? BREAKERS[BREAKERS.length - 1]);
-    c.sizing = chosen.sizing;
-    c.faults = chosen.faults;
+  if (mine || circuit.spliced.length > 0) {
+    const chosen = judge(load, (mine?.section ?? circuit.suggested?.section ?? 50) as Section, mine?.breaker ?? circuit.suggested?.breaker ?? BREAKERS[BREAKERS.length - 1]);
+    circuit.sizing = chosen.sizing;
+    circuit.faults = chosen.faults;
 
-    if (c.needed && c.spliced.length > 0 && c.faults.length > 0) {
-      c.faults.push(tr('with everything connected to it, it would need {0} mm² cable and a {1} A breaker', localMark(c.needed.section), c.needed.breaker));
+    if (circuit.needed && circuit.spliced.length > 0 && circuit.faults.length > 0) {
+      circuit.faults.push(tr('with everything connected to it, it would need {0} mm² cable and a {1} A breaker', localMark(circuit.needed.section), circuit.needed.breaker));
     }
   }
 
   function farthest(ids: string[]): { worst: number; length: number } {
     const flow = new Map<number, number>();
-    let worst = 0;
+    let largest = 0;
     let longest = 0;
 
     for (const id of ids) {
-      path(index.get(id)!).forEach((k) => flow.set(k, (flow.get(k) ?? 0) + amps(id)));
+      path(index.get(id)!).forEach((node) => flow.set(node, (flow.get(node) ?? 0) + amps(id)));
     }
 
     for (const id of ids) {
       const own = path(index.get(id)!);
-      let ampMetres = own.reduce((s, k) => s + (tree.up.get(k)?.conduit.length ?? 0) * flow.get(k)!, 0);
-      let length = metres(own);
+      let ampMetres = own.reduce((total, node) => total + (tree.up.get(node)?.conduit.length ?? 0) * flow.get(node)!, 0);
+      let reach = metres(own);
 
       // The phase also goes down to the switch and comes back.
-      for (const s of doc.devices.filter((d) => d.kind === 'switch' && d.controls.includes(id))) {
-        const spur = path(index.get(s.id)!).filter((k) => !own.includes(k));
+      for (const otherDevice of doc.devices.filter((device) => device.kind === 'switch' && device.controls.includes(id))) {
+        const spur = path(index.get(otherDevice.id)!).filter((node) => !own.includes(node));
         ampMetres += metres(spur) * amps(id);
-        length += metres(spur);
+        reach += metres(spur);
       }
 
-      worst = Math.max(worst, ampMetres);
-      longest = Math.max(longest, length);
+      largest = Math.max(largest, ampMetres);
+      longest = Math.max(longest, reach);
     }
 
-    return { worst, length: longest };
+    return { worst: largest, length: longest };
   }
 }
 
 /** A conductor runs through a conduit when there are points of its net on both sides of it. */
 function placeWires(doc: HouseDoc, circuits: Circuit[], conduits: Conduit[], trees: Map<string, Tree>, index: Map<string, number>): void {
-  for (const c of circuits) {
-    const tree = trees.get(c.id)!;
-    const section = c.sizing?.section ?? 2.5;
+  for (const circuit of circuits) {
+    const tree = trees.get(circuit.id)!;
+    const section = circuit.sizing?.section ?? 2.5;
 
-    for (const net of wiringNets(doc, c)) {
-      const points = [...new Set(net.points)].map((id) => index.get(id)!).filter((k) => k === 0 || tree.up.has(k));
+    for (const net of wiringNets(doc, circuit)) {
+      const points = [...new Set(net.points)].map((id) => index.get(id)!).filter((node) => node === 0 || tree.up.has(node));
       const below = new Map<number, number>();
 
       for (const start of points) {
-        for (let k = start; tree.up.has(k); k = tree.up.get(k)!.from) {
-          below.set(k, (below.get(k) ?? 0) + 1);
+        for (let node = start; tree.up.has(node); node = tree.up.get(node)!.from) {
+          below.set(node, (below.get(node) ?? 0) + 1);
         }
       }
 
-      below.forEach((count, k) => {
+      below.forEach((count, position) => {
         if (count < points.length) {
-          const wires = tree.up.get(k)!.conduit.wires;
+          const wires = tree.up.get(position)!.conduit.wires;
           const size = net.role === 'earth' ? earthSection(section) : section;
-          const same = wires.find((w) => w.circuit === c.id && w.role === net.role);
+          const same = wires.find((run) => run.circuit === circuit.id && run.role === net.role);
 
           if (same) {
             same.count += net.count;
           } else {
-            wires.push({ circuit: c.id, role: net.role, count: net.count, section: size });
+            wires.push({ circuit: circuit.id, role: net.role, count: net.count, section: size });
           }
         }
       });
     }
   }
 
-  const sheathed = new Set(circuits.filter((c) => c.sheathed).map((c) => c.id));
+  const sheathed = new Set(circuits.filter((circuit) => circuit.sheathed).map((circuit) => circuit.id));
 
-  for (const e of conduits) {
-    e.cables = e.circuits.filter((c) => sheathed.has(c)).map((circuit) => {
-      const own = e.wires.filter((w) => w.circuit === circuit);
+  for (const conduit of conduits) {
+    conduit.cables = conduit.circuits.filter((circuit) => sheathed.has(circuit)).map((circuit) => {
+      const own = conduit.wires.filter((run) => run.circuit === circuit);
 
-      return { circuit, cores: own.reduce((s, w) => s + w.count, 0), section: own.find((w) => w.role === 'phase')?.section ?? 2.5 };
-    }).filter((c) => c.cores > 0);
-    const diameters = [...e.cables.map((c) => cableDiameter(c.section, c.cores)), ...e.wires.filter((w) => !sheathed.has(w.circuit)).flatMap((w) => new Array<number>(w.count).fill(WIRE_DIAMETER[w.section]))];
+      return { circuit, cores: own.reduce((total, run) => total + run.count, 0), section: own.find((run) => run.role === 'phase')?.section ?? 2.5 };
+    }).filter((cable) => cable.cores > 0);
+    const diameters = [...conduit.cables.map((cable) => cableDiameter(cable.section, cable.cores)), ...conduit.wires.filter((run) => !sheathed.has(run.circuit)).flatMap((run) => new Array<number>(run.count).fill(WIRE_DIAMETER[run.section]))];
     const size = conduitFor(diameters);
-    e.suggested = size.dn;
-    e.dn = doc.overrides.conduits[e.key] ?? size.dn;
-    e.fill = fillOf(diameters, e.dn);
-    e.limit = maxFill(diameters.length);
-    e.fits = e.fill <= e.limit + 1e-9;
+    conduit.suggested = size.dn;
+    conduit.dn = doc.overrides.conduits[conduit.key] ?? size.dn;
+    conduit.fill = fillOf(diameters, conduit.dn);
+    conduit.limit = maxFill(diameters.length);
+    conduit.fits = conduit.fill <= conduit.limit + 1e-9;
   }
 }
 
-function cutWalls(doc: HouseDoc, p: Project): void {
-  const walls = new Map(doc.walls.map((w) => [w.id, w]));
+function cutWalls(doc: HouseDoc, project: Project): void {
+  const walls = new Map(doc.walls.map((wall) => [wall.id, wall]));
   const add = (wall: Wall, cut: Omit<Cut, 'wall' | 'structural'>): void => {
-    p.cuts.push({ ...cut, wall: wall.id, structural: wall.structural });
+    project.cuts.push({ ...cut, wall: wall.id, structural: wall.structural });
   };
 
-  for (const d of doc.devices) {
-    const wall = walls.get(d.wall);
+  for (const otherDevice of doc.devices) {
+    const wall = walls.get(otherDevice.wall);
 
-    if (offWall(d) || !wall) {
+    if (offWall(otherDevice) || !wall) {
       continue;
     }
 
-    const mine = p.conduits.filter((e) => e.a === d.id || e.b === d.id);
-    const fromBelow = (e: Conduit): boolean => e.via === 'riser' && doc.devices.find((q) => q.id === (e.a === d.id ? e.b : e.a))!.floor < d.floor;
-    const up = mine.filter((e) => e.via === 'ceiling' || (e.via === 'riser' && !fromBelow(e)));
-    const down = mine.filter((e) => e.via === 'floor' || fromBelow(e));
+    const mine = project.conduits.filter((conduit) => conduit.a === otherDevice.id || conduit.b === otherDevice.id);
+    const fromBelow = (conduit: Conduit): boolean => conduit.via === 'riser' && doc.devices.find((device) => device.id === (conduit.a === otherDevice.id ? conduit.b : conduit.a))!.floor < otherDevice.floor;
+    const up = mine.filter((conduit) => conduit.via === 'ceiling' || (conduit.via === 'riser' && !fromBelow(conduit)));
+    const down = mine.filter((conduit) => conduit.via === 'floor' || fromBelow(conduit));
 
     if (down.length > 0) {
-      const width = down.reduce((s, e) => s + e.dn / 10 + 1, 1);
-      add(wall, { kind: 'vertical', from: d.at - width / 2, to: d.at + width / 2, low: 0, high: d.height, width, depth: Math.max(...down.map((e) => e.dn)) / 10 + 1.5, side: d.side, device: d.id });
+      const width = down.reduce((total, conduit) => total + conduit.dn / 10 + 1, 1);
+      add(wall, { kind: 'vertical', from: otherDevice.at - width / 2, to: otherDevice.at + width / 2, low: 0, high: otherDevice.height, width, depth: Math.max(...down.map((conduit) => conduit.dn)) / 10 + 1.5, side: otherDevice.side, device: otherDevice.id });
     }
 
     if (up.length > 0) {
-      const drop = dropPosition(doc, d);
-      const width = up.reduce((s, e) => s + e.dn / 10 + 1, 1);
-      const depth = Math.max(...up.map((e) => e.dn)) / 10 + 1.5;
-      add(wall, { kind: 'vertical', from: drop.at - width / 2, to: drop.at + width / 2, low: d.height, high: doc.settings.ceiling, width, depth, side: d.side, device: d.id });
+      const drop = dropPosition(doc, otherDevice);
+      const width = up.reduce((total, conduit) => total + conduit.dn / 10 + 1, 1);
+      const depth = Math.max(...up.map((conduit) => conduit.dn)) / 10 + 1.5;
+      add(wall, { kind: 'vertical', from: drop.at - width / 2, to: drop.at + width / 2, low: otherDevice.height, high: doc.settings.ceiling, width, depth, side: otherDevice.side, device: otherDevice.id });
 
       if (drop.detour > 0) {
-        add(wall, { kind: 'horizontal', from: Math.min(d.at, drop.at), to: Math.max(d.at, drop.at), low: d.height - width / 2, high: d.height + width / 2, width, depth, side: d.side, device: d.id });
+        add(wall, { kind: 'horizontal', from: Math.min(otherDevice.at, drop.at), to: Math.max(otherDevice.at, drop.at), low: otherDevice.height - width / 2, high: otherDevice.height + width / 2, width, depth, side: otherDevice.side, device: otherDevice.id });
       }
 
       if (drop.blocked) {
-        p.checks.push({ level: 'error', text: tr('{0}: there is no way up the wall to the ceiling. Move the point.', d.id), target: d.id });
+        project.checks.push({ level: 'error', text: tr('{0}: there is no way up the wall to the ceiling. Move the point.', otherDevice.id), target: otherDevice.id });
       }
 
       if (depth > wall.thick / 3) {
-        p.checks.push({ level: 'warning', text: tr('{0}: {1} cm groove in a {2} cm wall. That is more than a third of the thickness.', d.id, localMark(depth.toFixed(1)), wall.thick), target: d.id });
+        project.checks.push({ level: 'warning', text: tr('{0}: {1} cm groove in a {2} cm wall. That is more than a third of the thickness.', otherDevice.id, localMark(depth.toFixed(1)), wall.thick), target: otherDevice.id });
       }
     }
 
-    const size = d.kind === 'board' ? { w: 38, h: 45, depth: 9, kind: 'board' as const } : { w: 8, h: 12, depth: 5.5, kind: 'box' as const };
-    add(wall, { kind: size.kind, from: d.at - size.w / 2, to: d.at + size.w / 2, low: d.height - size.h / 2, high: d.height + size.h / 2, width: size.w, depth: size.depth, side: d.side, device: d.id });
+    const size = otherDevice.kind === 'board' ? { w: 38, h: 45, depth: 9, kind: 'board' as const } : { w: 8, h: 12, depth: 5.5, kind: 'box' as const };
+    add(wall, { kind: size.kind, from: otherDevice.at - size.w / 2, to: otherDevice.at + size.w / 2, low: otherDevice.height - size.h / 2, high: otherDevice.height + size.h / 2, width: size.w, depth: size.depth, side: otherDevice.side, device: otherDevice.id });
   }
 
-  for (const e of p.conduits.filter((q) => q.via === 'wall')) {
-    const a = doc.devices.find((d) => d.id === e.a)!;
-    const b = doc.devices.find((d) => d.id === e.b)!;
-    const width = e.dn / 10 + 2;
-    const level = Math.abs(a.height - b.height) <= 5;
-    add(walls.get(a.wall)!, {
+  for (const otherConduit of project.conduits.filter((conduit) => conduit.via === 'wall')) {
+    const otherDevice = doc.devices.find((device) => device.id === otherConduit.a)!;
+    const target = doc.devices.find((device) => device.id === otherConduit.b)!;
+    const width = otherConduit.dn / 10 + 2;
+    const level = Math.abs(otherDevice.height - target.height) <= 5;
+    add(walls.get(otherDevice.wall)!, {
       kind: level ? 'horizontal' : 'vertical',
-      from: level ? Math.min(a.at, b.at) : a.at - width / 2,
-      to: level ? Math.max(a.at, b.at) : a.at + width / 2,
-      low: level ? a.height - width / 2 : Math.min(a.height, b.height),
-      high: level ? a.height + width / 2 : Math.max(a.height, b.height),
+      from: level ? Math.min(otherDevice.at, target.at) : otherDevice.at - width / 2,
+      to: level ? Math.max(otherDevice.at, target.at) : otherDevice.at + width / 2,
+      low: level ? otherDevice.height - width / 2 : Math.min(otherDevice.height, target.height),
+      high: level ? otherDevice.height + width / 2 : Math.max(otherDevice.height, target.height),
       width,
-      depth: e.dn / 10 + 1.5,
-      side: a.side,
-      device: a.id,
+      depth: otherConduit.dn / 10 + 1.5,
+      side: otherDevice.side,
+      device: otherDevice.id,
     });
   }
 
-  const structural = new Set(p.cuts.filter((c) => c.structural).map((c) => c.wall));
-  structural.forEach((w) => p.checks.push({ level: 'error', text: tr('Wall {0} is structural and the project asks for a groove in it. Use surface trunking or move the points.', w), target: w }));
+  const structural = new Set(project.cuts.filter((cut) => cut.structural).map((cut) => cut.wall));
+  structural.forEach((wall) => project.checks.push({ level: 'error', text: tr('Wall {0} is structural and the project asks for a groove in it. Use surface trunking or move the points.', wall), target: wall }));
   // Broken masonry takes about 50% more room than it did in the wall.
-  p.debris = (p.cuts.reduce((s, c) => s + (c.to - c.from) * (c.high - c.low) * c.depth, 0) / 1e6) * 1.5;
+  project.debris = (project.cuts.reduce((total, cut) => total + (cut.to - cut.from) * (cut.high - cut.low) * cut.depth, 0) / 1e6) * 1.5;
 }
 
-function mainSupply(doc: HouseDoc, p: Project): void {
-  const general = p.circuits.filter((c) => c.kind !== 'dedicated').reduce((s, c) => s + c.va, 0);
-  const dedicated = p.circuits.filter((c) => c.kind === 'dedicated');
-  p.demand = general * generalDemand(general / 1000) + dedicated.reduce((s, c) => s + c.va, 0) * dedicatedDemand(dedicated.length);
-  const v = voltages(doc.settings);
-  const amps = v.phases === 3 ? p.demand / (3 * v.phase) : v.phases === 2 ? p.demand / (2 * v.phase) : p.demand / v.phase;
-  const biggest = Math.max(0, ...p.circuits.map((c) => c.sizing?.breaker ?? 0));
-  p.mainBreaker = BREAKERS.find((b) => b >= Math.max(amps, biggest, 40)) ?? BREAKERS[BREAKERS.length - 1];
-  const s = sizeCircuit({ va: p.mainBreaker, volts: 1, minSection: 10, minBreaker: p.mainBreaker, temperature: doc.settings.temperature, grouped: 1, ampMetres: 0 });
-  p.mainSection = s?.section ?? 50;
+function mainSupply(doc: HouseDoc, project: Project): void {
+  const general = project.circuits.filter((circuit) => circuit.kind !== 'dedicated').reduce((total, circuit) => total + circuit.va, 0);
+  const dedicated = project.circuits.filter((circuit) => circuit.kind === 'dedicated');
+  project.demand = general * generalDemand(general / 1000) + dedicated.reduce((total, circuit) => total + circuit.va, 0) * dedicatedDemand(dedicated.length);
+  const value = voltages(doc.settings);
+  const amps = value.phases === 3 ? project.demand / (3 * value.phase) : value.phases === 2 ? project.demand / (2 * value.phase) : project.demand / value.phase;
+  const biggest = Math.max(0, ...project.circuits.map((circuit) => circuit.sizing?.breaker ?? 0));
+  project.mainBreaker = BREAKERS.find((rating) => rating >= Math.max(amps, biggest, 40)) ?? BREAKERS[BREAKERS.length - 1];
+  const sizing = sizeCircuit({ va: project.mainBreaker, volts: 1, minSection: 10, minBreaker: project.mainBreaker, temperature: doc.settings.temperature, grouped: 1, ampMetres: 0 });
+  project.mainSection = sizing?.section ?? 50;
 }
 
 const COLOR: Record<Role, string> = { phase: tr('black (phase)'), neutral: tr('light blue (neutral)'), earth: tr('green (protective)'), switched: tr('white (switched)'), traveler: tr('yellow (traveler)') };
@@ -936,10 +936,10 @@ const SPARE = 1.1;
 /** 30 cm left in the box at each end of a run, m. */
 export const SLACK = 0.6;
 
-function listMaterials(doc: HouseDoc, p: Project): Material[] {
+function listMaterials(doc: HouseDoc, project: Project): Material[] {
   const list: Material[] = [];
   const add = (group: string, item: string, quantity: number, unit = tr('pcs')): void => {
-    const same = list.find((m) => m.group === group && m.item === item);
+    const same = list.find((material) => material.group === group && material.item === item);
 
     if (same) {
       same.quantity += quantity;
@@ -948,66 +948,66 @@ function listMaterials(doc: HouseDoc, p: Project): Material[] {
     }
   };
 
-  for (const e of p.conduits) {
-    add(tr('Conduits'), tr('Flexible corrugated conduit DN {0}', e.dn), e.length * SPARE, 'm');
+  for (const conduit of project.conduits) {
+    add(tr('Conduits'), tr('Flexible corrugated conduit DN {0}', conduit.dn), conduit.length * SPARE, 'm');
 
-    for (const c of e.cables) {
-      add(tr('Cables'), tr('Sheathed cable, {0} cores, {1} mm²', c.cores, localMark(c.section)), (e.length + SLACK) * SPARE, 'm');
+    for (const cable of conduit.cables) {
+      add(tr('Cables'), tr('Sheathed cable, {0} cores, {1} mm²', cable.cores, localMark(cable.section)), (conduit.length + SLACK) * SPARE, 'm');
     }
 
-    for (const w of e.wires.filter((q) => !e.cables.some((c) => c.circuit === q.circuit))) {
-      add(tr('Cables'), tr('Flexible wire 750 V {0} mm² {1}', localMark(w.section), COLOR[w.role]), w.count * (e.length + SLACK) * SPARE, 'm');
+    for (const otherRun of conduit.wires.filter((run) => !conduit.cables.some((cable) => cable.circuit === run.circuit))) {
+      add(tr('Cables'), tr('Flexible wire 750 V {0} mm² {1}', localMark(otherRun.section), COLOR[otherRun.role]), otherRun.count * (conduit.length + SLACK) * SPARE, 'm');
     }
   }
 
-  for (const d of doc.devices) {
-    if (d.kind === 'light') {
+  for (const otherDevice of doc.devices) {
+    if (otherDevice.kind === 'light') {
       add(tr('Boxes'), tr('Octagonal 4x4 ceiling box'), 1);
       add(tr('Fittings'), tr('Ceiling fixture or lampholder'), 1);
-    } else if (onCeiling(d)) {
+    } else if (onCeiling(otherDevice)) {
       add(tr('Boxes'), tr('Octagonal 4x4 ceiling box'), 1);
-    } else if (inGround(d)) {
+    } else if (inGround(otherDevice)) {
       add(tr('Boxes'), tr('4x2 floor box with cover'), 1);
-    } else if (d.kind !== 'board') {
+    } else if (otherDevice.kind !== 'board') {
       add(tr('Boxes'), tr('4x2 flush box'), 1);
     }
 
-    if (d.kind === 'sconce') {
+    if (otherDevice.kind === 'sconce') {
       add(tr('Fittings'), tr('Wall light'), 1);
-    } else if (d.kind === 'outlet') {
-      add(tr('Fittings'), tr('Outlet 2P+T {0} A with plate', d.rating), 1);
-    } else if (d.kind === 'switch') {
-      const keys = Math.max(d.controls.length, 1);
-      const three = d.controls.some((l) => doc.devices.filter((s) => s.kind === 'switch' && s.controls.includes(l)).length > 1);
+    } else if (otherDevice.kind === 'outlet') {
+      add(tr('Fittings'), tr('Outlet 2P+T {0} A with plate', otherDevice.rating), 1);
+    } else if (otherDevice.kind === 'switch') {
+      const keys = Math.max(otherDevice.controls.length, 1);
+      const three = otherDevice.controls.some((control) => doc.devices.filter((device) => device.kind === 'switch' && device.controls.includes(control)).length > 1);
       add(tr('Fittings'), tr('{0} switch, {1} {2}, with plate', three ? tr('three-way') : tr('single-pole'), keys, keys === 1 ? tr('gang') : tr('gangs')), 1);
-    } else if (d.kind === 'appliance') {
-      const amps = d.watts / (d.volts === 'line' ? 220 : voltages(doc.settings).phase);
+    } else if (otherDevice.kind === 'appliance') {
+      const amps = otherDevice.watts / (otherDevice.volts === 'line' ? 220 : voltages(doc.settings).phase);
       add(tr('Fittings'), amps > 20 ? tr('Porcelain connector or terminal with blank plate and cable hole') : amps > 10 ? tr('Outlet 2P+T 20 A with plate') : tr('Outlet 2P+T 10 A with plate'), 1);
     }
   }
 
-  for (const c of p.circuits) {
-    if (c.sizing) {
-      add(tr('Panel'), tr('{0} breaker {1} A curve {2}', c.poles === 3 ? tr('three-pole') : c.poles === 2 ? tr('two-pole') : tr('one-pole'), c.sizing.breaker, c.kind === 'lighting' ? 'B' : 'C'), 1);
+  for (const circuit of project.circuits) {
+    if (circuit.sizing) {
+      add(tr('Panel'), tr('{0} breaker {1} A curve {2}', circuit.poles === 3 ? tr('three-pole') : circuit.poles === 2 ? tr('two-pole') : tr('one-pole'), circuit.sizing.breaker, circuit.kind === 'lighting' ? 'B' : 'C'), 1);
     }
   }
 
-  const v = voltages(doc.settings);
-  add(tr('Panel'), tr('{0} main breaker {1} A curve C', v.phases === 3 ? tr('three-pole') : v.phases === 2 ? tr('two-pole') : tr('one-pole'), p.mainBreaker), 1);
+  const value = voltages(doc.settings);
+  add(tr('Panel'), tr('{0} main breaker {1} A curve C', value.phases === 3 ? tr('three-pole') : value.phases === 2 ? tr('two-pole') : tr('one-pole'), project.mainBreaker), 1);
 
-  if (p.circuits.some((c) => c.residual)) {
-    add(tr('Panel'), tr('RCD {0} {1} A 30 mA type A', v.phases === 1 ? tr('two-pole') : tr('four-pole'), Math.max(40, p.mainBreaker)), 1);
+  if (project.circuits.some((circuit) => circuit.residual)) {
+    add(tr('Panel'), tr('RCD {0} {1} A 30 mA type A', value.phases === 1 ? tr('two-pole') : tr('four-pole'), Math.max(40, project.mainBreaker)), 1);
   }
 
-  add(tr('Panel'), tr('SPD class II {0} V', v.phase === 127 ? 175 : 275), v.phases + 1);
-  const slots = p.circuits.reduce((s, c) => s + c.poles, 0) + 2 * v.phases + 5;
-  const size = [12, 16, 18, 24, 28, 36, 44, 56, 70].find((s) => s >= slots + 4) ?? 70;
+  add(tr('Panel'), tr('SPD class II {0} V', value.phase === 127 ? 175 : 275), value.phases + 1);
+  const slots = project.circuits.reduce((total, circuit) => total + circuit.poles, 0) + 2 * value.phases + 5;
+  const size = [12, 16, 18, 24, 28, 36, 44, 56, 70].find((standard) => standard >= slots + 4) ?? 70;
   add(tr('Panel'), tr('Flush panel for {0} DIN breakers with busbars', size), 1);
-  list.forEach((m) => {
-    m.quantity = Math.ceil(m.quantity - 1e-9);
+  list.forEach((material) => {
+    material.quantity = Math.ceil(material.quantity - 1e-9);
   });
 
-  return list.sort((a, b) => natural(a.group, b.group) || natural(a.item, b.item));
+  return list.sort((left, right) => natural(left.group, right.group) || natural(left.item, right.item));
 }
 
 export interface WireTotal {
@@ -1020,19 +1020,19 @@ export interface WireTotal {
 }
 
 /** How much wire each circuit takes, without the 10% bought to spare. */
-export function wireTotals(p: Project): WireTotal[] {
-  return p.circuits.map((circuit) => {
+export function wireTotals(project: Project): WireTotal[] {
+  return project.circuits.map((circuit) => {
     const roles: WireTotal['roles'] = {};
     let total = 0;
     let path = 0;
 
-    for (const e of p.conduits.filter((q) => q.circuits.includes(circuit.id))) {
-      path += e.length;
+    for (const otherConduit of project.conduits.filter((conduit) => conduit.circuits.includes(circuit.id))) {
+      path += otherConduit.length;
 
-      for (const w of e.wires.filter((q) => q.circuit === circuit.id)) {
-        const m = w.count * (e.length + SLACK);
-        roles[w.role] = (roles[w.role] ?? 0) + m;
-        total += m;
+      for (const otherRun of otherConduit.wires.filter((run) => run.circuit === circuit.id)) {
+        const metres = otherRun.count * (otherConduit.length + SLACK);
+        roles[otherRun.role] = (roles[otherRun.role] ?? 0) + metres;
+        total += metres;
       }
     }
 
@@ -1044,20 +1044,20 @@ export const VIA_NAMES: Record<Conduit['via'], string> = { ceiling: tr('ceiling'
 
 export const ROLE_NAMES: Record<Role, string> = { phase: tr('phase'), neutral: tr('neutral'), earth: tr('ground'), switched: tr('switched'), traveler: tr('traveler') };
 const CUT_KINDS: Record<Cut['kind'], string> = { vertical: tr('vertical'), horizontal: tr('horizontal'), box: tr('box'), board: tr('panel') };
-const round = (v: number): number => Math.round(v * 100) / 100;
+const round = (value: number): number => Math.round(value * 100) / 100;
 
-export function circuitsCsv(p: Project): string {
-  return csv([[tr('Circuit'), tr('Name'), tr('Load (VA)'), tr('Voltage (V)'), tr('Phases'), tr('Current (A)'), tr('Cable (mm²)'), tr('Breaker (A)'), tr('Drop (%)'), tr('RCD'), tr('Farthest point (m)'), tr('Total wire (m)')], ...wireTotals(p).map(({ circuit: c, total }) => [c.id, c.name, c.va, c.volts, c.phases, c.sizing ? round(c.sizing.current) : '', c.sizing?.section ?? '', c.sizing?.breaker ?? '', round((c.sizing?.dropShare ?? 0) * 100), c.residual ? tr('yes') : tr('no'), round(c.length), round(total)])]);
+export function circuitsCsv(project: Project): string {
+  return csv([[tr('Circuit'), tr('Name'), tr('Load (VA)'), tr('Voltage (V)'), tr('Phases'), tr('Current (A)'), tr('Cable (mm²)'), tr('Breaker (A)'), tr('Drop (%)'), tr('RCD'), tr('Farthest point (m)'), tr('Total wire (m)')], ...wireTotals(project).map(({ circuit: circuit, total }) => [circuit.id, circuit.name, circuit.va, circuit.volts, circuit.phases, circuit.sizing ? round(circuit.sizing.current) : '', circuit.sizing?.section ?? '', circuit.sizing?.breaker ?? '', round((circuit.sizing?.dropShare ?? 0) * 100), circuit.residual ? tr('yes') : tr('no'), round(circuit.length), round(total)])]);
 }
 
-export function conduitsCsv(p: Project): string {
-  return csv([[tr('Conduit run'), tr('From'), tr('To'), tr('Path'), tr('Length (m)'), tr('Diameter (mm)'), tr('Fill (%)'), tr('Circuit'), tr('Wire'), tr('Quantity'), tr('Section (mm²)'), tr('Metres of wire')], ...p.conduits.flatMap((e) => e.wires.map((w) => [e.id, e.a, e.b, VIA_NAMES[e.via], round(e.length), e.dn, round(e.fill * 100), w.circuit, ROLE_NAMES[w.role], w.count, w.section, round(w.count * (e.length + SLACK))]))]);
+export function conduitsCsv(project: Project): string {
+  return csv([[tr('Conduit run'), tr('From'), tr('To'), tr('Path'), tr('Length (m)'), tr('Diameter (mm)'), tr('Fill (%)'), tr('Circuit'), tr('Wire'), tr('Quantity'), tr('Section (mm²)'), tr('Metres of wire')], ...project.conduits.flatMap((conduit) => conduit.wires.map((run) => [conduit.id, conduit.a, conduit.b, VIA_NAMES[conduit.via], round(conduit.length), conduit.dn, round(conduit.fill * 100), run.circuit, ROLE_NAMES[run.role], run.count, run.section, round(run.count * (conduit.length + SLACK))]))]);
 }
 
-export function cutsCsv(p: Project): string {
-  return csv([[tr('Wall'), tr('Type'), tr('Point'), tr('From (cm)'), tr('To (cm)'), tr('Low height (cm)'), tr('High height (cm)'), tr('Width (cm)'), tr('Depth (cm)')], ...p.cuts.map((c) => [c.wall, CUT_KINDS[c.kind], c.device, ...[c.from, c.to, c.low, c.high, c.width, c.depth].map(round)])]);
+export function cutsCsv(project: Project): string {
+  return csv([[tr('Wall'), tr('Type'), tr('Point'), tr('From (cm)'), tr('To (cm)'), tr('Low height (cm)'), tr('High height (cm)'), tr('Width (cm)'), tr('Depth (cm)')], ...project.cuts.map((cut) => [cut.wall, CUT_KINDS[cut.kind], cut.device, ...[cut.from, cut.to, cut.low, cut.high, cut.width, cut.depth].map(round)])]);
 }
 
-export function materialsCsv(p: Project): string {
-  return csv([[tr('Group'), tr('Item'), tr('Quantity'), tr('Unit')], ...p.materials.map((m) => [m.group, m.item, m.quantity, m.unit])]);
+export function materialsCsv(project: Project): string {
+  return csv([[tr('Group'), tr('Item'), tr('Quantity'), tr('Unit')], ...project.materials.map((material) => [material.group, material.item, material.quantity, material.unit])]);
 }

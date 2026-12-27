@@ -70,40 +70,40 @@ export function defaultBoard(): Board {
 
 export function readBoard(data: unknown): Board {
   const base = defaultBoard();
-  const d = (data && typeof data === 'object' ? data : {}) as Partial<Board>;
-  const among = <T>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
-  const within = (v: unknown, a: number, b: number, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(v, a), b) : fallback);
+  const raw = (data && typeof data === 'object' ? data : {}) as Partial<Board>;
+  const among = <T>(value: unknown, list: readonly T[], fallback: T): T => (list.includes(value as T) ? (value as T) : fallback);
+  const within = (value: unknown, lowest: number, highest: number, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, lowest), highest) : fallback);
   const joints: Board['joints'] = {};
   const place: Board['place'] = {};
 
-  for (const [key, state] of Object.entries(d.joints ?? {})) {
-    if (state !== 'ok' && JOINTS.some(([s]) => s === state)) {
+  for (const [key, state] of Object.entries(raw.joints ?? {})) {
+    if (state !== 'ok' && JOINTS.some(([jointState]) => jointState === state)) {
       joints[key] = state;
     }
   }
 
-  for (const [id, p] of Object.entries(d.place ?? {})) {
-    if (p && Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) < 1e4 && Math.abs(p.y) < 1e4) {
-      place[id] = { x: Math.round(p.x), y: Math.round(p.y), rot: Math.round(Number(p.rot) || 0) & 3 };
+  for (const [id, otherPlace] of Object.entries(raw.place ?? {})) {
+    if (otherPlace && Number.isFinite(otherPlace.x) && Number.isFinite(otherPlace.y) && Math.abs(otherPlace.x) < 1e4 && Math.abs(otherPlace.y) < 1e4) {
+      place[id] = { x: Math.round(otherPlace.x), y: Math.round(otherPlace.y), rot: Math.round(Number(otherPlace.rot) || 0) & 3 };
     }
   }
 
   return {
-    on: d.on === true,
-    kind: among(current(BOARDS, d.kind), ['fr4', 'phenolic', 'perfboard'] as const, base.kind),
-    color: among(d.color, Object.keys(MASKS), base.color),
-    finish: among(d.finish, ['hasl', 'enig'] as const, base.finish),
-    copper: among(d.copper, [35, 70], base.copper),
-    thickness: among(d.thickness, [0.8, 1.2, 1.6, 2], base.thickness),
-    trace: among(d.trace, TRACES, base.trace),
-    spread: within(d.spread, 0.4, 1.6, base.spread),
-    corner: within(d.corner, 0, 6, base.corner),
-    holes: d.holes !== false,
-    silk: d.silk !== false,
-    pour: d.pour === true,
-    alloy: among(d.alloy, ['snpb', 'sac'] as const, base.alloy),
-    amount: within(d.amount, 0.5, 1.6, base.amount),
-    coldOhms: within(d.coldOhms, 0.1, 1e7, base.coldOhms),
+    on: raw.on === true,
+    kind: among(current(BOARDS, raw.kind), ['fr4', 'phenolic', 'perfboard'] as const, base.kind),
+    color: among(raw.color, Object.keys(MASKS), base.color),
+    finish: among(raw.finish, ['hasl', 'enig'] as const, base.finish),
+    copper: among(raw.copper, [35, 70], base.copper),
+    thickness: among(raw.thickness, [0.8, 1.2, 1.6, 2], base.thickness),
+    trace: among(raw.trace, TRACES, base.trace),
+    spread: within(raw.spread, 0.4, 1.6, base.spread),
+    corner: within(raw.corner, 0, 6, base.corner),
+    holes: raw.holes !== false,
+    silk: raw.silk !== false,
+    pour: raw.pour === true,
+    alloy: among(raw.alloy, ['snpb', 'sac'] as const, base.alloy),
+    amount: within(raw.amount, 0.5, 1.6, base.amount),
+    coldOhms: within(raw.coldOhms, 0.1, 1e7, base.coldOhms),
     joints,
     place,
   };

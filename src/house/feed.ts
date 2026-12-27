@@ -12,11 +12,11 @@ export interface Feeds {
   host: Map<string, string>;
 }
 
-const loose = (d: Device): boolean => d.feed === 'path' || d.feed === 'splice';
+const loose = (device: Device): boolean => device.feed === 'path' || device.feed === 'splice';
 
 /** Would taking power from `from` close a loop that never gets to the board? */
 export function loops(devices: Device[], id: string, from: string): boolean {
-  const byId = new Map(devices.map((d) => [d.id, d]));
+  const byId = new Map(devices.map((device) => [device.id, device]));
   const seen = new Set<string>();
 
   for (let at: string | undefined = from; at !== undefined && !seen.has(at); ) {
@@ -25,47 +25,47 @@ export function loops(devices: Device[], id: string, from: string): boolean {
     }
 
     seen.add(at);
-    const d = byId.get(at);
-    at = d && loose(d) ? d.from : undefined;
+    const device = byId.get(at);
+    at = device && loose(device) ? device.from : undefined;
   }
 
   return false;
 }
 
 export function readFeeds(doc: HouseDoc): Feeds {
-  const byId = new Map(doc.devices.map((d) => [d.id, d]));
+  const byId = new Map(doc.devices.map((device) => [device.id, device]));
   const out: Feeds = { dead: new Map(), parent: new Map(), host: new Map() };
   const done = new Set<string>();
   const open = new Set<string>();
-  const fail = (d: Device, reason: string): void => {
-    out.dead.set(d.id, reason);
+  const fail = (device: Device, reason: string): void => {
+    out.dead.set(device.id, reason);
   };
 
-  const visit = (d: Device): void => {
-    if (done.has(d.id) || d.kind === 'board') {
+  const visit = (device: Device): void => {
+    if (done.has(device.id) || device.kind === 'board') {
       return;
     }
 
-    open.add(d.id);
-    settle(d);
-    open.delete(d.id);
-    done.add(d.id);
+    open.add(device.id);
+    settle(device);
+    open.delete(device.id);
+    done.add(device.id);
   };
 
   /** Point that owns the circuit behind `d`; empty when there is none. */
-  const owner = (d: Device): string => {
-    if (d.kind !== 'switch') {
-      return out.host.get(d.id) ?? d.id;
+  const owner = (device: Device): string => {
+    if (device.kind !== 'switch') {
+      return out.host.get(device.id) ?? device.id;
     }
 
-    const source = d.feed === 'splice' ? byId.get(d.from) : undefined;
+    const source = device.feed === 'splice' ? byId.get(device.from) : undefined;
 
     // Hung on the wires of another point: it passes that circuit on.
     if (source && source.kind !== 'board') {
       return owner(source);
     }
 
-    for (const id of d.controls) {
+    for (const id of device.controls) {
       const light = byId.get(id);
 
       if (light && !open.has(id)) {
@@ -80,27 +80,27 @@ export function readFeeds(doc: HouseDoc): Feeds {
     return '';
   };
 
-  const settle = (d: Device): void => {
-    if (d.feed === 'off') {
-      fail(d, tr('left disconnected'));
+  const settle = (device: Device): void => {
+    if (device.feed === 'off') {
+      fail(device, tr('left disconnected'));
 
       return;
     }
 
-    if (!loose(d)) {
+    if (!loose(device)) {
       return;
     }
 
-    const source = byId.get(d.from);
+    const source = byId.get(device.from);
 
     if (!source) {
-      fail(d, tr('its source point no longer exists'));
+      fail(device, tr('its source point no longer exists'));
 
       return;
     }
 
     if (open.has(source.id)) {
-      fail(d, tr('the connection loops through {0} and never reaches the panel', source.id));
+      fail(device, tr('the connection loops through {0} and never reaches the panel', source.id));
 
       return;
     }
@@ -108,32 +108,32 @@ export function readFeeds(doc: HouseDoc): Feeds {
     visit(source);
 
     if (out.dead.has(source.id)) {
-      fail(d, tr('fed from {0}, which has no power', source.id));
+      fail(device, tr('fed from {0}, which has no power', source.id));
 
       return;
     }
 
     // A switch has no load, and the board has no circuit to lend: both are only a path.
-    if (d.feed === 'splice' && d.kind !== 'switch' && source.kind !== 'board') {
+    if (device.feed === 'splice' && device.kind !== 'switch' && source.kind !== 'board') {
       const host = owner(source);
 
       // A light fed through a switch that has no borrowed circuit keeps its own.
-      if (!host && source.controls.includes(d.id)) {
-        out.parent.set(d.id, source.id);
+      if (!host && source.controls.includes(device.id)) {
+        out.parent.set(device.id, source.id);
 
         return;
       }
 
       if (!host) {
-        fail(d, tr('{0} has no circuit to splice into', source.id));
+        fail(device, tr('{0} has no circuit to splice into', source.id));
 
         return;
       }
 
-      out.host.set(d.id, host);
+      out.host.set(device.id, host);
     }
 
-    out.parent.set(d.id, source.id);
+    out.parent.set(device.id, source.id);
   };
 
   doc.devices.forEach(visit);
@@ -147,33 +147,33 @@ export function powered(doc: HouseDoc, dead: Map<string, string>): HouseDoc {
     return doc;
   }
 
-  return { ...doc, devices: doc.devices.filter((d) => !dead.has(d.id)).map((d) => (d.controls.some((c) => dead.has(c)) ? { ...d, controls: d.controls.filter((c) => !dead.has(c)) } : d)) };
+  return { ...doc, devices: doc.devices.filter((device) => !dead.has(device.id)).map((device) => (device.controls.some((control) => dead.has(control)) ? { ...device, controls: device.controls.filter((control) => !dead.has(control)) } : device)) };
 }
 
-const isLight = (d: Device): boolean => d.kind === 'light' || d.kind === 'sconce';
+const isLight = (device: Device): boolean => device.kind === 'light' || device.kind === 'sconce';
 
 /**
  * Joins two things by hand, from the one that has power to the one that will get it.
  * A switch and a light: the switch commands it, and feeds it when the switch itself hangs on another point. From the board: a run of its own. Between other points: the same wires go on.
  * Null when it makes no sense or would close a loop.
  */
-export function join(doc: HouseDoc, a: string, b: string): HouseDoc | null {
-  const [one, two] = [a, b].map((id) => doc.devices.find((d) => d.id === id));
-  const item = doc.items.find((i) => i.id === a || i.id === b);
+export function join(doc: HouseDoc, source: string, target: string): HouseDoc | null {
+  const [one, two] = [source, target].map((id) => doc.devices.find((device) => device.id === id));
+  const item = doc.items.find((otherItem) => otherItem.id === source || otherItem.id === target);
 
   if (item) {
     const socket = one ?? two;
 
-    return socket && item.watts > 0 && (socket.kind === 'outlet' || socket.kind === 'light') ? { ...doc, items: doc.items.map((i) => (i === item ? { ...i, plug: socket.id } : i)) } : null;
+    return socket && item.watts > 0 && (socket.kind === 'outlet' || socket.kind === 'light') ? { ...doc, items: doc.items.map((otherItem) => (otherItem === item ? { ...otherItem, plug: socket.id } : otherItem)) } : null;
   }
 
   if (!one || !two || one === two) {
     return null;
   }
 
-  const sw = [one, two].find((d) => d.kind === 'switch');
+  const sw = [one, two].find((device) => device.kind === 'switch');
   const light = [one, two].find(isLight);
-  const change = (d: Device, next: Partial<Device>): HouseDoc => ({ ...doc, devices: doc.devices.map((q) => (q === d ? { ...q, ...next } : q)) });
+  const change = (otherDevice: Device, next: Partial<Device>): HouseDoc => ({ ...doc, devices: doc.devices.map((device) => (device === otherDevice ? { ...device, ...next } : device)) });
 
   if (sw && light) {
     // The switch comes back to life if it was loose.
@@ -199,24 +199,24 @@ export function join(doc: HouseDoc, a: string, b: string): HouseDoc | null {
 
 /** The lights go on from the switch, on the wires that reach it. A light that is itself the source of the switch stays as it is. */
 function carryOn(doc: HouseDoc, sw: string, lights: string[]): HouseDoc {
-  return { ...doc, devices: doc.devices.map((d) => (lights.includes(d.id) && !loops(doc.devices, d.id, sw) ? { ...d, feed: 'splice', from: sw } : d)) };
+  return { ...doc, devices: doc.devices.map((device) => (lights.includes(device.id) && !loops(doc.devices, device.id, sw) ? { ...device, feed: 'splice', from: sw } : device)) };
 }
 
 /** Undoes a connection between two things. `runs` are the conduits in place, so the ones the app chose can be undone too. Null when they are not joined. */
-export function unjoin(doc: HouseDoc, a: string, b: string, runs: { a: string; b: string }[] = []): HouseDoc | null {
-  const item = doc.items.find((i) => (i.id === a && i.plug === b) || (i.id === b && i.plug === a));
+export function unjoin(doc: HouseDoc, from: string, to: string, runs: { a: string; b: string }[] = []): HouseDoc | null {
+  const item = doc.items.find((otherItem) => (otherItem.id === from && otherItem.plug === to) || (otherItem.id === to && otherItem.plug === from));
 
   if (item) {
     return detach(doc, item.id);
   }
 
-  const sw = doc.devices.find((d) => d.kind === 'switch' && ((d.id === a && d.controls.includes(b)) || (d.id === b && d.controls.includes(a))));
+  const sw = doc.devices.find((device) => device.kind === 'switch' && ((device.id === from && device.controls.includes(to)) || (device.id === to && device.controls.includes(from))));
 
   if (sw) {
-    return { ...doc, devices: doc.devices.map((d) => (d === sw ? { ...d, controls: d.controls.filter((c) => c !== a && c !== b) } : (d.id === a || d.id === b) && d.feed === 'splice' && d.from === sw.id ? { ...d, feed: 'off', from: '' } : d)) };
+    return { ...doc, devices: doc.devices.map((device) => (device === sw ? { ...device, controls: device.controls.filter((control) => control !== from && control !== to) } : (device.id === from || device.id === to) && device.feed === 'splice' && device.from === sw.id ? { ...device, feed: 'off', from: '' } : device)) };
   }
 
-  const end = doc.devices.find((d) => loose(d) && ((d.id === b && d.from === a) || (d.id === a && d.from === b)))?.id ?? runs.find((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a))?.b;
+  const end = doc.devices.find((device) => loose(device) && ((device.id === to && device.from === from) || (device.id === from && device.from === to)))?.id ?? runs.find((run) => (run.a === from && run.b === to) || (run.a === to && run.b === from))?.b;
 
   return end ? detach(doc, end) : null;
 }
@@ -224,7 +224,7 @@ export function unjoin(doc: HouseDoc, a: string, b: string, runs: { a: string; b
 export function detach(doc: HouseDoc, id: string): HouseDoc {
   return {
     ...doc,
-    devices: doc.devices.map((d) => (d.id === id && d.kind !== 'board' ? { ...d, feed: 'off', from: '' } : d)),
-    items: doc.items.map((i) => (i.id === id ? { ...i, plug: '' } : i)),
+    devices: doc.devices.map((device) => (device.id === id && device.kind !== 'board' ? { ...device, feed: 'off', from: '' } : device)),
+    items: doc.items.map((item) => (item.id === id ? { ...item, plug: '' } : item)),
   };
 }

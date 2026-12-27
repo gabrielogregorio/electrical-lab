@@ -164,26 +164,26 @@ export function emptyHouse(): HouseDoc {
   return { kind: 'house', version: 1, name: tr('Untitled house'), walls: [], openings: [], rooms: [], devices: [], items: [], floors: [tr('Ground floor')], overrides: { circuits: {}, conduits: {} }, look: defaultLook(), sheets: [baseSheet()], settings: { earth: 'all', newPoints: 'auto', ceiling: 280, slab: 15, supply: '127/220-2', temperature: 30, maxCircuitsPerConduit: 3, cabling: 'single' } };
 }
 
-export const wallLength = (w: Wall): number => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+export const wallLength = (wall: Wall): number => Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1);
 
-export function wallPoint(w: Wall, at: number, off = 0): [number, number] {
-  const len = wallLength(w) || 1;
-  const ux = (w.x2 - w.x1) / len;
-  const uy = (w.y2 - w.y1) / len;
+export function wallPoint(wall: Wall, at: number, off = 0): [number, number] {
+  const len = wallLength(wall) || 1;
+  const ux = (wall.x2 - wall.x1) / len;
+  const uy = (wall.y2 - wall.y1) / len;
 
-  return [w.x1 + ux * at - uy * off, w.y1 + uy * at + ux * off];
+  return [wall.x1 + ux * at - uy * off, wall.y1 + uy * at + ux * off];
 }
 
-export const onCeiling = (d: Device): boolean => d.kind === 'light' || d.place === 'ceiling';
-export const inGround = (d: Device): boolean => d.place === 'floor';
+export const onCeiling = (device: Device): boolean => device.kind === 'light' || device.place === 'ceiling';
+export const inGround = (device: Device): boolean => device.place === 'floor';
 /** Placed by x and y instead of along a wall. */
-export const offWall = (d: Device): boolean => onCeiling(d) || inGround(d);
+export const offWall = (device: Device): boolean => onCeiling(device) || inGround(device);
 
 /** Position of the device on the face of its wall, or on the ceiling. `inside` moves it further into the room. */
-export function devicePoint(doc: HouseDoc, d: Device, inside = 0): [number, number] {
-  const w = offWall(d) ? undefined : doc.walls.find((q) => q.id === d.wall);
+export function devicePoint(doc: HouseDoc, device: Device, inside = 0): [number, number] {
+  const otherWall = offWall(device) ? undefined : doc.walls.find((wall) => wall.id === device.wall);
 
-  return w ? wallPoint(w, d.at, d.side * (w.thick / 2 + inside)) : [d.x, d.y];
+  return otherWall ? wallPoint(otherWall, device.at, device.side * (otherWall.thick / 2 + inside)) : [device.x, device.y];
 }
 
 export function newDevice(kind: DeviceKind, extra: Partial<Device>): Device {
@@ -193,14 +193,14 @@ export function newDevice(kind: DeviceKind, extra: Partial<Device>): Device {
 }
 
 /** Does this conductor get to the point? What was chosen on the point wins over the rule of the house. A switch only needs the phase. */
-export function carries(s: HouseSettings, d: Device, role: Carried): boolean {
-  if (d.kind === 'appliance') {
-    return role !== 'earth' || (d.link === 'auto' ? s.earth !== 'none' : d.link.endsWith('T'));
+export function carries(settings: HouseSettings, device: Device, role: Carried): boolean {
+  if (device.kind === 'appliance') {
+    return role !== 'earth' || (device.link === 'auto' ? settings.earth !== 'none' : device.link.endsWith('T'));
   }
 
-  const usual = d.kind === 'switch' ? role === 'phase' : role !== 'earth' || s.earth === 'all' || (s.earth === 'power' && d.kind === 'outlet');
+  const usual = device.kind === 'switch' ? role === 'phase' : role !== 'earth' || settings.earth === 'all' || (settings.earth === 'power' && device.kind === 'outlet');
 
-  return d.wires?.[role] ?? usual;
+  return device.wires?.[role] ?? usual;
 }
 
 export const LINKS: [Link, string][] = [['auto', tr('Automatic, by voltage')], ['FN', tr('Phase + neutral (2 wires)')], ['FNT', tr('Phase + neutral + ground (3 wires)')], ['FF', tr('Phase + phase (2 wires)')], ['FFT', tr('Phase + phase + ground (3 wires)')], ['FFNT', tr('Phase + phase + neutral + ground (4 wires)')], ['3FT', tr('3 phases + ground (4 wires)')], ['3FNT', tr('3 phases + neutral + ground (5 wires)')]];
@@ -214,40 +214,40 @@ export interface Connection {
 }
 
 /** Conductors and voltage of a point that is not lighting. */
-export function connectionOf(s: HouseSettings, d?: Pick<Device, 'volts' | 'link'>): Connection {
-  const v = voltages(s);
-  const auto: Link = d?.volts === 'line' && v.line !== v.phase ? 'FFT' : 'FNT';
-  const link = !d || d.link === 'auto' ? auto : d.link;
+export function connectionOf(settings: HouseSettings, raw?: Pick<Device, 'volts' | 'link'>): Connection {
+  const value = voltages(settings);
+  const auto: Link = raw?.volts === 'line' && value.line !== value.phase ? 'FFT' : 'FNT';
+  const link = !raw || raw.link === 'auto' ? auto : raw.link;
   const poles = link.startsWith('3F') ? 3 : link.startsWith('FF') ? 2 : 1;
-  const between = s.supply === '220/380-3' ? 380 : v.line;
+  const between = settings.supply === '220/380-3' ? 380 : value.line;
   const earth = link.endsWith('T');
   const neutral = link.includes('N');
 
-  return { poles, neutral, earth, volts: poles === 1 ? v.phase : between, name: [poles === 3 ? tr('3 phases') : poles === 2 ? tr('phase + phase') : tr('phase'), neutral && tr('neutral'), earth && tr('ground')].filter(Boolean).join(' + ') };
+  return { poles, neutral, earth, volts: poles === 1 ? value.phase : between, name: [poles === 3 ? tr('3 phases') : poles === 2 ? tr('phase + phase') : tr('phase'), neutral && tr('neutral'), earth && tr('ground')].filter(Boolean).join(' + ') };
 }
 
-export function voltages(s: HouseSettings): { phase: number; line: number; phases: 1 | 2 | 3 } {
-  if (s.supply === '220-1') {
+export function voltages(settings: HouseSettings): { phase: number; line: number; phases: 1 | 2 | 3 } {
+  if (settings.supply === '220-1') {
     return { phase: 220, line: 220, phases: 1 };
   }
 
-  if (s.supply === '220/380-3') {
+  if (settings.supply === '220/380-3') {
     // Household loads marked "220 V" use phase and neutral here.
     return { phase: 220, line: 220, phases: 3 };
   }
 
-  return { phase: 127, line: 220, phases: s.supply === '127/220-3' ? 3 : 2 };
+  return { phase: 127, line: 220, phases: settings.supply === '127/220-3' ? 3 : 2 };
 }
 
 export function nextHouseId(doc: HouseDoc, prefix: string): string {
-  const taken = new Set([...doc.walls, ...doc.openings, ...doc.rooms, ...doc.devices, ...doc.items].map((i) => i.id).concat(doc.reserved ?? []));
-  let k = 1;
+  const taken = new Set([...doc.walls, ...doc.openings, ...doc.rooms, ...doc.devices, ...doc.items].map((entry) => entry.id).concat(doc.reserved ?? []));
+  let count = 1;
 
-  while (taken.has(`${prefix}${k}`)) {
-    k += 1;
+  while (taken.has(`${prefix}${count}`)) {
+    count += 1;
   }
 
-  return `${prefix}${k}`;
+  return `${prefix}${count}`;
 }
 
 function readWires(data: unknown): Device['wires'] {
@@ -257,38 +257,38 @@ function readWires(data: unknown): Device['wires'] {
 }
 
 export function readHouse(data: unknown): HouseDoc {
-  const d = data as Partial<HouseDoc>;
+  const raw = data as Partial<HouseDoc>;
 
-  if (!d || d.kind !== 'house' || !Array.isArray(d.walls) || !Array.isArray(d.devices) || !Array.isArray(d.openings) || !Array.isArray(d.rooms)) {
+  if (!raw || raw.kind !== 'house' || !Array.isArray(raw.walls) || !Array.isArray(raw.devices) || !Array.isArray(raw.openings) || !Array.isArray(raw.rooms)) {
     throw new Error(tr('This file is not an Electrical Lab house.'));
   }
 
   const base = emptyHouse();
-  const number = (v: unknown): number => {
-    if (!Number.isFinite(Number(v))) {
+  const number = (value: unknown): number => {
+    if (!Number.isFinite(Number(value))) {
       throw new Error(tr('The file has an invalid measure.'));
     }
 
-    return Number(v);
+    return Number(value);
   };
-  const floors = Array.isArray(d.floors) && d.floors.length > 0 ? d.floors.map(String) : base.floors;
-  const level = (v: unknown): number => Math.min(Math.max(Math.round(Number(v) || 0), 0), floors.length - 1);
-  const walls = d.walls.map((w) => ({ ...w, floor: level(w.floor), x1: number(w.x1), y1: number(w.y1), x2: number(w.x2), y2: number(w.y2), thick: number(w.thick ?? 15), structural: w.structural === true }));
-  const known = new Set(walls.map((w) => w.id));
-  const ceiling = Number(d.settings?.ceiling) > 0 ? Number(d.settings!.ceiling) : base.settings.ceiling;
+  const floors = Array.isArray(raw.floors) && raw.floors.length > 0 ? raw.floors.map(String) : base.floors;
+  const level = (value: unknown): number => Math.min(Math.max(Math.round(Number(value) || 0), 0), floors.length - 1);
+  const walls = raw.walls.map((wall) => ({ ...wall, floor: level(wall.floor), x1: number(wall.x1), y1: number(wall.y1), x2: number(wall.x2), y2: number(wall.y2), thick: number(wall.thick ?? 15), structural: wall.structural === true }));
+  const known = new Set(walls.map((wall) => wall.id));
+  const ceiling = Number(raw.settings?.ceiling) > 0 ? Number(raw.settings!.ceiling) : base.settings.ceiling;
 
   return {
     ...base,
-    name: String(d.name ?? base.name),
+    name: String(raw.name ?? base.name),
     walls,
-    openings: d.openings.filter((o) => known.has(o.wall)),
-    rooms: d.rooms.map((r) => ({ ...r, use: current(USES, r.use), floor: level(r.floor) })),
+    openings: raw.openings.filter((opening) => known.has(opening.wall)),
+    rooms: raw.rooms.map((tag) => ({ ...tag, use: current(USES, tag.use), floor: level(tag.floor) })),
     floors,
-    items: (Array.isArray(d.items) ? d.items : []).map((i) => ({ ...i, type: current(KINDS, i.type) })).filter((i) => Object.hasOwn(ITEMS, i.type)).map((i) => ({ ...i, x: number(i.x), y: number(i.y), turn: Number(i.turn) || 0, watts: Math.max(Number(i.watts) || 0, 0), name: String(i.name ?? ''), plug: String(i.plug ?? ''), on: i.on !== false, color: isColor(i.color) ? i.color : undefined, floor: level(i.floor) })),
-    devices: d.devices.map((q) => newDevice(q.kind, q)).map((q) => ({ ...q, place: q.kind === 'light' ? 'ceiling' as const : q.kind === 'outlet' && (q.place === 'ceiling' || q.place === 'floor') ? q.place : 'wall' as const, feed: q.kind !== 'board' && (q.feed === 'path' || q.feed === 'splice' || q.feed === 'off') ? q.feed : 'auto' as const, from: String(q.from ?? ''), wires: readWires(q.wires) })).filter((q) => offWall(q) || known.has(q.wall)).map((q) => ({ ...q, rating: q.rating === 20 ? 20 : 10, floor: offWall(q) ? level(q.floor) : walls.find((w) => w.id === q.wall)!.floor })),
-    look: readLook(d.look),
-    sheets: readSheets(d.sheets),
-    overrides: { circuits: { ...d.overrides?.circuits }, conduits: { ...d.overrides?.conduits } },
-    settings: { ...base.settings, ...d.settings, earth: d.settings?.earth === 'none' || d.settings?.earth === 'power' ? d.settings.earth : 'all', newPoints: d.settings?.newPoints === 'off' ? 'off' : 'auto', ceiling, cabling: d.settings?.cabling === 'multi' ? 'multi' : 'single' },
+    items: (Array.isArray(raw.items) ? raw.items : []).map((item) => ({ ...item, type: current(KINDS, item.type) })).filter((entry) => Object.hasOwn(ITEMS, entry.type)).map((entry) => ({ ...entry, x: number(entry.x), y: number(entry.y), turn: Number(entry.turn) || 0, watts: Math.max(Number(entry.watts) || 0, 0), name: String(entry.name ?? ''), plug: String(entry.plug ?? ''), on: entry.on !== false, color: isColor(entry.color) ? entry.color : undefined, floor: level(entry.floor) })),
+    devices: raw.devices.map((device) => newDevice(device.kind, device)).map((device) => ({ ...device, place: device.kind === 'light' ? 'ceiling' as const : device.kind === 'outlet' && (device.place === 'ceiling' || device.place === 'floor') ? device.place : 'wall' as const, feed: device.kind !== 'board' && (device.feed === 'path' || device.feed === 'splice' || device.feed === 'off') ? device.feed : 'auto' as const, from: String(device.from ?? ''), wires: readWires(device.wires) })).filter((entity) => offWall(entity) || known.has(entity.wall)).map((entity) => ({ ...entity, rating: entity.rating === 20 ? 20 : 10, floor: offWall(entity) ? level(entity.floor) : walls.find((wall) => wall.id === entity.wall)!.floor })),
+    look: readLook(raw.look),
+    sheets: readSheets(raw.sheets),
+    overrides: { circuits: { ...raw.overrides?.circuits }, conduits: { ...raw.overrides?.conduits } },
+    settings: { ...base.settings, ...raw.settings, earth: raw.settings?.earth === 'none' || raw.settings?.earth === 'power' ? raw.settings.earth : 'all', newPoints: raw.settings?.newPoints === 'off' ? 'off' : 'auto', ceiling, cabling: raw.settings?.cabling === 'multi' ? 'multi' : 'single' },
   };
 }

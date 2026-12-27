@@ -8,7 +8,7 @@ import { sampleHouse, sampleStudio, sampleThreeFloors, sampleTwoFloors } from '.
 import { footprint, itemRect, largestRects, lean, makeGrid, outline, roofHeight, slopes, tiles, wallFaces, type Rect } from '../src/house/shell';
 
 const samples = { sampleHouse, sampleTwoFloors, sampleStudio, sampleThreeFloors };
-const area = (r: Rect): number => (r[2] - r[0]) * (r[3] - r[1]);
+const area = (rect: Rect): number => (rect[2] - rect[0]) * (rect[3] - rect[1]);
 const el = (): ReturnType<typeof makeGrid> => {
   const has = (x: number, y: number): boolean => x > 0 && x < 1000 && y > 0 && y < 900 && !(x > 600 && y > 400);
 
@@ -23,17 +23,17 @@ describe('sun', () => {
   });
 
   it('is 43 degrees high to the north at noon of the June solstice', () => {
-    const p = sunAt({ ...sun, month: 6, day: 21, hour: 12 });
-    expect(p.altitude).toBeCloseTo(43.1, 0);
-    expect(Math.min(p.azimuth, 360 - p.azimuth)).toBeLessThan(0.5);
+    const point = sunAt({ ...sun, month: 6, day: 21, hour: 12 });
+    expect(point.altitude).toBeCloseTo(43.1, 0);
+    expect(Math.min(point.azimuth, 360 - point.azimuth)).toBeLessThan(0.5);
   });
 
   it('rises in the east and sets in the west, twelve hours apart at the equinox', () => {
-    const e = { ...sun, month: 3, day: 21 };
-    const [rise, set] = daylight(e);
+    const entry = { ...sun, month: 3, day: 21 };
+    const [rise, set] = daylight(entry);
     expect(set - rise).toBeCloseTo(12, 1);
-    expect(sunAt(e, 6.2).azimuth).toBeCloseTo(90, -1);
-    expect(sunAt(e, 17.8).azimuth).toBeCloseTo(270, -1);
+    expect(sunAt(entry, 6.2).azimuth).toBeCloseTo(90, -1);
+    expect(sunAt(entry, 17.8).azimuth).toBeCloseTo(270, -1);
   });
 
   it('turns with the north of the plan', () => {
@@ -43,9 +43,9 @@ describe('sun', () => {
   });
 
   it('gives the north wall far more winter sun than the south one', () => {
-    const w = { ...sun, month: 6, day: 21 };
-    expect(sunHours(w, 0, -1)).toBeGreaterThan(9);
-    expect(sunHours(w, 0, 1)).toBe(0);
+    const word = { ...sun, month: 6, day: 21 };
+    expect(sunHours(word, 0, -1)).toBeGreaterThan(9);
+    expect(sunHours(word, 0, 1)).toBe(0);
   });
 });
 
@@ -56,16 +56,16 @@ describe('shell', () => {
 
     doc.floors.forEach((_, floor) => {
       const cover = footprint(doc, rooms, floor);
-      const g = makeGrid([cover], cover.has);
-      const covered = tiles(g).reduce((s, r) => s + area(r), 0) / 1e4;
-      const inner = rooms.filter((r) => r.floor === floor && r.use !== 'outdoor').reduce((s, r) => s + r.area, 0);
+      const grid = makeGrid([cover], cover.has);
+      const covered = tiles(grid).reduce((total, rect) => total + area(rect), 0) / 1e4;
+      const inner = rooms.filter((room) => room.floor === floor && room.use !== 'outdoor').reduce((total, room) => total + room.area, 0);
       expect(covered).toBeGreaterThan(inner);
       expect(covered).toBeLessThan(inner * 1.45);
       // Every point of the roof is under one of its rectangles.
-      const big = largestRects(g);
-      tiles(g).filter((r) => Math.min(r[2] - r[0], r[3] - r[1]) > 20).forEach((r) => {
-        const [x, y] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
-        expect(big.some((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3])).toBe(true);
+      const big = largestRects(grid);
+      tiles(grid).filter((rect) => Math.min(rect[2] - rect[0], rect[3] - rect[1]) > 20).forEach((otherRect) => {
+        const [x, y] = [(otherRect[0] + otherRect[2]) / 2, (otherRect[1] + otherRect[3]) / 2];
+        expect(big.some((rect) => x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3])).toBe(true);
       });
     });
   });
@@ -73,22 +73,22 @@ describe('shell', () => {
   it.each(Object.entries(samples))('%s: wall faces do not overlap and stay on their wall', (_n, make) => {
     const doc = make();
     const faces = wallFaces(doc, designProject(doc).rooms);
-    const outdoors = faces.filter((f) => !f.room);
+    const outdoors = faces.filter((face) => !face.room);
     expect(outdoors.length).toBeGreaterThan(3);
 
-    for (const f of faces) {
-      expect(f.from).toBeGreaterThan(-1);
-      expect(f.to).toBeLessThan(wallLength(f.wall) + 1);
-      const others = faces.filter((q) => q !== f && q.wall === f.wall && q.side === f.side);
-      expect(others.every((q) => q.to <= f.from + 1 || q.from >= f.to - 1), f.key).toBe(true);
+    for (const otherFace of faces) {
+      expect(otherFace.from).toBeGreaterThan(-1);
+      expect(otherFace.to).toBeLessThan(wallLength(otherFace.wall) + 1);
+      const others = faces.filter((face) => face !== otherFace && face.wall === otherFace.wall && face.side === otherFace.side);
+      expect(others.every((face) => face.to <= otherFace.from + 1 || face.from >= otherFace.to - 1), otherFace.key).toBe(true);
     }
   });
 
   it('an L has two largest rectangles, six sides and the right area', () => {
-    const g = el();
-    expect(largestRects(g)).toHaveLength(2);
-    expect(outline(g)).toHaveLength(6);
-    expect(tiles(g).reduce((s, r) => s + area(r), 0)).toBe(1000 * 400 + 600 * 500);
+    const grid = el();
+    expect(largestRects(grid)).toHaveLength(2);
+    expect(outline(grid)).toHaveLength(6);
+    expect(tiles(grid).reduce((total, rect) => total + area(rect), 0)).toBe(1000 * 400 + 600 * 500);
   });
 
   it('a hip roof is as high as the distance to the nearest wall', () => {
@@ -104,11 +104,11 @@ describe('shell', () => {
   it('slopes agree with the height used for the gables, and the eaves hang below the wall', () => {
     for (const kind of ['hip', 'gable', 'shed'] as const) {
       const roof = { ...defaultLook().roof, kind, eave: 60, pitch: 40 };
-      const r: Rect = [0, 0, 1000, 600];
-      const points = slopes(r, [r], roof).flat();
-      expect(Math.min(...points.map((p) => p[2]))).toBeCloseTo(-24);
-      expect(Math.max(...points.map((p) => p[2]))).toBeCloseTo(kind === 'shed' ? 424 : 120);
-      points.filter(([x, y]) => x >= 0 && x <= 1000 && y >= 0 && y <= 600).forEach(([x, y, h]) => expect(roofHeight([r], roof, x, y)).toBeCloseTo(h));
+      const rect: Rect = [0, 0, 1000, 600];
+      const points = slopes(rect, [rect], roof).flat();
+      expect(Math.min(...points.map((vertex) => vertex[2]))).toBeCloseTo(-24);
+      expect(Math.max(...points.map((vertex) => vertex[2]))).toBeCloseTo(kind === 'shed' ? 424 : 120);
+      points.filter(([x, y]) => x >= 0 && x <= 1000 && y >= 0 && y <= 600).forEach(([x, y, height]) => expect(roofHeight([rect], roof, x, y)).toBeCloseTo(height));
     }
   });
 });
@@ -127,7 +127,7 @@ describe('look in the file', () => {
 
   it('survives saving and loading', () => {
     const doc = sampleTwoFloors();
-    const next = { ...doc, look: { ...doc.look, walls: { [faceKey('P1', 1, '')]: { kind: 'stone', color: '#a59c8c' } } }, items: doc.items.map((i) => ({ ...i, color: '#112233' })) };
+    const next = { ...doc, look: { ...doc.look, walls: { [faceKey('P1', 1, '')]: { kind: 'stone', color: '#a59c8c' } } }, items: doc.items.map((item) => ({ ...item, color: '#112233' })) };
     const back = readHouse(JSON.parse(JSON.stringify(next)));
     expect(back.look).toEqual(next.look);
     expect(back.items[0].color).toBe('#112233');
@@ -135,10 +135,10 @@ describe('look in the file', () => {
 
   it('erasing a wall or a floor forgets its paint and keeps the rest', () => {
     const doc = sampleTwoFloors();
-    const up = doc.walls.find((w) => w.floor === 1)!;
-    const down = doc.walls.find((w) => w.floor === 0)!;
-    const f = { kind: 'paint', color: '#112233' };
-    const painted = { ...doc, look: { ...doc.look, walls: { [faceKey(up.id, 1, '')]: f, [faceKey(down.id, 1, '')]: f } } };
+    const up = doc.walls.find((wall) => wall.floor === 1)!;
+    const down = doc.walls.find((wall) => wall.floor === 0)!;
+    const file = { kind: 'paint', color: '#112233' };
+    const painted = { ...doc, look: { ...doc.look, walls: { [faceKey(up.id, 1, '')]: file, [faceKey(down.id, 1, '')]: file } } };
     expect(Object.keys(removeItems(painted, new Set([up.id])).look.walls)).toEqual([faceKey(down.id, 1, '')]);
     expect(Object.keys(removeFloor(painted, 1).look.walls)).toEqual([faceKey(down.id, 1, '')]);
   });
@@ -153,13 +153,13 @@ describe('look in the file', () => {
 describe('furniture against the wall', () => {
   it('closes a small gap and turns a picture away from the wall', () => {
     const doc = sampleHouse();
-    const w = doc.walls.find((q) => q.y1 === q.y2)!;
-    const x = (w.x1 + w.x2) / 2;
-    const sofa = lean({ type: 'sofa', x, y: w.y1 + w.thick / 2 + 45 + 10, turn: 0 }, [w]);
-    expect(itemRect(sofa)[1]).toBeCloseTo(w.y1 + w.thick / 2);
-    const far = { type: 'sofa', x, y: w.y1 + 250, turn: 0 };
-    expect(lean(far, [w])).toEqual(far);
-    expect(lean({ type: 'picture', x, y: w.y1 + 20, turn: 90 }, [w]).turn).toBe(0);
-    expect(lean({ type: 'picture', x, y: w.y1 - 20, turn: 90 }, [w]).turn).toBe(180);
+    const otherWall = doc.walls.find((wall) => wall.y1 === wall.y2)!;
+    const x = (otherWall.x1 + otherWall.x2) / 2;
+    const sofa = lean({ type: 'sofa', x, y: otherWall.y1 + otherWall.thick / 2 + 45 + 10, turn: 0 }, [otherWall]);
+    expect(itemRect(sofa)[1]).toBeCloseTo(otherWall.y1 + otherWall.thick / 2);
+    const far = { type: 'sofa', x, y: otherWall.y1 + 250, turn: 0 };
+    expect(lean(far, [otherWall])).toEqual(far);
+    expect(lean({ type: 'picture', x, y: otherWall.y1 + 20, turn: 90 }, [otherWall]).turn).toBe(0);
+    expect(lean({ type: 'picture', x, y: otherWall.y1 - 20, turn: 90 }, [otherWall]).turn).toBe(180);
   });
 });

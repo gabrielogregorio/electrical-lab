@@ -4,9 +4,9 @@ import { expect, test as base, type Locator, type Page } from '@playwright/test'
 export const test = base.extend<{ guard: void }>({
   guard: [async ({ page }, use) => {
     const faults: string[] = [];
-    page.on('pageerror', (e) => faults.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && faults.push(m.text()));
-    page.on('request', (r) => /^(http:\/\/127\.0\.0\.1[:/]|data:|blob:)/.test(r.url()) || faults.push(`request to ${r.url()}`));
+    page.on('pageerror', (error) => faults.push(error.message));
+    page.on('console', (consoleMessage) => consoleMessage.type() === 'error' && faults.push(consoleMessage.text()));
+    page.on('request', (request) => /^(http:\/\/127\.0\.0\.1[:/]|data:|blob:)/.test(request.url()) || faults.push(`request to ${request.url()}`));
     await use();
     expect(faults).toEqual([]);
   }, { auto: true }],
@@ -21,13 +21,13 @@ export async function example(page: Page, title: string): Promise<void> {
 
 /** Reads one record of the browser database, or writes it when `value` is given. */
 export function stored<T>(page: Page, key: string, value?: unknown): Promise<T> {
-  return page.evaluate(([k, v]) => new Promise<T>((resolve, reject) => {
+  return page.evaluate(([index, wanted]) => new Promise<T>((resolve, reject) => {
     const opening = indexedDB.open('electrical-lab', 1);
     opening.onupgradeneeded = () => opening.result.createObjectStore('records');
     opening.onerror = () => reject(opening.error!);
     opening.onsuccess = () => {
-      const work = opening.result.transaction('records', v === undefined ? 'readonly' : 'readwrite');
-      const request = v === undefined ? work.objectStore('records').get(k as string) : work.objectStore('records').put(v, k as string);
+      const work = opening.result.transaction('records', wanted === undefined ? 'readonly' : 'readwrite');
+      const request = wanted === undefined ? work.objectStore('records').get(index as string) : work.objectStore('records').put(wanted, index as string);
       work.oncomplete = () => {
         opening.result.close();
         resolve(request.result as T);
@@ -66,14 +66,14 @@ export async function spot(page: Page, id: string): Promise<[number, number]> {
   // Not `toBeVisible`: the box of a horizontal wall has no height.
   await expect(mark(page, id).first()).toBeAttached();
   const found = await mark(page, id).first().evaluate((el, name) => {
-    const r = el.getBoundingClientRect();
-    const [cx, cy] = [r.x + r.width / 2, r.y + r.height / 2];
-    const steps = Array.from({ length: 21 }, (_, k) => k / 20);
-    const inside = steps.flatMap((u) => steps.map((v): [number, number] => [r.x + r.width * u, r.y + r.height * v])).concat([[cx, cy]]);
+    const bounds = el.getBoundingClientRect();
+    const [cx, cy] = [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2];
+    const steps = Array.from({ length: 21 }, (_, index) => index / 20);
+    const inside = steps.flatMap((use) => steps.map((step): [number, number] => [bounds.x + bounds.width * use, bounds.y + bounds.height * step])).concat([[cx, cy]]);
 
     return inside
       .filter(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-id]')?.getAttribute('data-id') === name)
-      .sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy))[0];
+      .sort((left, right) => Math.hypot(left[0] - cx, left[1] - cy) - Math.hypot(right[0] - cx, right[1] - cy))[0];
   }, id);
   expect(found, `${id} can be reached`).toBeTruthy();
 

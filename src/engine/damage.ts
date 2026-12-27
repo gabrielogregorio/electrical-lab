@@ -96,84 +96,84 @@ export class Rated extends Element {
     this.apply();
   }
 
-  reserve(c: Ctx): void {
-    this.inner.p = this.p;
+  reserve(context: Ctx): void {
+    this.inner.pins = this.pins;
     this.inner.br = this.br;
-    this.inner.reserve(c);
+    this.inner.reserve(context);
     const { after } = this.rating;
-    this.short = Array.isArray(after) ? reserveG(c.A, this.p[after[0]], this.p[after[1]]) : null;
-    this.diagonal = Array.from({ length: this.branches }, (_, k) => c.A.reserve(this.br + k, this.br + k));
+    this.short = Array.isArray(after) ? reserveG(context.A, this.pins[after[0]], this.pins[after[1]]) : null;
+    this.diagonal = Array.from({ length: this.branches }, (_, index) => context.A.reserve(this.br + index, this.br + index));
   }
 
-  stampMatrix(c: Ctx, s: Step): void {
+  stampMatrix(context: Ctx, step: Step): void {
     // A restored state may bring wear that the fresh part does not know about.
     if (this.applied !== this.stage) {
       this.apply();
     }
 
     if (!this.gone) {
-      this.inner.stampMatrix(c, s);
+      this.inner.stampMatrix(context, step);
       this.inner.dirty = false;
 
       return;
     }
 
     for (const slot of this.diagonal) {
-      c.A.values[slot] += 1;
+      context.A.values[slot] += 1;
     }
 
     if (this.short) {
-      addG(c.A, this.short, 1 / SHORT);
+      addG(context.A, this.short, 1 / SHORT);
     }
   }
 
-  stampRhs(c: Ctx, s: Step): void {
+  stampRhs(context: Ctx, step: Step): void {
     if (!this.gone) {
-      this.inner.stampRhs(c, s);
+      this.inner.stampRhs(context, step);
     }
   }
 
-  stampNonlinear(c: Ctx, s: Step): void {
+  stampNonlinear(context: Ctx, step: Step): void {
     if (!this.gone) {
-      this.inner.stampNonlinear(c, s);
+      this.inner.stampNonlinear(context, step);
     }
   }
 
-  error(c: Ctx, s: Step, prevDt: number): number {
-    return this.gone ? 0 : this.inner.error(c, s, prevDt);
+  error(context: Ctx, step: Step, prevDt: number): number {
+    return this.gone ? 0 : this.inner.error(context, step, prevDt);
   }
 
-  crossing(c: Ctx, s: Step): boolean {
-    return !this.gone && this.inner.crossing(c, s);
+  crossing(context: Ctx, step: Step): boolean {
+    return !this.gone && this.inner.crossing(context, step);
   }
 
-  nextBreakpoint(t: number): number {
-    return this.gone ? Infinity : this.inner.nextBreakpoint(t);
+  nextBreakpoint(time: number): number {
+    return this.gone ? Infinity : this.inner.nextBreakpoint(time);
   }
 
   frequency(): number {
     return this.inner.frequency();
   }
 
-  accept(c: Ctx, s: Step): boolean {
+  accept(context: Ctx, step: Step): boolean {
     if (this.gone) {
       return false;
     }
 
     // Read before the part reacts: afterwards its new state would be paired with the old voltage.
-    this.p.forEach((n, k) => {
-      this.volts[k] = c.x[n];
+    this.pins.forEach((node, index) => {
+      this.volts[index] = context.x[node];
     });
-    this.inner.currents(c, this.amps, 0);
-    let jump = this.inner.accept(c, s);
+    this.inner.currents(context, this.amps, 0);
+    let jump = this.inner.accept(context, step);
     this.dirty ||= this.inner.dirty;
 
-    if (s.mode === 'dc' || this.state[2] > 0) {
+    if (step.mode === 'dc' || this.state[2] > 0) {
       return jump;
     }
 
     const now = strain(this.limits, this.volts, this.amps, this.props);
-    this.state[0] += (now.x - this.state[0]) * -Math.expm1((-s.dt * this.pace.heat) / this.rating.tau);
+    this.state[0] += (now.x - this.state[0]) * -Math.expm1((-step.dt * this.pace.heat) / this.rating.tau);
 
     if (this.part.type === 'fuse') {
       if (this.inner.state[1]) {
@@ -183,10 +183,10 @@ export class Rated extends Element {
       return jump;
     }
 
-    this.age(s.dt);
+    this.age(step.dt);
 
-    const l = this.limits[now.which];
-    const punched = this.rating.punch && l.law === 'volts' && now.reading > 1.5 * (l.max ?? Infinity);
+    const limit = this.limits[now.which];
+    const punched = this.rating.punch && limit.law === 'volts' && now.reading > 1.5 * (limit.max ?? Infinity);
 
     if (punched || this.state[0] > this.rating.failAt) {
       this.fail(1 + now.which, now.reading);
@@ -231,38 +231,38 @@ export class Rated extends Element {
     this.dirty = true;
   }
 
-  stampAc(c: Ctx, w: number, imag: (r: number, col: number, v: number) => void): void {
+  stampAc(context: Ctx, omega: number, imag: (row: number, col: number, value: number) => void): void {
     if (!this.gone) {
-      this.inner.stampAc(c, w, imag);
+      this.inner.stampAc(context, omega, imag);
     }
   }
 
-  acSource(c: Ctx, re: Float64Array): void {
-    this.inner.acSource(c, re);
+  acSource(context: Ctx, re: Float64Array): void {
+    this.inner.acSource(context, re);
   }
 
-  currents(c: Ctx, out: Float64Array, at: number): void {
+  currents(context: Ctx, out: Float64Array, at: number): void {
     if (!this.gone) {
-      this.inner.currents(c, out, at);
+      this.inner.currents(context, out, at);
 
       return;
     }
 
-    out.fill(0, at, at + this.p.length);
+    out.fill(0, at, at + this.pins.length);
     const { after } = this.rating;
 
     if (Array.isArray(after)) {
-      const i = this.v(c, after[0], after[1]) / SHORT;
-      out[at + after[0]] = i;
-      out[at + after[1]] = -i;
+      const current = this.across(context, after[0], after[1]) / SHORT;
+      out[at + after[0]] = current;
+      out[at + after[1]] = -current;
     }
   }
 
-  visual(c: Ctx): number {
+  visual(context: Ctx): number {
     if (this.part.type === 'fuse') {
-      return this.inner.visual(c);
+      return this.inner.visual(context);
     }
 
-    return this.gone ? 0 : this.inner.visual(c);
+    return this.gone ? 0 : this.inner.visual(context);
   }
 }

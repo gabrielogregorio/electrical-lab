@@ -2,13 +2,13 @@
  * Drag from a menu to a drawing. Letting go does the same as clicking there with the tool in hand, so every view keeps a single way of placing things.
  * Touch keeps scrolling the menu: there, tap the item and then the place.
  */
-export function carry(e: React.PointerEvent<HTMLElement>, pick: () => void, drop: () => void): void {
-  if (e.button !== 0 || e.pointerType === 'touch') {
+export function carry(otherEvent: React.PointerEvent<HTMLElement>, pick: () => void, drop: () => void): void {
+  if (otherEvent.button !== 0 || otherEvent.pointerType === 'touch') {
     return;
   }
 
-  const [x, y] = [e.clientX, e.clientY];
-  const source = e.currentTarget;
+  const [x, y] = [otherEvent.clientX, otherEvent.clientY];
+  const source = otherEvent.currentTarget;
   let ghost: HTMLElement | null = null;
 
   const finish = (): void => {
@@ -26,15 +26,15 @@ export function carry(e: React.PointerEvent<HTMLElement>, pick: () => void, drop
       drop();
     }
   };
-  const key = (k: KeyboardEvent): void => {
-    if (k.key === 'Escape') {
-      k.stopPropagation();
+  const key = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
       cancel();
     }
   };
-  const move = (m: PointerEvent): void => {
+  const move = (event: PointerEvent): void => {
     if (!ghost) {
-      if (Math.hypot(m.clientX - x, m.clientY - y) < 6) {
+      if (Math.hypot(event.clientX - x, event.clientY - y) < 6) {
         return;
       }
 
@@ -57,16 +57,16 @@ export function carry(e: React.PointerEvent<HTMLElement>, pick: () => void, drop
       pick();
     }
 
-    ghost.style.transform = `translate(${m.clientX + 12}px, ${m.clientY + 12}px)`;
+    ghost.style.transform = `translate(${event.clientX + 12}px, ${event.clientY + 12}px)`;
   };
-  const up = (u: PointerEvent): void => {
+  const up = (event: PointerEvent): void => {
     finish();
 
     if (!ghost) {
       return;
     }
 
-    const place = document.elementFromPoint(u.clientX, u.clientY);
+    const place = document.elementFromPoint(event.clientX, event.clientY);
 
     if (!place?.closest('[data-drop]')) {
       drop();
@@ -74,7 +74,7 @@ export function carry(e: React.PointerEvent<HTMLElement>, pick: () => void, drop
       return;
     }
 
-    const send = (type: string, buttons: number): boolean => place.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: u.pointerId, pointerType: u.pointerType, isPrimary: true, clientX: u.clientX, clientY: u.clientY, screenX: u.screenX, screenY: u.screenY, button: type === 'pointermove' ? -1 : 0, buttons }));
+    const send = (type: string, buttons: number): boolean => place.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: event.pointerId, pointerType: event.pointerType, isPrimary: true, clientX: event.clientX, clientY: event.clientY, screenX: event.screenX, screenY: event.screenY, button: type === 'pointermove' ? -1 : 0, buttons }));
     send('pointermove', 0);
     // The view redraws its preview at the last position before receiving the click.
     window.setTimeout(() => {

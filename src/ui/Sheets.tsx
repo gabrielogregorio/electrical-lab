@@ -4,22 +4,22 @@ import type { HouseDoc } from '../house/model';
 import { addSheet, removeSheet, sheetsByKind, type Sheet } from '../house/sheets';
 import { CheckField, TextField } from './widgets';
 
-export function SheetList({ doc, active, onActive, commit }: { doc: HouseDoc; active: string; onActive: (id: string) => void; commit: (d: HouseDoc) => void }): React.ReactNode {
-  const set = (id: string, change: Partial<Sheet>): void => commit({ ...doc, sheets: doc.sheets.map((s) => (s.id === id ? { ...s, ...change } : s)) });
-  const count = (id: string): number => [doc.walls, doc.openings, doc.rooms, doc.devices, doc.items].flat().filter((q) => (q.sheet ?? '') === id).length;
+export function SheetList({ doc, active, onActive, commit }: { doc: HouseDoc; active: string; onActive: (id: string) => void; commit: (house: HouseDoc) => void }): React.ReactNode {
+  const set = (id: string, change: Partial<Sheet>): void => commit({ ...doc, sheets: doc.sheets.map((sheet) => (sheet.id === id ? { ...sheet, ...change } : sheet)) });
+  const count = (id: string): number => [doc.walls, doc.openings, doc.rooms, doc.devices, doc.items].flat().filter((entity) => (entity.sheet ?? '') === id).length;
 
   return (
     <section className="sheetlist" aria-label={tr('Layers')}>
       <h3><Layers />{tr('Layers')}</h3>
-      {doc.sheets.map((s) => (
-        <div key={s.id} className={s.id === active ? 'sheet on' : 'sheet'}>
-          <TextField label={`${count(s.id)} ${count(s.id) === 1 ? 'item' : tr('items')}`} value={s.name} onChange={(name) => set(s.id, { name: name.trim() || s.name })} />
+      {doc.sheets.map((sheet) => (
+        <div key={sheet.id} className={sheet.id === active ? 'sheet on' : 'sheet'}>
+          <TextField label={`${count(sheet.id)} ${count(sheet.id) === 1 ? 'item' : tr('items')}`} value={sheet.name} onChange={(name) => set(sheet.id, { name: name.trim() || sheet.name })} />
           <div className="row">
-            <button type="button" aria-pressed={s.id === active} data-tip={tr('Whatever you place on the plan goes into it.')} onClick={() => onActive(s.id)}>{s.id === active ? tr('In use') : tr('Use it')}</button>
-            <CheckField icon={s.hidden ? EyeOff : Eye} label={tr('Show')} value={!s.hidden} onChange={(on) => set(s.id, { hidden: !on })} />
-            <CheckField icon={s.locked ? Lock : LockOpen} label={tr('Lock')} tip={tr('Nothing in it can be moved or deleted on the plan.')} value={s.locked} onChange={(locked) => set(s.id, { locked })} />
-            {s.id && <button type="button" className="danger" data-tip={tr('Its items go back to the main one.')} onClick={() => {
-              commit(removeSheet(doc, s.id));
+            <button type="button" aria-pressed={sheet.id === active} data-tip={tr('Whatever you place on the plan goes into it.')} onClick={() => onActive(sheet.id)}>{sheet.id === active ? tr('In use') : tr('Use it')}</button>
+            <CheckField icon={sheet.hidden ? EyeOff : Eye} label={tr('Show')} value={!sheet.hidden} onChange={(on) => set(sheet.id, { hidden: !on })} />
+            <CheckField icon={sheet.locked ? Lock : LockOpen} label={tr('Lock')} tip={tr('Nothing in it can be moved or deleted on the plan.')} value={sheet.locked} onChange={(locked) => set(sheet.id, { locked })} />
+            {sheet.id && <button type="button" className="danger" data-tip={tr('Its items go back to the main one.')} onClick={() => {
+              commit(removeSheet(doc, sheet.id));
               onActive('');
             }}><Trash2 />{tr('Remove')}</button>}
           </div>

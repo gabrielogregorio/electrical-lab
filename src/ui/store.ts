@@ -24,15 +24,15 @@ export class DocStore<T> {
 
   constructor(public doc: T, private key: string) {}
 
-  subscribe = (f: () => void): (() => void) => {
-    this.listeners.add(f);
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
 
-    return () => this.listeners.delete(f);
+    return () => this.listeners.delete(listener);
   };
 
   notify(): void {
     this.version += 1;
-    this.listeners.forEach((f) => f());
+    this.listeners.forEach((listener) => listener());
   }
 
   /** `quiet` groups a continuous gesture (slider, drag) into the previous history entry. */
@@ -122,10 +122,10 @@ export function useStore<T>(store: DocStore<T>): T {
 
 export function download(name: string, data: string | Blob, type = 'application/json'): void {
   const url = URL.createObjectURL(typeof data === 'string' ? new Blob([data], { type: `${type};charset=utf-8` }) : data);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
+  const hTMLAnchorElement = document.createElement('a');
+  hTMLAnchorElement.href = url;
+  hTMLAnchorElement.download = name;
+  hTMLAnchorElement.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 

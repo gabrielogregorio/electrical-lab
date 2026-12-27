@@ -11,12 +11,12 @@ export const LZ = 3;
 export type Level = 0 | 1 | 2 | 3;
 
 export interface DigitalDef {
-  inputs: (p: Props) => number;
-  outputs: (p: Props) => number;
-  memory?: (p: Props) => number;
-  init?: (d: DigitalPart) => void;
-  eval: (d: DigitalPart, sim: DigitalSim) => void;
-  wake?: (d: DigitalPart, sim: DigitalSim) => void;
+  inputs: (props: Props) => number;
+  outputs: (props: Props) => number;
+  memory?: (props: Props) => number;
+  init?: (otherGate: DigitalPart) => void;
+  eval: (otherGate: DigitalPart, sim: DigitalSim) => void;
+  wake?: (otherGate: DigitalPart, sim: DigitalSim) => void;
 }
 
 export class DigitalPart {
@@ -34,42 +34,42 @@ export class DigitalPart {
     this.delay = Math.max(num(this.props, 'delay', 10), 0.001) * 1e-9;
   }
 
-  in(i: number): Level {
-    const v = this.sim.read(this.inputs[i]);
+  in(pin: number): Level {
+    const level = this.sim.read(this.inputs[pin]);
 
-    return v === LZ ? LX : v;
+    return level === LZ ? LX : level;
   }
 
-  out(i: number, v: Level): void {
-    this.sim.schedule(this.outputs[i], v, this.delay);
+  out(pin: number, level: Level): void {
+    this.sim.schedule(this.outputs[pin], level, this.delay);
   }
 
   /** Unsigned number from `count` inputs starting at `from`, least significant first; -1 if any is unknown. */
   word(from: number, count: number): number {
-    let w = 0;
+    let word = 0;
 
-    for (let k = 0; k < count; k += 1) {
-      const v = this.in(from + k);
+    for (let index = 0; index < count; index += 1) {
+      const level = this.in(from + index);
 
-      if (v === LX) {
+      if (level === LX) {
         return -1;
       }
 
-      w += v * 2 ** k;
+      word += level * 2 ** index;
     }
 
-    return w;
+    return word;
   }
 
-  outWord(from: number, count: number, w: number): void {
-    for (let k = 0; k < count; k += 1) {
-      this.out(from + k, w < 0 ? LX : ((Math.floor(w / 2 ** k) % 2) as Level));
+  outWord(from: number, count: number, word: number): void {
+    for (let index = 0; index < count; index += 1) {
+      this.out(from + index, word < 0 ? LX : ((Math.floor(word / 2 ** index) % 2) as Level));
     }
   }
 
   /** Rising edge on input i; mem[slot] remembers the previous level. */
-  rose(i: number, slot = 0): boolean {
-    const now = this.in(i);
+  rose(pin: number, slot = 0): boolean {
+    const now = this.in(pin);
     const before = this.mem[slot];
     this.mem[slot] = now;
 
@@ -86,67 +86,67 @@ interface Ev {
 }
 
 class EventHeap {
-  private a: Ev[] = [];
+  private entries: Ev[] = [];
 
   get size(): number {
-    return this.a.length;
+    return this.entries.length;
   }
 
   get top(): Ev | undefined {
-    return this.a[0];
+    return this.entries[0];
   }
 
-  private less(x: Ev, y: Ev): boolean {
+  private static less(x: Ev, y: Ev): boolean {
     return x.t < y.t || (x.t === y.t && x.seq < y.seq);
   }
 
-  push(e: Ev): void {
-    const a = this.a;
-    let i = a.length;
-    a.push(e);
+  push(entry: Ev): void {
+    const heap = this.entries;
+    let length = heap.length;
+    heap.push(entry);
 
-    while (i > 0) {
-      const up = (i - 1) >> 1;
+    while (length > 0) {
+      const up = (length - 1) >> 1;
 
-      if (!this.less(e, a[up])) {
+      if (!EventHeap.less(entry, heap[up])) {
         break;
       }
 
-      a[i] = a[up];
-      i = up;
+      heap[length] = heap[up];
+      length = up;
     }
 
-    a[i] = e;
+    heap[length] = entry;
   }
 
   pop(): Ev {
-    const a = this.a;
-    const first = a[0];
-    const e = a.pop()!;
+    const heap = this.entries;
+    const first = heap[0];
+    const entry = heap.pop()!;
 
-    if (a.length > 0) {
-      let i = 0;
+    if (heap.length > 0) {
+      let at = 0;
 
       for (;;) {
-        let child = 2 * i + 1;
+        let child = 2 * at + 1;
 
-        if (child >= a.length) {
+        if (child >= heap.length) {
           break;
         }
 
-        if (child + 1 < a.length && this.less(a[child + 1], a[child])) {
+        if (child + 1 < heap.length && EventHeap.less(heap[child + 1], heap[child])) {
           child += 1;
         }
 
-        if (!this.less(a[child], e)) {
+        if (!EventHeap.less(heap[child], entry)) {
           break;
         }
 
-        a[i] = a[child];
-        i = child;
+        heap[at] = heap[child];
+        at = child;
       }
 
-      a[i] = e;
+      heap[at] = entry;
     }
 
     return first;
@@ -183,29 +183,29 @@ export class DigitalSim {
   }
 
   add(part: NetPart, def: DigitalDef): DigitalPart {
-    const d = new DigitalPart(part, def, this);
+    const otherGate = new DigitalPart(part, def, this);
     const index = this.parts.length;
-    this.parts.push(d);
-    this.byId.set(part.id, d);
+    this.parts.push(otherGate);
+    this.byId.set(part.id, otherGate);
     const ni = def.inputs(part.props);
     const no = def.outputs(part.props);
 
-    for (const n of new Set(d.inputs)) {
-      this.listeners[n].push(index);
+    for (const net of new Set(otherGate.inputs)) {
+      this.listeners[net].push(index);
     }
 
-    for (let k = 0; k < no; k += 1) {
-      const node = part.nodes[ni + k];
+    for (let inner = 0; inner < no; inner += 1) {
+      const node = part.nodes[ni + inner];
       const driver = this.driverNet.length;
       this.driverNet.push(node);
       this.driverValue.push(LZ);
       this.pendingSeq.push(-1);
       this.pendingValue.push(LZ);
       this.drivers[node].push(driver);
-      d.outputs.push(driver);
+      otherGate.outputs.push(driver);
     }
 
-    return d;
+    return otherGate;
   }
 
   hasDriver(net: number): boolean {
@@ -220,15 +220,15 @@ export class DigitalSim {
   start(): void {
     this.queued = new Uint8Array(this.parts.length);
 
-    for (const d of this.parts) {
-      d.def.init?.(d);
+    for (const otherGate of this.parts) {
+      otherGate.def.init?.(otherGate);
     }
 
-    this.parts.forEach((d, i) => {
-      d.def.eval(d, this);
+    this.parts.forEach((otherGate, index) => {
+      otherGate.def.eval(otherGate, this);
 
-      if (d.def.wake) {
-        this.wakeAt(i, this.time);
+      if (otherGate.def.wake) {
+        this.wakeAt(index, this.time);
       }
     });
   }
@@ -237,13 +237,13 @@ export class DigitalSim {
     return this.net[net] as Level;
   }
 
-  wakeAt(part: number, t: number): void {
+  wakeAt(part: number, time: number): void {
     this.seq += 1;
-    this.heap.push({ t, seq: this.seq, driver: -1, value: LX, part });
+    this.heap.push({ t: time, seq: this.seq, driver: -1, value: LX, part });
   }
 
-  wakePart(d: DigitalPart, t: number): void {
-    this.wakeAt(this.parts.indexOf(d), t);
+  wakePart(otherGate: DigitalPart, time: number): void {
+    this.wakeAt(this.parts.indexOf(otherGate), time);
   }
 
   schedule(driver: number, value: Level, delay: number): void {
@@ -275,48 +275,48 @@ export class DigitalSim {
   }
 
   private touch(net: number): void {
-    for (const l of this.listeners[net]) {
-      if (!this.queued[l]) {
-        this.queued[l] = 1;
-        this.queue.push(l);
+    for (const listener of this.listeners[net]) {
+      if (!this.queued[listener]) {
+        this.queued[listener] = 1;
+        this.queue.push(listener);
       }
     }
   }
 
   private flush(): void {
-    const q = this.queue;
+    const queue = this.queue;
     this.queue = [];
 
-    for (const l of q) {
-      this.queued[l] = 0;
+    for (const waiting of queue) {
+      this.queued[waiting] = 0;
     }
 
-    for (const l of q) {
-      this.parts[l].def.eval(this.parts[l], this);
+    for (const waiting of queue) {
+      this.parts[waiting].def.eval(this.parts[waiting], this);
     }
   }
 
   private resolve(net: number): void {
-    let v: number = LZ;
+    let level: number = LZ;
 
-    for (const d of this.drivers[net]) {
-      const x = this.driverValue[d];
+    for (const driver of this.drivers[net]) {
+      const x = this.driverValue[driver];
 
-      if (x === LZ || x === v) {
+      if (x === LZ || x === level) {
         continue;
       }
 
-      v = v === LZ ? x : LX;
+      level = level === LZ ? x : LX;
     }
 
-    if (this.driven[net] === v) {
+    if (this.driven[net] === level) {
       return;
     }
 
-    this.driven[net] = v;
+    this.driven[net] = level;
 
     if (!this.bridged[net]) {
-      this.net[net] = v;
+      this.net[net] = level;
       this.touch(net);
     }
   }
@@ -326,10 +326,10 @@ export class DigitalSim {
   }
 
   /** Runs events up to time t. Stops early and returns false when `maxEvents` is reached. */
-  advance(t: number, maxEvents = Infinity): boolean {
+  advance(time: number, maxEvents = Infinity): boolean {
     let budget = maxEvents;
 
-    while (this.heap.size > 0 && this.heap.top!.t <= t) {
+    while (this.heap.size > 0 && this.heap.top!.t <= time) {
       if (budget <= 0) {
         return false;
       }
@@ -339,131 +339,131 @@ export class DigitalSim {
       const wakes: number[] = [];
 
       while (this.heap.size > 0 && this.heap.top!.t === now) {
-        const e = this.heap.pop();
+        const entry = this.heap.pop();
         budget -= 1;
         this.events += 1;
 
-        if (e.driver < 0) {
-          wakes.push(e.part);
+        if (entry.driver < 0) {
+          wakes.push(entry.part);
           continue;
         }
 
-        if (this.pendingSeq[e.driver] !== e.seq) {
+        if (this.pendingSeq[entry.driver] !== entry.seq) {
           continue;
         }
 
-        this.pendingSeq[e.driver] = -1;
-        this.driverValue[e.driver] = e.value;
-        this.resolve(this.driverNet[e.driver]);
+        this.pendingSeq[entry.driver] = -1;
+        this.driverValue[entry.driver] = entry.value;
+        this.resolve(this.driverNet[entry.driver]);
       }
 
       this.flush();
 
-      for (const w of wakes) {
-        this.parts[w].def.wake!(this.parts[w], this);
+      for (const wake of wakes) {
+        this.parts[wake].def.wake!(this.parts[wake], this);
       }
     }
 
-    this.time = Math.max(this.time, t);
+    this.time = Math.max(this.time, time);
 
     return true;
   }
 
   update(id: string, props: Props): void {
-    const d = this.byId.get(id);
+    const otherGate = this.byId.get(id);
 
-    if (d) {
-      d.props = props;
-      d.delay = Math.max(num(props, 'delay', 10), 0.001) * 1e-9;
-      d.def.eval(d, this);
+    if (otherGate) {
+      otherGate.props = props;
+      otherGate.delay = Math.max(num(props, 'delay', 10), 0.001) * 1e-9;
+      otherGate.def.eval(otherGate, this);
     }
   }
 }
 
-const gateInputs = (p: Props): number => Math.min(Math.max(Math.round(num(p, 'inputs', 2)), 2), 8);
-const not = (v: Level): Level => (v === L0 ? L1 : v === L1 ? L0 : LX);
+const gateInputs = (props: Props): number => Math.min(Math.max(Math.round(num(props, 'inputs', 2)), 2), 8);
+const not = (level: Level): Level => (level === L0 ? L1 : level === L1 ? L0 : LX);
 
-function and(d: DigitalPart, n: number): Level {
-  let r: Level = L1;
+function and(otherGate: DigitalPart, count: number): Level {
+  let result: Level = L1;
 
-  for (let i = 0; i < n; i += 1) {
-    const v = d.in(i);
+  for (let index = 0; index < count; index += 1) {
+    const level = otherGate.in(index);
 
-    if (v === L0) {
+    if (level === L0) {
       return L0;
     }
 
-    if (v !== L1) {
-      r = LX;
+    if (level !== L1) {
+      result = LX;
     }
   }
 
-  return r;
+  return result;
 }
 
-function or(d: DigitalPart, n: number): Level {
-  let r: Level = L0;
+function or(otherGate: DigitalPart, count: number): Level {
+  let result: Level = L0;
 
-  for (let i = 0; i < n; i += 1) {
-    const v = d.in(i);
+  for (let index = 0; index < count; index += 1) {
+    const level = otherGate.in(index);
 
-    if (v === L1) {
+    if (level === L1) {
       return L1;
     }
 
-    if (v !== L0) {
-      r = LX;
+    if (level !== L0) {
+      result = LX;
     }
   }
 
-  return r;
+  return result;
 }
 
-function xor(d: DigitalPart, n: number): Level {
-  let r = 0;
+function xor(otherGate: DigitalPart, count: number): Level {
+  let result = 0;
 
-  for (let i = 0; i < n; i += 1) {
-    const v = d.in(i);
+  for (let index = 0; index < count; index += 1) {
+    const level = otherGate.in(index);
 
-    if (v === LX) {
+    if (level === LX) {
       return LX;
     }
 
-    r ^= v;
+    result ^= level;
   }
 
-  return r as Level;
+  return result as Level;
 }
 
-function gate(f: (d: DigitalPart, n: number) => Level, invert: boolean): DigitalDef {
+function gate(evaluate: (part: DigitalPart, inputs: number) => Level, invert: boolean): DigitalDef {
   return {
     inputs: gateInputs,
     outputs: () => 1,
-    eval: (d) => {
-      const v = f(d, d.inputs.length);
-      d.out(0, invert ? not(v) : v);
+    eval: (otherGate) => {
+      const level = evaluate(otherGate, otherGate.inputs.length);
+      otherGate.out(0, invert ? not(level) : level);
     },
   };
 }
 
-function fixed(inputs: number, outputs: number, memory: number, evaluate: (d: DigitalPart) => void, init?: (d: DigitalPart) => void): DigitalDef {
+function fixed(inputs: number, outputs: number, memory: number, evaluate: (otherGate: DigitalPart) => void, init?: (otherGate: DigitalPart) => void): DigitalDef {
   return { inputs: () => inputs, outputs: () => outputs, memory: () => memory, eval: evaluate, init };
 }
 
 /** Flip-flop skeleton. mem: previous clock, Q. */
-function flipFlop(data: number, next: (d: DigitalPart, q: number) => number): DigitalDef {
-  return fixed(data + 2, 2, 2, (d) => {
-    const rose = d.rose(data);
+function flipFlop(data: number, next: (otherGate: DigitalPart, state: number) => number): DigitalDef {
+  return fixed(data + 2, 2, 2, (otherGate) => {
+    const rose = otherGate.rose(data);
 
-    if (d.in(data + 1) === L1) {
-      d.mem[1] = 0;
+    if (otherGate.in(data + 1) === L1) {
+      otherGate.mem[1] = 0;
     } else if (rose) {
-      d.mem[1] = next(d, d.mem[1]);
+      otherGate.mem[1] = next(otherGate, otherGate.mem[1]);
     }
 
-    const q = d.mem[1] as Level;
-    d.out(0, q);
-    d.out(1, not(q));
+    const state = otherGate.mem[1] as Level;
+    otherGate.out(0, state);
+    otherGate.out(1, not(state));
   });
 }
 
@@ -471,9 +471,9 @@ function flipFlop(data: number, next: (d: DigitalPart, q: number) => number): Di
 export const SEGMENTS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
 
 export function parseMemory(text: string, size: number): number[] {
-  const words = text.trim().split(/[\s,;]+/).filter(Boolean).map((w) => parseInt(w, 16) & 0xff);
+  const words = text.trim().split(/[\s,;]+/).filter(Boolean).map((word) => parseInt(word, 16) & 0xff);
 
-  return Array.from({ length: size }, (_, i) => (Number.isFinite(words[i]) ? words[i] : 0));
+  return Array.from({ length: size }, (_, index) => (Number.isFinite(words[index]) ? words[index] : 0));
 }
 
 export const DIGITAL: Record<string, DigitalDef> = {
@@ -483,155 +483,155 @@ export const DIGITAL: Record<string, DigitalDef> = {
   nor: gate(or, true),
   xor: gate(xor, false),
   xnor: gate(xor, true),
-  not: fixed(1, 1, 0, (d) => d.out(0, not(d.in(0)))),
-  buffer: fixed(1, 1, 0, (d) => d.out(0, d.in(0))),
-  tristate: fixed(2, 1, 0, (d) => d.out(0, d.in(1) === L1 ? d.in(0) : d.in(1) === L0 ? LZ : LX)),
+  not: fixed(1, 1, 0, (otherGate) => otherGate.out(0, not(otherGate.in(0)))),
+  buffer: fixed(1, 1, 0, (otherGate) => otherGate.out(0, otherGate.in(0))),
+  tristate: fixed(2, 1, 0, (otherGate) => otherGate.out(0, otherGate.in(1) === L1 ? otherGate.in(0) : otherGate.in(1) === L0 ? LZ : LX)),
   logicin: {
     inputs: () => 0,
     outputs: () => 1,
-    eval: (d) => d.out(0, bool(d.props, 'on') ? L1 : L0),
+    eval: (otherGate) => otherGate.out(0, bool(otherGate.props, 'on') ? L1 : L0),
   },
   clock: {
     inputs: () => 0,
     outputs: () => 1,
     memory: () => 1,
     eval: () => undefined,
-    wake: (d, sim) => {
-      const f = Math.max(num(d.props, 'freq', 1), 1e-6);
-      const duty = Math.min(Math.max(num(d.props, 'duty', 50) / 100, 0.01), 0.99);
-      const high = d.mem[0] === 1;
-      d.out(0, high ? L1 : L0);
-      d.mem[0] = high ? 0 : 1;
-      sim.wakePart(d, sim.time + (high ? duty : 1 - duty) / f);
+    wake: (otherGate, sim) => {
+      const frequency = Math.max(num(otherGate.props, 'freq', 1), 1e-6);
+      const duty = Math.min(Math.max(num(otherGate.props, 'duty', 50) / 100, 0.01), 0.99);
+      const high = otherGate.mem[0] === 1;
+      otherGate.out(0, high ? L1 : L0);
+      otherGate.mem[0] = high ? 0 : 1;
+      sim.wakePart(otherGate, sim.time + (high ? duty : 1 - duty) / frequency);
     },
   },
   probe: fixed(1, 0, 0, () => undefined),
-  dff: flipFlop(1, (d) => d.in(0)),
-  tff: flipFlop(1, (d, q) => (d.in(0) === LX ? LX : d.in(0) === L1 ? not(q as Level) : q)),
-  jkff: flipFlop(2, (d, q) => {
-    const j = d.in(0);
-    const k = d.in(1);
+  dff: flipFlop(1, (otherGate) => otherGate.in(0)),
+  tff: flipFlop(1, (otherGate, state) => (otherGate.in(0) === LX ? LX : otherGate.in(0) === L1 ? not(state as Level) : state)),
+  jkff: flipFlop(2, (otherGate, state) => {
+    const set = otherGate.in(0);
+    const reset = otherGate.in(1);
 
-    if (j === LX || k === LX) {
+    if (set === LX || reset === LX) {
       return LX;
     }
 
-    return j && k ? not(q as Level) : j ? 1 : k ? 0 : q;
+    return set && reset ? not(state as Level) : set ? 1 : reset ? 0 : state;
   }),
-  srlatch: fixed(2, 2, 1, (d) => {
-    const s = d.in(0);
-    const r = d.in(1);
+  srlatch: fixed(2, 2, 1, (otherGate) => {
+    const set = otherGate.in(0);
+    const reset = otherGate.in(1);
 
-    if (s === L1 && r === L1) {
-      d.mem[0] = LX;
-    } else if (s === L1) {
-      d.mem[0] = 1;
-    } else if (r === L1) {
-      d.mem[0] = 0;
-    } else if (s === LX || r === LX) {
-      d.mem[0] = LX;
+    if (set === L1 && reset === L1) {
+      otherGate.mem[0] = LX;
+    } else if (set === L1) {
+      otherGate.mem[0] = 1;
+    } else if (reset === L1) {
+      otherGate.mem[0] = 0;
+    } else if (set === LX || reset === LX) {
+      otherGate.mem[0] = LX;
     }
 
-    d.out(0, d.mem[0] as Level);
-    d.out(1, not(d.mem[0] as Level));
+    otherGate.out(0, otherGate.mem[0] as Level);
+    otherGate.out(1, not(otherGate.mem[0] as Level));
   }),
   /** CLK, RST, EN → Q0..Q3, carry. */
-  counter4: fixed(3, 5, 2, (d) => {
-    const rose = d.rose(0);
+  counter4: fixed(3, 5, 2, (otherGate) => {
+    const rose = otherGate.rose(0);
 
-    if (d.in(1) === L1) {
-      d.mem[1] = 0;
-    } else if (rose && d.in(2) !== L0) {
-      d.mem[1] = (d.mem[1] + 1) % Math.min(Math.max(Math.round(num(d.props, 'mod', 16)), 2), 16);
+    if (otherGate.in(1) === L1) {
+      otherGate.mem[1] = 0;
+    } else if (rose && otherGate.in(2) !== L0) {
+      otherGate.mem[1] = (otherGate.mem[1] + 1) % Math.min(Math.max(Math.round(num(otherGate.props, 'mod', 16)), 2), 16);
     }
 
-    const mod = Math.min(Math.max(Math.round(num(d.props, 'mod', 16)), 2), 16);
-    d.outWord(0, 4, d.mem[1]);
-    d.out(4, d.mem[1] === mod - 1 ? L1 : L0);
+    const mod = Math.min(Math.max(Math.round(num(otherGate.props, 'mod', 16)), 2), 16);
+    otherGate.outWord(0, 4, otherGate.mem[1]);
+    otherGate.out(4, otherGate.mem[1] === mod - 1 ? L1 : L0);
   }),
   /** DATA, CLK, RST → Q0..Q7. */
-  shift8: fixed(3, 8, 2, (d) => {
-    const rose = d.rose(1);
+  shift8: fixed(3, 8, 2, (otherGate) => {
+    const rose = otherGate.rose(1);
 
-    if (d.in(2) === L1) {
-      d.mem[1] = 0;
+    if (otherGate.in(2) === L1) {
+      otherGate.mem[1] = 0;
     } else if (rose) {
-      d.mem[1] = ((d.mem[1] * 2) & 0xff) | (d.in(0) === L1 ? 1 : 0);
+      otherGate.mem[1] = ((otherGate.mem[1] * 2) & 0xff) | (otherGate.in(0) === L1 ? 1 : 0);
     }
 
-    d.outWord(0, 8, d.mem[1]);
+    otherGate.outWord(0, 8, otherGate.mem[1]);
   }),
   /** D0..D7, CLK, EN → Q0..Q7. */
-  register8: fixed(10, 8, 2, (d) => {
-    if (d.rose(8) && d.in(9) !== L0) {
-      d.mem[1] = d.word(0, 8);
+  register8: fixed(10, 8, 2, (otherGate) => {
+    if (otherGate.rose(8) && otherGate.in(9) !== L0) {
+      otherGate.mem[1] = otherGate.word(0, 8);
     }
 
-    d.outWord(0, 8, d.mem[1]);
+    otherGate.outWord(0, 8, otherGate.mem[1]);
   }),
   /** A0..A2, EN → Y0..Y7 (active high). */
-  decoder3: fixed(4, 8, 0, (d) => {
-    const w = d.word(0, 3);
+  decoder3: fixed(4, 8, 0, (otherGate) => {
+    const word = otherGate.word(0, 3);
 
-    for (let k = 0; k < 8; k += 1) {
-      d.out(k, d.in(3) === L0 ? L0 : w < 0 ? LX : k === w ? L1 : L0);
+    for (let index = 0; index < 8; index += 1) {
+      otherGate.out(index, otherGate.in(3) === L0 ? L0 : word < 0 ? LX : index === word ? L1 : L0);
     }
   }),
   /** D0..D3, S0, S1 → Y. */
-  mux4: fixed(6, 1, 0, (d) => {
-    const s = d.word(4, 2);
-    d.out(0, s < 0 ? LX : d.in(s));
+  mux4: fixed(6, 1, 0, (otherGate) => {
+    const select = otherGate.word(4, 2);
+    otherGate.out(0, select < 0 ? LX : otherGate.in(select));
   }),
   /** D, S0, S1 → Y0..Y3. */
-  demux4: fixed(3, 4, 0, (d) => {
-    const s = d.word(1, 2);
+  demux4: fixed(3, 4, 0, (otherGate) => {
+    const select = otherGate.word(1, 2);
 
-    for (let k = 0; k < 4; k += 1) {
-      d.out(k, s < 0 ? LX : k === s ? d.in(0) : L0);
+    for (let index = 0; index < 4; index += 1) {
+      otherGate.out(index, select < 0 ? LX : index === select ? otherGate.in(0) : L0);
     }
   }),
   /** A, B, Cin → S, Cout. */
-  fulladder: fixed(3, 2, 0, (d) => {
-    const v = [d.in(0), d.in(1), d.in(2)];
-    const sum = v.includes(LX) ? -1 : v[0] + v[1] + v[2];
-    d.outWord(0, 2, sum);
+  fulladder: fixed(3, 2, 0, (otherGate) => {
+    const bits = [otherGate.in(0), otherGate.in(1), otherGate.in(2)];
+    const sum = bits.includes(LX) ? -1 : bits[0] + bits[1] + bits[2];
+    otherGate.outWord(0, 2, sum);
   }),
   /** A0..A3, B0..B3, Cin → S0..S3, Cout. */
-  adder4: fixed(9, 5, 0, (d) => {
-    const a = d.word(0, 4);
-    const b = d.word(4, 4);
-    const c = d.word(8, 1);
-    d.outWord(0, 5, a < 0 || b < 0 || c < 0 ? -1 : a + b + c);
+  adder4: fixed(9, 5, 0, (otherGate) => {
+    const first = otherGate.word(0, 4);
+    const second = otherGate.word(4, 4);
+    const carry = otherGate.word(8, 1);
+    otherGate.outWord(0, 5, first < 0 || second < 0 || carry < 0 ? -1 : first + second + carry);
   }),
   /** A0..A3, B0..B3 → A>B, A=B, A<B. */
-  comparator4: fixed(8, 3, 0, (d) => {
-    const a = d.word(0, 4);
-    const b = d.word(4, 4);
-    const bad = a < 0 || b < 0;
-    d.out(0, bad ? LX : a > b ? L1 : L0);
-    d.out(1, bad ? LX : a === b ? L1 : L0);
-    d.out(2, bad ? LX : a < b ? L1 : L0);
+  comparator4: fixed(8, 3, 0, (otherGate) => {
+    const first = otherGate.word(0, 4);
+    const second = otherGate.word(4, 4);
+    const bad = first < 0 || second < 0;
+    otherGate.out(0, bad ? LX : first > second ? L1 : L0);
+    otherGate.out(1, bad ? LX : first === second ? L1 : L0);
+    otherGate.out(2, bad ? LX : first < second ? L1 : L0);
   }),
   /** A0..A3 → a..g. */
-  bcd7seg: fixed(4, 7, 0, (d) => {
-    const w = d.word(0, 4);
-    d.outWord(0, 7, w < 0 ? -1 : SEGMENTS[w]);
+  bcd7seg: fixed(4, 7, 0, (otherGate) => {
+    const word = otherGate.word(0, 4);
+    otherGate.outWord(0, 7, word < 0 ? -1 : SEGMENTS[word]);
   }),
   display7: fixed(8, 0, 0, () => undefined),
   hexdisplay: fixed(4, 0, 0, () => undefined),
   /** A0..A7 → D0..D7. Contents in hex. */
-  rom256: fixed(8, 8, 256, (d) => {
-    const a = d.word(0, 8);
-    d.outWord(0, 8, a < 0 ? -1 : d.mem[a]);
-  }, (d) => d.mem.set(parseMemory(String(d.props.data ?? ''), 256))),
+  rom256: fixed(8, 8, 256, (otherGate) => {
+    const address = otherGate.word(0, 8);
+    otherGate.outWord(0, 8, address < 0 ? -1 : otherGate.mem[address]);
+  }, (otherGate) => otherGate.mem.set(parseMemory(String(otherGate.props.data ?? ''), 256))),
   /** A0..A3, D0..D7, CLK, WE → Q0..Q7. mem: 16 words + clock. */
-  ram16: fixed(14, 8, 17, (d) => {
-    const a = d.word(0, 4);
+  ram16: fixed(14, 8, 17, (otherGate) => {
+    const address = otherGate.word(0, 4);
 
-    if (d.rose(12, 16) && d.in(13) === L1 && a >= 0) {
-      d.mem[a] = d.word(4, 8);
+    if (otherGate.rose(12, 16) && otherGate.in(13) === L1 && address >= 0) {
+      otherGate.mem[address] = otherGate.word(4, 8);
     }
 
-    d.outWord(0, 8, a < 0 ? -1 : d.mem[a]);
+    otherGate.outWord(0, 8, address < 0 ? -1 : otherGate.mem[address]);
   }),
 };

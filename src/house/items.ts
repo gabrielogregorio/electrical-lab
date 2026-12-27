@@ -82,16 +82,16 @@ export function nearestPlug(doc: HouseDoc, rooms: Room[], type: string, x: numbe
     return '';
   }
 
-  const room = rooms.find((r) => inside(r.polygon, x, y));
+  const room = rooms.find((otherRoom) => inside(otherRoom.polygon, x, y));
   let best = '';
   let reach = Infinity;
 
-  for (const d of doc.devices.filter((q) => q.kind === (kind.ceiling ? 'light' : 'outlet'))) {
-    const [dx, dy] = devicePoint(doc, d, 8);
+  for (const otherDevice of doc.devices.filter((device) => device.kind === (kind.ceiling ? 'light' : 'outlet'))) {
+    const [dx, dy] = devicePoint(doc, otherDevice, 8);
     const distance = Math.hypot(dx - x, dy - y);
 
     if (distance < reach && (!room || inside(room.polygon, dx, dy))) {
-      best = d.id;
+      best = otherDevice.id;
       reach = distance;
     }
   }
@@ -127,25 +127,25 @@ export interface Usage {
   alerts: { text: string; target: string }[];
 }
 
-const amount = (v: number): string => localMark(v.toFixed(1));
+const amount = (value: number): string => localMark(value.toFixed(1));
 
 /** What happens with everything that is switched on right now. It never changes the sizing, which follows the forecast of the standard. */
-export function usage(doc: HouseDoc, p: Project): Usage {
+export function usage(doc: HouseDoc, project: Project): Usage {
   const volts = voltages(doc.settings).phase;
   const points: PointUse[] = [];
   const alerts: Usage['alerts'] = [];
 
   for (const device of doc.devices) {
-    const items = doc.items.filter((i) => i.plug === device.id && i.watts > 0);
+    const items = doc.items.filter((item) => item.plug === device.id && item.watts > 0);
 
     if (items.length > 0) {
-      const cold = p.dead.has(device.id);
-      const watts = cold ? 0 : items.reduce((s, i) => s + (i.on ? i.watts : 0), 0);
+      const cold = project.dead.has(device.id);
+      const watts = cold ? 0 : items.reduce((total, item) => total + (item.on ? item.watts : 0), 0);
       const use: PointUse = { device, items, watts, amps: watts / volts, limit: device.kind === 'outlet' ? device.rating : null };
       points.push(use);
 
       if (cold) {
-        alerts.push({ text: tr('{0}: plugged into {1}, which has no power.', items.map((i) => i.name || ITEMS[i.type].label).join(', '), device.name || device.id), target: device.id });
+        alerts.push({ text: tr('{0}: plugged into {1}, which has no power.', items.map((item) => item.name || ITEMS[item.type].label).join(', '), device.name || device.id), target: device.id });
       }
 
       if (use.limit !== null && use.amps > use.limit) {
@@ -154,14 +154,14 @@ export function usage(doc: HouseDoc, p: Project): Usage {
     }
   }
 
-  const circuits = p.circuits.map((c): CircuitUse => {
-    const fixed = doc.devices.filter((d) => d.kind === 'appliance' && c.devices.includes(d.id)).reduce((s, d) => s + (p.loads.get(d.id) ?? 0), 0);
-    const watts = fixed + points.filter((u) => c.devices.includes(u.device.id)).reduce((s, u) => s + u.watts, 0);
+  const circuits = project.circuits.map((circuit): CircuitUse => {
+    const fixed = doc.devices.filter((device) => device.kind === 'appliance' && circuit.devices.includes(device.id)).reduce((total, device) => total + (project.loads.get(device.id) ?? 0), 0);
+    const watts = fixed + points.filter((use) => circuit.devices.includes(use.device.id)).reduce((total, use) => total + use.watts, 0);
 
-    return { id: c.id, name: c.name, watts, amps: watts / c.volts / (c.poles === 3 ? Math.sqrt(3) : 1), breaker: c.sizing?.breaker ?? 0 };
+    return { id: circuit.id, name: circuit.name, watts, amps: watts / circuit.volts / (circuit.poles === 3 ? Math.sqrt(3) : 1), breaker: circuit.sizing?.breaker ?? 0 };
   });
-  circuits.filter((c) => c.breaker > 0 && c.amps > c.breaker).forEach((c) => alerts.push({ text: tr('Circuit {0} ({1}): {2} A on a {3} A breaker. It trips.', c.id, c.name, amount(c.amps), c.breaker), target: p.circuits.find((q) => q.id === c.id)!.devices[0] }));
-  doc.items.filter((i) => i.watts > 0 && !i.plug).forEach((i) => alerts.push({ text: tr('{0} ({1}) is unplugged.', i.name || ITEMS[i.type].label, i.id), target: i.id }));
+  circuits.filter((use) => use.breaker > 0 && use.amps > use.breaker).forEach((use) => alerts.push({ text: tr('Circuit {0} ({1}): {2} A on a {3} A breaker. It trips.', use.id, use.name, amount(use.amps), use.breaker), target: project.circuits.find((circuit) => circuit.id === use.id)!.devices[0] }));
+  doc.items.filter((item) => item.watts > 0 && !item.plug).forEach((item) => alerts.push({ text: tr('{0} ({1}) is unplugged.', item.name || ITEMS[item.type].label, item.id), target: item.id }));
 
-  return { points, circuits, watts: circuits.reduce((s, c) => s + c.watts, 0), alerts };
+  return { points, circuits, watts: circuits.reduce((total, use) => total + use.watts, 0), alerts };
 }

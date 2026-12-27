@@ -62,9 +62,9 @@ const FLOOR_AMPS = 2e-11;
 const FLOOR_VOLTS = 1e-7;
 
 function clean(list: Float64Array, floor: number): Float64Array {
-  for (let k = 0; k < list.length; k += 1) {
-    if (Math.abs(list[k]) < floor) {
-      list[k] = 0;
+  for (let index = 0; index < list.length; index += 1) {
+    if (Math.abs(list[index]) < floor) {
+      list[index] = 0;
     }
   }
 
@@ -81,19 +81,19 @@ export class Runner {
 
   constructor(private clock: () => number = () => performance.now()) {}
 
-  handle(m: ToRunner): FromRunner[] {
+  handle(message: ToRunner): FromRunner[] {
     try {
-      if (m.type === 'load') {
-        const before = m.load.keep ? this.sim : null;
+      if (message.type === 'load') {
+        const before = message.load.keep ? this.sim : null;
         this.sim = null;
-        this.load = m.load;
-        const sim = new Simulator(m.load.net, m.load);
+        this.load = message.load;
+        const sim = new Simulator(message.load.net, message.load);
 
         if (before) {
           sim.importState(before.exportState());
           sim.time = before.time;
           sim.logic.time = before.logic.time;
-        } else if (m.load.steady) {
+        } else if (message.load.steady) {
           sim.settle();
         }
 
@@ -105,46 +105,46 @@ export class Runner {
         return [this.frame()];
       }
 
-      if (m.type === 'run') {
-        this.running = m.on;
-      } else if (m.type === 'speed' && this.load) {
-        this.load.speed = m.speed;
+      if (message.type === 'run') {
+        this.running = message.on;
+      } else if (message.type === 'speed' && this.load) {
+        this.load.speed = message.speed;
         this.debt = 0;
         this.setPace();
         this.startTraces();
-      } else if (m.type === 'pace' && this.load) {
-        this.load.screenHeat = m.screenHeat;
-        this.load.aging = m.aging;
+      } else if (message.type === 'pace' && this.load) {
+        this.load.screenHeat = message.screenHeat;
+        this.load.aging = message.aging;
         this.setPace();
-      } else if (m.type === 'repair' && this.sim) {
-        for (const p of this.sim.net.parts) {
-          if (m.id === undefined || p.id === m.id) {
-            this.sim.repair(p.id);
+      } else if (message.type === 'repair' && this.sim) {
+        for (const part of this.sim.net.parts) {
+          if (message.id === undefined || part.id === message.id) {
+            this.sim.repair(part.id);
           }
         }
 
         return [this.frame()];
-      } else if (m.type === 'window' && this.load) {
-        this.load.window = m.window;
+      } else if (message.type === 'window' && this.load) {
+        this.load.window = message.window;
         this.startTraces();
-      } else if (m.type === 'prop' && this.sim) {
-        const part = this.sim.net.parts.find((p) => p.id === m.id);
+      } else if (message.type === 'prop' && this.sim) {
+        const part = this.sim.net.parts.find((otherPart) => otherPart.id === message.id);
 
         if (part) {
-          part.props = m.props;
-          this.sim.update(m.id, m.props);
+          part.props = message.props;
+          this.sim.update(message.id, message.props);
         }
-      } else if (m.type === 'step' && this.sim) {
+      } else if (message.type === 'step' && this.sim) {
         this.advance();
 
         return [this.frame()];
-      } else if (m.type === 'reset' && this.load) {
+      } else if (message.type === 'reset' && this.load) {
         return this.handle({ type: 'load', load: { ...this.load, keep: false } });
       }
 
       return [];
-    } catch (e) {
-      return [this.fail(e)];
+    } catch (error) {
+      return [this.fail(error)];
     }
   }
 
@@ -162,10 +162,10 @@ export class Runner {
     }
   }
 
-  private fail(e: unknown): FromRunner {
+  private fail(error: unknown): FromRunner {
     this.sim = null;
 
-    return { type: 'error', message: e instanceof Error ? e.message : String(e), part: e instanceof SimulationError ? e.partId : undefined };
+    return { type: 'error', message: error instanceof Error ? error.message : String(error), part: error instanceof SimulationError ? error.partId : undefined };
   }
 
   private startTraces(): void {
@@ -195,21 +195,21 @@ export class Runner {
     };
     const width = this.load!.window / BUCKETS;
 
-    for (const t of this.traces) {
-      if (sim.time >= t.start + width) {
-        if (t.max >= t.min) {
-          t.out.push(t.start + width / 2, t.min, t.max);
+    for (const trace of this.traces) {
+      if (sim.time >= trace.start + width) {
+        if (trace.max >= trace.min) {
+          trace.out.push(trace.start + width / 2, trace.min, trace.max);
         }
 
-        t.start = Math.floor(sim.time / width) * width;
-        t.min = Infinity;
-        t.max = -Infinity;
+        trace.start = Math.floor(sim.time / width) * width;
+        trace.min = Infinity;
+        trace.max = -Infinity;
       }
 
-      const raw = sim.probe(t.probe, currents);
-      const v = Math.abs(raw) < (t.probe.kind === 'current' ? 10 * FLOOR_AMPS : FLOOR_VOLTS) ? 0 : raw;
-      t.min = Math.min(t.min, v);
-      t.max = Math.max(t.max, v);
+      const raw = sim.probe(trace.probe, currents);
+      const value = Math.abs(raw) < (trace.probe.kind === 'current' ? 10 * FLOOR_AMPS : FLOOR_VOLTS) ? 0 : raw;
+      trace.min = Math.min(trace.min, value);
+      trace.max = Math.max(trace.max, value);
     }
   }
 
@@ -226,9 +226,9 @@ export class Runner {
       const limit = this.clock() + budget;
 
       while (this.debt > 0) {
-        const t = this.sim.time;
+        const time = this.sim.time;
         this.advance();
-        this.debt -= this.sim.time - t;
+        this.debt -= this.sim.time - time;
 
         if (this.clock() > limit) {
           // Too heavy for real time: drop the backlog and just run slower.
@@ -241,18 +241,18 @@ export class Runner {
       this.rate = this.rate * 0.9 + reached * 0.1;
 
       return [this.frame()];
-    } catch (e) {
-      return [this.fail(e)];
+    } catch (error) {
+      return [this.fail(error)];
     }
   }
 
-  private health(sim: Simulator): Float32Array {
+  private static health(sim: Simulator): Float32Array {
     const out = new Float32Array(sim.net.parts.length * 4);
-    sim.net.parts.forEach((p, k) => {
-      const h = sim.health(p.id);
+    sim.net.parts.forEach((part, index) => {
+      const rated = sim.health(part.id);
 
-      if (h) {
-        out.set([h.strain, h.wear, h.failure, h.reading], k * 4);
+      if (rated) {
+        out.set([rated.strain, rated.wear, rated.failure, rated.reading], index * 4);
       }
     });
 
@@ -261,19 +261,19 @@ export class Runner {
 
   private frame(): FromRunner {
     const sim = this.sim!;
-    const n = sim.net.nodeCount;
-    const voltages = clean(Float64Array.from({ length: n }, (_, k) => sim.voltage(k)), FLOOR_VOLTS);
-    const top = voltages.reduce((m, v) => Math.max(m, Math.abs(v)), 1);
-    const visuals = Float64Array.from(sim.net.parts, (p) => {
-      const v = sim.visual(p.id);
+    const nodeCount = sim.net.nodeCount;
+    const voltages = clean(Float64Array.from({ length: nodeCount }, (_, index) => sim.voltage(index)), FLOOR_VOLTS);
+    const top = voltages.reduce((total, value) => Math.max(total, Math.abs(value)), 1);
+    const visuals = Float64Array.from(sim.net.parts, (part) => {
+      const value = sim.visual(part.id);
 
-      return (p.type === 'ammeter' && Math.abs(v) < FLOOR_AMPS * top) || (p.type === 'voltmeter' && Math.abs(v) < FLOOR_VOLTS) ? 0 : v;
+      return (part.type === 'ammeter' && Math.abs(value) < FLOOR_AMPS * top) || (part.type === 'voltmeter' && Math.abs(value) < FLOOR_VOLTS) ? 0 : value;
     });
-    const scopes = this.traces.map((t) => {
-      const samples = t.out;
-      t.out = [];
+    const scopes = this.traces.map((trace) => {
+      const samples = trace.out;
+      trace.out = [];
 
-      return { id: t.probe.id, samples };
+      return { id: trace.probe.id, samples };
     });
 
     return {
@@ -288,7 +288,7 @@ export class Runner {
         rate: this.rate,
         steps: sim.steps,
         unknowns: sim.matrixInfo.unknowns,
-        health: this.load?.damage ? this.health(sim) : null,
+        health: this.load?.damage ? Runner.health(sim) : null,
       },
     };
   }

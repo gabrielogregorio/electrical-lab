@@ -23,8 +23,8 @@ const R_OUT = 25;
 
 /** Joins a logic net to the analog matrix: outputs become a 25 Ω source, inputs become a comparator with hysteresis. */
 class Bridge extends Element {
-  private s!: ReturnType<typeof reserveG>;
-  private g = 1e-9;
+  private slots!: ReturnType<typeof reserveG>;
+  private conductance = 1e-9;
   private level = 0;
   adc: Level = L0;
   /** Index in the current vector that receives the output current, or -1. */
@@ -38,59 +38,59 @@ class Bridge extends Element {
     return [[0, null]];
   }
 
-  reserve(c: Ctx): void {
-    this.s = reserveG(c.A, this.p[0], c.n);
+  reserve(context: Ctx): void {
+    this.slots = reserveG(context.A, this.pins[0], context.n);
   }
 
   /** Copies the logic level to the analog side. Returns true when something changed. */
   pull(): boolean {
-    const v = this.logic.driven[this.net];
-    const g = v === LZ ? 1e-9 : 1 / R_OUT;
-    const level = v === L1 ? this.vdd : v === LX ? this.vdd / 2 : 0;
-    const changed = g !== this.g || (level !== this.level && v !== LZ);
+    const reading = this.logic.driven[this.net];
+    const conductance = reading === LZ ? 1e-9 : 1 / R_OUT;
+    const level = reading === L1 ? this.vdd : reading === LX ? this.vdd / 2 : 0;
+    const changed = conductance !== this.conductance || (level !== this.level && reading !== LZ);
 
-    if (g !== this.g) {
-      this.g = g;
+    if (conductance !== this.conductance) {
+      this.conductance = conductance;
       this.dirty = true;
     }
 
-    this.level = v === LZ ? 0 : level;
+    this.level = reading === LZ ? 0 : level;
 
     return changed;
   }
 
-  stampMatrix(c: Ctx): void {
-    addG(c.A, this.s, this.g + 1e-9);
+  stampMatrix(context: Ctx): void {
+    addG(context.A, this.slots, this.conductance + 1e-9);
   }
 
-  stampRhs(c: Ctx): void {
-    c.rhs[this.p[0]] += this.g * this.level;
+  stampRhs(context: Ctx): void {
+    context.rhs[this.pins[0]] += this.conductance * this.level;
   }
 
-  private read(c: Ctx): Level {
-    const v = c.x[this.p[0]];
+  private read(context: Ctx): Level {
+    const voltage = context.x[this.pins[0]];
 
-    return v > 0.7 * this.vdd ? L1 : v < 0.3 * this.vdd ? L0 : this.adc;
+    return voltage > 0.7 * this.vdd ? L1 : voltage < 0.3 * this.vdd ? L0 : this.adc;
   }
 
-  crossing(c: Ctx): boolean {
-    return this.read(c) !== this.adc;
+  crossing(context: Ctx): boolean {
+    return this.read(context) !== this.adc;
   }
 
-  accept(c: Ctx): boolean {
-    const v = this.read(c);
+  accept(context: Ctx): boolean {
+    const value = this.read(context);
 
-    if (v !== this.adc) {
-      this.adc = v;
-      this.logic.setExternal(this.net, v);
+    if (value !== this.adc) {
+      this.adc = value;
+      this.logic.setExternal(this.net, value);
     }
 
     return false;
   }
 
-  currents(c: Ctx, out: Float64Array): void {
+  currents(context: Ctx, out: Float64Array): void {
     if (this.driverPin >= 0) {
-      out[this.driverPin] = (c.x[this.p[0]] - this.level) * this.g;
+      out[this.driverPin] = (context.x[this.pins[0]] - this.level) * this.conductance;
     }
   }
 }
@@ -143,11 +143,11 @@ export class Simulator {
 
       if (ANALOG[part.type]) {
         const plain = ANALOG[part.type](part);
-        const e = options.damage && RATINGS[part.type] ? new Rated(plain, this.pace) : plain;
-        this.elements.push(e);
-        this.byId.set(part.id, e);
-        part.nodes.forEach((n) => {
-          analogNet[n] = 1;
+        const element = options.damage && RATINGS[part.type] ? new Rated(plain, this.pace) : plain;
+        this.elements.push(element);
+        this.byId.set(part.id, element);
+        part.nodes.forEach((node) => {
+          analogNet[node] = 1;
         });
       } else if (DIGITAL[part.type]) {
         this.logic.add(part, DIGITAL[part.type]);
@@ -159,37 +159,37 @@ export class Simulator {
     this.pinCount = pins;
     this.buildBridges(analogNet);
     const nNodes = net.nodeCount;
-    let n = nNodes;
+    let count = nNodes;
 
-    for (const e of this.elements) {
-      e.br = n;
-      n += e.branches;
+    for (const element of this.elements) {
+      element.br = count;
+      count += element.branches;
     }
 
     // Ground and logic-only nets keep their index but are pinned with a trivial equation.
-    for (const e of this.elements) {
-      e.p = e.part.nodes.map((k) => (net.hasGround && k === 0 ? n : k));
+    for (const element of this.elements) {
+      element.pins = element.part.nodes.map((node) => (net.hasGround && node === 0 ? count : node));
     }
 
-    const A = new SparseSystem(n);
-    this.ctx = { A, n, x: new Float64Array(n + 1), rhs: new Float64Array(n + 1), converged: true, iteration: 0 };
-    this.next = new Float64Array(n + 1);
-    this.xOld = new Float64Array(n + 1);
-    this.baseRhs = new Float64Array(n + 1);
+    const matrix = new SparseSystem(count);
+    this.ctx = { A: matrix, n: count, x: new Float64Array(count + 1), rhs: new Float64Array(count + 1), converged: true, iteration: 0 };
+    this.next = new Float64Array(count + 1);
+    this.xOld = new Float64Array(count + 1);
+    this.baseRhs = new Float64Array(count + 1);
 
-    for (let k = 0; k < n; k += 1) {
-      this.gminSlots.push(A.reserve(k, k));
+    for (let index = 0; index < count; index += 1) {
+      this.gminSlots.push(matrix.reserve(index, index));
     }
 
-    for (const e of this.elements) {
-      e.reserve(this.ctx);
-      this.hasNonlinear ||= e.nonlinear;
+    for (const element of this.elements) {
+      element.reserve(this.ctx);
+      this.hasNonlinear ||= element.nonlinear;
     }
 
     this.references = this.findReferences(analogNet);
-    this.refSlots = this.references.map((k) => A.reserve(k, k));
-    A.finalize();
-    this.base = new Float64Array(A.values.length);
+    this.refSlots = this.references.map((reference) => matrix.reserve(reference, reference));
+    matrix.finalize();
+    this.base = new Float64Array(matrix.values.length);
     this.hMax = options.maxStep && options.maxStep > 0 ? options.maxStep : this.pickStep();
     this.naturalStep = this.hMax;
     this.logic.start();
@@ -210,26 +210,26 @@ export class Simulator {
   private buildBridges(analogNet: Uint8Array): void {
     const touched = new Set<number>();
 
-    for (const d of this.logic.parts) {
-      const ni = d.inputs.length;
-      const at = this.pinOffset.get(d.part.id)!;
-      d.part.nodes.forEach((n, k) => {
-        if (!analogNet[n]) {
+    for (const gate of this.logic.parts) {
+      const ni = gate.inputs.length;
+      const at = this.pinOffset.get(gate.part.id)!;
+      gate.part.nodes.forEach((node, index) => {
+        if (!analogNet[node]) {
           return;
         }
 
-        if (!touched.has(n)) {
-          touched.add(n);
-          this.logic.setBridged(n, L0);
-          const b = new Bridge(n, this.logic, this.vdd);
-          this.bridges.push(b);
-          this.elements.push(b);
+        if (!touched.has(node)) {
+          touched.add(node);
+          this.logic.setBridged(node, L0);
+          const otherBridge = new Bridge(node, this.logic, this.vdd);
+          this.bridges.push(otherBridge);
+          this.elements.push(otherBridge);
         }
 
-        const bridge = this.bridges.find((b) => b.net === n)!;
+        const bridge = this.bridges.find((otherBridge) => otherBridge.net === node)!;
 
-        if (k >= ni && bridge.driverPin < 0) {
-          bridge.driverPin = at + k;
+        if (index >= ni && bridge.driverPin < 0) {
+          bridge.driverPin = at + index;
         }
       });
     }
@@ -237,27 +237,27 @@ export class Simulator {
 
   /** One node per island without a path to ground gets a tie to it. The tie carries no current, so it changes nothing. */
   private findReferences(analogNet: Uint8Array): number[] {
-    const n = this.net.nodeCount;
-    const parent = Array.from({ length: n + 1 }, (_, i) => i);
-    const find = (a: number): number => {
-      while (parent[a] !== a) {
-        parent[a] = parent[parent[a]];
-        a = parent[a];
+    const nodeCount = this.net.nodeCount;
+    const parent = Array.from({ length: nodeCount + 1 }, (_, index) => index);
+    const find = (node: number): number => {
+      while (parent[node] !== node) {
+        parent[node] = parent[parent[node]];
+        node = parent[node];
       }
 
-      return a;
+      return node;
     };
 
     if (this.net.hasGround) {
-      parent[0] = n;
+      parent[0] = nodeCount;
     }
 
-    for (const e of this.elements) {
-      for (const g of e.groups()) {
-        const nodes = g.map((k) => (k === null ? n : e.part.nodes[k]));
+    for (const element of this.elements) {
+      for (const group of element.groups()) {
+        const nodes = group.map((pin) => (pin === null ? nodeCount : element.part.nodes[pin]));
 
-        for (const k of nodes) {
-          parent[find(k)] = find(nodes[0]);
+        for (const node of nodes) {
+          parent[find(node)] = find(nodes[0]);
         }
       }
     }
@@ -265,19 +265,19 @@ export class Simulator {
     const chosen = new Map<number, number>();
 
     // The negative pole of a source is the natural zero of an island.
-    for (const e of this.elements) {
-      if (/^(battery|vdc|vac|function)$/.test(e.part.type)) {
-        const k = e.part.nodes[1];
+    for (const element of this.elements) {
+      if (/^(battery|vdc|vac|function)$/.test(element.part.type)) {
+        const node = element.part.nodes[1];
 
-        if (find(k) !== find(n) && !chosen.has(find(k))) {
-          chosen.set(find(k), k);
+        if (find(node) !== find(nodeCount) && !chosen.has(find(node))) {
+          chosen.set(find(node), node);
         }
       }
     }
 
-    for (let k = 0; k < n; k += 1) {
-      if ((!analogNet[k] || find(k) !== find(n)) && !(this.net.hasGround && k === 0) && !chosen.has(find(k))) {
-        chosen.set(find(k), k);
+    for (let index = 0; index < nodeCount; index += 1) {
+      if ((!analogNet[index] || find(index) !== find(nodeCount)) && !(this.net.hasGround && index === 0) && !chosen.has(find(index))) {
+        chosen.set(find(index), index);
       }
     }
 
@@ -298,7 +298,7 @@ export class Simulator {
 
   /** With nothing oscillating, long watches (hours of discharge) may walk in larger steps; the error control still shortens them. */
   stride(ceiling: number): void {
-    if (this.pickStep() === 1e-3 && !this.elements.some((e) => e.frequency() > 0)) {
+    if (this.pickStep() === 1e-3 && !this.elements.some((element) => element.frequency() > 0)) {
       this.naturalStep = Math.max(ceiling, 1e-3);
       this.hMax = this.naturalStep;
       this.baseKey = '';
@@ -306,138 +306,138 @@ export class Simulator {
   }
 
   private pickStep(): number {
-    let f = 0;
+    let highest = 0;
 
-    for (const e of this.elements) {
-      f = Math.max(f, e.frequency());
+    for (const element of this.elements) {
+      highest = Math.max(highest, element.frequency());
     }
 
     if (this.bridges.length > 0) {
-      for (const d of this.logic.parts) {
-        if (d.part.type === 'clock') {
-          f = Math.max(f, num(d.props, 'freq', 1));
+      for (const gate of this.logic.parts) {
+        if (gate.part.type === 'clock') {
+          highest = Math.max(highest, num(gate.props, 'freq', 1));
         }
       }
     }
 
-    return f > 0 ? Math.min(1 / (60 * f), 1e-3) : 1e-3;
+    return highest > 0 ? Math.min(1 / (60 * highest), 1e-3) : 1e-3;
   }
 
-  private buildBase(s: Step): void {
-    const { A } = this.ctx;
-    A.values.fill(0);
+  private buildBase(step: Step): void {
+    const { A: matrix } = this.ctx;
+    matrix.values.fill(0);
 
     for (const slot of this.gminSlots.slice(0, this.net.nodeCount)) {
-      put(A, slot, 1e-12);
+      put(matrix, slot, 1e-12);
     }
 
     for (const slot of this.refSlots) {
-      put(A, slot, 1);
+      put(matrix, slot, 1);
     }
 
-    for (const e of this.elements) {
-      e.stampMatrix(this.ctx, s);
-      e.dirty = false;
+    for (const element of this.elements) {
+      element.stampMatrix(this.ctx, step);
+      element.dirty = false;
     }
 
-    this.base.set(A.values);
+    this.base.set(matrix.values);
   }
 
   private describe(unknown: number): SimulationError {
-    const owner = this.elements.find((e) => e.branches > 0 && unknown >= e.br && unknown < e.br + e.branches);
+    const owner = this.elements.find((element) => element.branches > 0 && unknown >= element.br && unknown < element.br + element.branches);
 
     if (owner) {
       return new SimulationError(tr('{0} is shorted or in parallel with another ideal source. Put a resistance in series.', owner.id), owner.id);
     }
 
-    const at = this.elements.find((e) => e.part.nodes.includes(unknown));
+    const at = this.elements.find((element) => element.part.nodes.includes(unknown));
 
     return new SimulationError(tr('Short circuit or loop of ideal sources. Check the connections.'), at?.id);
   }
 
   /** Solves one step into ctx.x. Returns false when Newton does not converge. */
-  private solve(s: Step): boolean {
-    const c = this.ctx;
-    const key = `${s.mode}|${s.dt}|${s.trap}`;
+  private solve(step: Step): boolean {
+    const context = this.ctx;
+    const key = `${step.mode}|${step.dt}|${step.trap}`;
     let rebuilt = false;
 
-    if (key !== this.baseKey || this.elements.some((e) => e.dirty)) {
-      this.buildBase(s);
+    if (key !== this.baseKey || this.elements.some((element) => element.dirty)) {
+      this.buildBase(step);
       this.baseKey = key;
       this.factored = false;
       rebuilt = true;
     }
 
-    c.rhs.fill(0);
+    context.rhs.fill(0);
 
-    for (const e of this.elements) {
-      e.stampRhs(c, s);
+    for (const element of this.elements) {
+      element.stampRhs(context, step);
     }
 
     try {
       if (!this.hasNonlinear) {
         if (!this.factored) {
           if (!rebuilt) {
-            c.A.values.set(this.base);
+            context.A.values.set(this.base);
           }
 
-          c.A.factor();
+          context.A.factor();
           this.factored = true;
         }
 
-        c.A.solve(c.rhs, c.x);
-        c.x[c.n] = 0;
+        context.A.solve(context.rhs, context.x);
+        context.x[context.n] = 0;
 
-        return c.x.every(Number.isFinite);
+        return context.x.every(Number.isFinite);
       }
 
-      this.baseRhs.set(c.rhs);
+      this.baseRhs.set(context.rhs);
 
-      for (let k = 0; k < MAX_NEWTON; k += 1) {
+      for (let inner = 0; inner < MAX_NEWTON; inner += 1) {
         this.newton += 1;
-        c.iteration = k;
-        c.converged = true;
-        c.A.values.set(this.base);
-        c.rhs.set(this.baseRhs);
+        context.iteration = inner;
+        context.converged = true;
+        context.A.values.set(this.base);
+        context.rhs.set(this.baseRhs);
 
-        for (const e of this.elements) {
-          if (e.nonlinear) {
-            e.stampNonlinear(c, s);
+        for (const element of this.elements) {
+          if (element.nonlinear) {
+            element.stampNonlinear(context, step);
           }
         }
 
-        c.A.factor();
-        c.A.solve(c.rhs, this.next);
-        this.next[c.n] = 0;
+        context.A.factor();
+        context.A.solve(context.rhs, this.next);
+        this.next[context.n] = 0;
 
-        for (let i = 0; i < c.n; i += 1) {
-          const d = Math.abs(this.next[i] - c.x[i]);
+        for (let index = 0; index < context.n; index += 1) {
+          const change = Math.abs(this.next[index] - context.x[index]);
 
-          if (!(d <= REL * Math.max(Math.abs(this.next[i]), Math.abs(c.x[i])) + (i < this.net.nodeCount ? V_ABS : 1e-9))) {
-            c.converged = false;
+          if (!(change <= REL * Math.max(Math.abs(this.next[index]), Math.abs(context.x[index])) + (index < this.net.nodeCount ? V_ABS : 1e-9))) {
+            context.converged = false;
 
-            if (!Number.isFinite(this.next[i])) {
+            if (!Number.isFinite(this.next[index])) {
               return false;
             }
           }
         }
 
-        c.x.set(this.next);
+        context.x.set(this.next);
 
-        if (c.converged && k > 0) {
+        if (context.converged && inner > 0) {
           return true;
         }
       }
 
       return false;
-    } catch (e) {
+    } catch (error) {
       this.baseKey = '';
 
-      if (e instanceof SingularMatrixError) {
-        throw this.describe(e.unknown);
+      if (error instanceof SingularMatrixError) {
+        throw this.describe(error.unknown);
       }
 
-      throw e;
+      throw error;
     }
   }
 
@@ -445,14 +445,14 @@ export class Simulator {
   operatingPoint(): void {
     for (let round = 0; round < 50; round += 1) {
       this.logic.advance(this.logic.time + 1e-5, 1e6);
-      this.bridges.forEach((b) => b.pull());
+      this.bridges.forEach((bridge) => bridge.pull());
 
       if (!this.solve({ t: 0, dt: 1, mode: 'dc', trap: false })) {
         throw new SimulationError(tr('The operating point did not converge.'));
       }
 
       const events = this.logic.events;
-      const moved = this.elements.map((e) => (e instanceof Bridge || e.part.type === 'timer555' ? e.accept(this.ctx, { t: 0, dt: 1, mode: 'dc', trap: false }) : false));
+      const moved = this.elements.map((element) => (element instanceof Bridge || element.part.type === 'timer555' ? element.accept(this.ctx, { t: 0, dt: 1, mode: 'dc', trap: false }) : false));
 
       if (!moved.includes(true) && this.logic.nextEvent > this.logic.time + 1e-5 && events === this.logic.events) {
         return;
@@ -467,7 +467,7 @@ export class Simulator {
     }
 
     this.operatingPoint();
-    this.elements.forEach((e) => e.accept(this.ctx, { t: 0, dt: 1, mode: 'dc', trap: false }));
+    this.elements.forEach((element) => element.accept(this.ctx, { t: 0, dt: 1, mode: 'dc', trap: false }));
 
     if (Number.isFinite(this.logic.nextEvent)) {
       this.time = this.logic.time;
@@ -487,21 +487,21 @@ export class Simulator {
       return;
     }
 
-    const c = this.ctx;
+    const context = this.ctx;
 
-    for (const b of this.bridges) {
-      if (b.pull()) {
+    for (const bridge of this.bridges) {
+      if (bridge.pull()) {
         this.discontinuity();
       }
     }
 
     let edge = Infinity;
 
-    for (const e of this.elements) {
-      edge = Math.min(edge, e.nextBreakpoint(this.time));
+    for (const element of this.elements) {
+      edge = Math.min(edge, element.nextBreakpoint(this.time));
     }
 
-    this.xOld.set(c.x);
+    this.xOld.set(context.x);
 
     for (;;) {
       let dt = this.hMax / 2 ** this.level;
@@ -511,39 +511,39 @@ export class Simulator {
         dt = Math.max(edge - this.time, 1e-18);
       }
 
-      const s: Step = { t: landing ? edge : this.time + dt, dt, mode: 'tran', trap: this.restart === 0 };
+      const step: Step = { t: landing ? edge : this.time + dt, dt, mode: 'tran', trap: this.restart === 0 };
 
-      if (!this.solve(s)) {
-        c.x.set(this.xOld);
+      if (!this.solve(step)) {
+        context.x.set(this.xOld);
         this.shrink(2);
         continue;
       }
 
       let error = 0;
 
-      for (const e of this.elements) {
-        error = Math.max(error, e.error(c, s, this.prevDt || dt));
+      for (const element of this.elements) {
+        error = Math.max(error, element.error(context, step, this.prevDt || dt));
       }
 
       if (error > 1 && this.level < 22 && dt > 1e-15) {
-        c.x.set(this.xOld);
+        context.x.set(this.xOld);
         this.shrink(error > 30 ? 2 : 1);
         continue;
       }
 
-      if (this.level < 10 && !landing && this.elements.some((e) => e.crossing(c, s))) {
-        c.x.set(this.xOld);
+      if (this.level < 10 && !landing && this.elements.some((element) => element.crossing(context, step))) {
+        context.x.set(this.xOld);
         this.shrink(2);
         continue;
       }
 
       let jump = false;
 
-      for (const e of this.elements) {
-        jump = e.accept(c, s) || jump;
+      for (const element of this.elements) {
+        jump = element.accept(context, step) || jump;
       }
 
-      this.time = s.t;
+      this.time = step.t;
       this.steps += 1;
       this.prevDt = dt;
       this.restart = Math.max(this.restart - 1, 0);
@@ -586,8 +586,8 @@ export class Simulator {
     }
   }
 
-  runUntil(t: number, observe?: (sim: Simulator) => void): void {
-    while (this.time < t) {
+  runUntil(end: number, observe?: (sim: Simulator) => void): void {
+    while (this.time < end) {
       this.step();
       observe?.(this);
     }
@@ -602,9 +602,9 @@ export class Simulator {
       return this.ctx.x[node];
     }
 
-    const l = this.logic.read(node);
+    const level = this.logic.read(node);
 
-    return l === L1 ? this.vdd : l === L0 ? 0 : l === LX ? this.vdd / 2 : 0;
+    return level === L1 ? this.vdd : level === L0 ? 0 : level === LX ? this.vdd / 2 : 0;
   }
 
   private analogNodes: Uint8Array | null = null;
@@ -613,9 +613,9 @@ export class Simulator {
     if (!this.analogNodes) {
       this.analogNodes = new Uint8Array(this.net.nodeCount);
 
-      for (const e of this.elements) {
-        for (const n of e.part.nodes) {
-          this.analogNodes[n] = 1;
+      for (const element of this.elements) {
+        for (const count of element.part.nodes) {
+          this.analogNodes[count] = 1;
         }
       }
     }
@@ -626,8 +626,8 @@ export class Simulator {
   currents(out = new Float64Array(this.pinCount)): Float64Array {
     out.fill(0);
 
-    for (const e of this.elements) {
-      e.currents(this.ctx, out, this.pinOffset.get(e.id) ?? 0);
+    for (const element of this.elements) {
+      element.currents(this.ctx, out, this.pinOffset.get(element.id) ?? 0);
     }
 
     return out;
@@ -638,43 +638,43 @@ export class Simulator {
   }
 
   visual(id: string): number {
-    const e = this.byId.get(id);
+    const element = this.byId.get(id);
 
-    return e ? e.visual(this.ctx) : 0;
+    return element ? element.visual(this.ctx) : 0;
   }
 
   health(id: string): Rated | null {
-    const e = this.byId.get(id);
+    const element = this.byId.get(id);
 
-    return e instanceof Rated ? e : null;
+    return element instanceof Rated ? element : null;
   }
 
   repair(id: string): void {
-    const e = this.byId.get(id);
+    const element = this.byId.get(id);
 
-    if (e instanceof Rated) {
-      e.repair();
+    if (element instanceof Rated) {
+      element.repair();
       this.discontinuity();
     }
   }
 
-  probe(p: Probe, currents: () => Float64Array): number {
-    if (p.kind === 'node') {
-      return this.voltage(p.node);
+  probe(otherProbe: Probe, currents: () => Float64Array): number {
+    if (otherProbe.kind === 'node') {
+      return this.voltage(otherProbe.node);
     }
 
-    if (p.kind === 'voltage') {
-      return this.voltage(p.a) - this.voltage(p.b);
+    if (otherProbe.kind === 'voltage') {
+      return this.voltage(otherProbe.a) - this.voltage(otherProbe.b);
     }
 
-    return currents()[this.pinOffset.get(p.part)! + p.pin];
+    return currents()[this.pinOffset.get(otherProbe.part)! + otherProbe.pin];
   }
 
   update(id: string, props: Props): void {
-    const e = this.byId.get(id);
+    const element = this.byId.get(id);
 
-    if (e) {
-      e.update(props);
+    if (element) {
+      element.update(props);
       this.discontinuity();
     } else {
       this.logic.update(id, props);
@@ -685,12 +685,12 @@ export class Simulator {
   exportState(): Map<string, { type: string; state: Float64Array }> {
     const out = new Map<string, { type: string; state: Float64Array }>();
 
-    for (const e of this.byId.values()) {
-      out.set(e.id, { type: e.part.type, state: e.state.slice() });
+    for (const element of this.byId.values()) {
+      out.set(element.id, { type: element.part.type, state: element.state.slice() });
     }
 
-    for (const d of this.logic.parts) {
-      out.set(d.part.id, { type: d.part.type, state: d.mem.slice() });
+    for (const gate of this.logic.parts) {
+      out.set(gate.part.id, { type: gate.part.type, state: gate.mem.slice() });
     }
 
     return out;
@@ -698,43 +698,43 @@ export class Simulator {
 
   importState(saved: Map<string, { type: string; state: Float64Array }>): void {
     for (const part of this.net.parts as NetPart[]) {
-      const s = saved.get(part.id);
+      const kept = saved.get(part.id);
       const target = this.byId.get(part.id)?.state ?? this.logic.byId.get(part.id)?.mem;
 
-      if (s && target && s.type === part.type && s.state.length === target.length && part.type !== 'rom256') {
-        target.set(s.state);
+      if (kept && target && kept.type === part.type && kept.state.length === target.length && part.type !== 'rom256') {
+        target.set(kept.state);
       }
     }
 
-    for (const d of this.logic.parts) {
-      d.def.eval(d, this.logic);
+    for (const gate of this.logic.parts) {
+      gate.def.eval(gate, this.logic);
     }
 
-    this.elements.forEach((e) => {
-      e.dirty = true;
+    this.elements.forEach((element) => {
+      element.dirty = true;
     });
   }
 
   /** Small-signal matrix G at the operating point, for the AC analysis. */
-  smallSignal(): { n: number; entries: [number, number, number][]; imag: (w: number) => [number, number, number][]; source: Float64Array } {
+  smallSignal(): { n: number; entries: [number, number, number][]; imag: (omega: number) => [number, number, number][]; source: Float64Array } {
     this.operatingPoint();
-    const { A, n } = this.ctx;
+    const { A: matrix, n: size } = this.ctx;
     const entries: [number, number, number][] = [];
-    A.forEach((r, c, slot) => entries.push([r, c, A.values[slot]]));
-    const source = new Float64Array(n + 1);
-    this.elements.forEach((e) => e.acSource(this.ctx, source));
+    matrix.forEach((row, index, slot) => entries.push([row, index, matrix.values[slot]]));
+    const source = new Float64Array(size + 1);
+    this.elements.forEach((element) => element.acSource(this.ctx, source));
 
     return {
-      n,
+      n: size,
       entries,
       source,
-      imag: (w) => {
+      imag: (omega) => {
         const list: [number, number, number][] = [];
 
-        for (const e of this.elements) {
-          e.stampAc(this.ctx, w, (r, c, v) => {
-            if (r < n && c < n) {
-              list.push([r, c, v]);
+        for (const element of this.elements) {
+          element.stampAc(this.ctx, omega, (row, column, value) => {
+            if (row < size && column < size) {
+              list.push([row, column, value]);
             }
           });
         }

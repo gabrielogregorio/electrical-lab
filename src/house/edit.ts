@@ -32,14 +32,14 @@ export function nearestWall(walls: Wall[], x: number, y: number): Spot | null {
   return best;
 }
 
-export const snap = (v: number, step = 5): number => Math.round(v / step) * step;
+export const snap = (value: number, step = 5): number => Math.round(value / step) * step;
 
 /** Sticks to existing corners, then to right angles from the previous point, then to the 5 cm grid. */
 export function snapCorner(doc: HouseDoc, x: number, y: number, reach: number, from?: [number, number]): [number, number] {
-  for (const w of doc.walls) {
-    for (const [a, b] of [[w.x1, w.y1], [w.x2, w.y2]]) {
-      if (Math.hypot(a - x, b - y) < reach) {
-        return [a, b];
+  for (const wall of doc.walls) {
+    for (const [cornerX, cornerY] of [[wall.x1, wall.y1], [wall.x2, wall.y2]]) {
+      if (Math.hypot(cornerX - x, cornerY - y) < reach) {
+        return [cornerX, cornerY];
       }
     }
   }
@@ -72,53 +72,53 @@ export function snapCorner(doc: HouseDoc, x: number, y: number, reach: number, f
 
 /** Keeps openings and wall points inside walls that got shorter. */
 function refit(doc: HouseDoc): HouseDoc {
-  const walls = new Map(doc.walls.map((w) => [w.id, wallLength(w)]));
+  const walls = new Map(doc.walls.map((wall) => [wall.id, wallLength(wall)]));
 
   return {
     ...doc,
-    openings: doc.openings.map((o) => {
-      const len = walls.get(o.wall)!;
-      const width = Math.min(o.width, Math.max(len - 10, 10));
+    openings: doc.openings.map((opening) => {
+      const len = walls.get(opening.wall)!;
+      const width = Math.min(opening.width, Math.max(len - 10, 10));
 
-      return { ...o, width, at: Math.min(Math.max(o.at, width / 2 + 5), Math.max(len - width / 2 - 5, width / 2 + 5)) };
+      return { ...opening, width, at: Math.min(Math.max(opening.at, width / 2 + 5), Math.max(len - width / 2 - 5, width / 2 + 5)) };
     }),
-    devices: doc.devices.map((d) => (offWall(d) ? d : { ...d, at: Math.min(Math.max(d.at, 5), Math.max(walls.get(d.wall)! - 5, 5)) })),
+    devices: doc.devices.map((device) => (offWall(device) ? device : { ...device, at: Math.min(Math.max(device.at, 5), Math.max(walls.get(device.wall)! - 5, 5)) })),
   };
 }
 
 export function moveCorner(doc: HouseDoc, x: number, y: number, nx: number, ny: number): HouseDoc {
-  const same = (a: number, b: number): boolean => Math.abs(a - x) < 0.5 && Math.abs(b - y) < 0.5;
-  const walls = doc.walls.map((w) => ({ ...w, ...(same(w.x1, w.y1) ? { x1: nx, y1: ny } : {}), ...(same(w.x2, w.y2) ? { x2: nx, y2: ny } : {}) }));
+  const same = (cornerX: number, cornerY: number): boolean => Math.abs(cornerX - x) < 0.5 && Math.abs(cornerY - y) < 0.5;
+  const walls = doc.walls.map((wall) => ({ ...wall, ...(same(wall.x1, wall.y1) ? { x1: nx, y1: ny } : {}), ...(same(wall.x2, wall.y2) ? { x2: nx, y2: ny } : {}) }));
 
-  return walls.some((w) => wallLength(w) < 5) ? doc : refit({ ...doc, walls });
+  return walls.some((wall) => wallLength(wall) < 5) ? doc : refit({ ...doc, walls });
 }
 
 /** Pushes a wall sideways; neighbours stretch, including the ones that end in the middle of it. */
 export function moveWall(doc: HouseDoc, id: string, dx: number, dy: number): HouseDoc {
-  const w = doc.walls.find((q) => q.id === id);
+  const otherWall = doc.walls.find((wall) => wall.id === id);
 
-  if (!w) {
+  if (!otherWall) {
     return doc;
   }
 
-  const len = wallLength(w);
-  const nx = -(w.y2 - w.y1) / len;
-  const ny = (w.x2 - w.x1) / len;
+  const len = wallLength(otherWall);
+  const nx = -(otherWall.y2 - otherWall.y1) / len;
+  const ny = (otherWall.x2 - otherWall.x1) / len;
   const push = snap(dx * nx + dy * ny);
   const [mx, my] = [Math.round(nx * push), Math.round(ny * push)];
-  const touches = (x: number, y: number): boolean => (nearestWall([w], x, y)?.distance ?? 1) < 0.5;
-  const walls = doc.walls.map((q) => {
-    if (q.id === id) {
-      return { ...q, x1: q.x1 + mx, y1: q.y1 + my, x2: q.x2 + mx, y2: q.y2 + my };
+  const touches = (x: number, y: number): boolean => (nearestWall([otherWall], x, y)?.distance ?? 1) < 0.5;
+  const walls = doc.walls.map((wall) => {
+    if (wall.id === id) {
+      return { ...wall, x1: wall.x1 + mx, y1: wall.y1 + my, x2: wall.x2 + mx, y2: wall.y2 + my };
     }
 
-    const a = touches(q.x1, q.y1);
-    const b = touches(q.x2, q.y2);
+    const cornerX = touches(wall.x1, wall.y1);
+    const cornerY = touches(wall.x2, wall.y2);
 
-    return { ...q, x1: q.x1 + (a ? mx : 0), y1: q.y1 + (a ? my : 0), x2: q.x2 + (b ? mx : 0), y2: q.y2 + (b ? my : 0) };
+    return { ...wall, x1: wall.x1 + (cornerX ? mx : 0), y1: wall.y1 + (cornerX ? my : 0), x2: wall.x2 + (cornerY ? mx : 0), y2: wall.y2 + (cornerY ? my : 0) };
   });
 
-  return walls.some((q) => wallLength(q) < 5) ? doc : refit({ ...doc, walls });
+  return walls.some((wall) => wallLength(wall) < 5) ? doc : refit({ ...doc, walls });
 }
 
 export function addWall(doc: HouseDoc, x1: number, y1: number, x2: number, y2: number, thick = 15): HouseDoc {
@@ -135,24 +135,24 @@ export const OPENING_SIZES: Record<Opening['kind'], Pick<Opening, 'width' | 'hei
   gap: { width: 100, height: 210, sill: 0 },
 };
 
-export function placeOpening(doc: HouseDoc, o: Opening, x: number, y: number): Opening | null {
-  const s = nearestWall(doc.walls, x, y);
+export function placeOpening(doc: HouseDoc, opening: Opening, x: number, y: number): Opening | null {
+  const spot = nearestWall(doc.walls, x, y);
 
-  if (!s || s.distance > 60 || wallLength(s.wall) < o.width + 10) {
+  if (!spot || spot.distance > 60 || wallLength(spot.wall) < opening.width + 10) {
     return null;
   }
 
-  return { ...o, wall: s.wall.id, at: snap(Math.min(Math.max(s.at, o.width / 2 + 5), wallLength(s.wall) - o.width / 2 - 5)) };
+  return { ...opening, wall: spot.wall.id, at: snap(Math.min(Math.max(spot.at, opening.width / 2 + 5), wallLength(spot.wall) - opening.width / 2 - 5)) };
 }
 
-export function placeDevice(doc: HouseDoc, d: Device, x: number, y: number): Device | null {
-  if (offWall(d)) {
-    return { ...d, x: snap(x), y: snap(y), height: inGround(d) ? 0 : doc.settings.ceiling };
+export function placeDevice(doc: HouseDoc, device: Device, x: number, y: number): Device | null {
+  if (offWall(device)) {
+    return { ...device, x: snap(x), y: snap(y), height: inGround(device) ? 0 : doc.settings.ceiling };
   }
 
-  const s = nearestWall(doc.walls, x, y);
+  const spot = nearestWall(doc.walls, x, y);
 
-  return s && s.distance < 80 ? { ...d, wall: s.wall.id, at: snap(Math.min(Math.max(s.at, 5), wallLength(s.wall) - 5)), side: s.side } : null;
+  return spot && spot.distance < 80 ? { ...device, wall: spot.wall.id, at: snap(Math.min(Math.max(spot.at, 5), wallLength(spot.wall) - 5)), side: spot.side } : null;
 }
 
 /** Forgets the paint of walls and rooms that are gone, so a new one with the same name starts clean. */
@@ -167,68 +167,68 @@ function tidyLook(look: Look, walls: Set<string>, gone: Set<string>): Look {
 }
 
 /** Points whose chosen source is gone: a path goes back to automatic, a splice loses its power. */
-export function orphaned(d: Device, gone: (id: string) => boolean): Device {
-  return d.from && gone(d.from) ? { ...d, from: '', feed: d.feed === 'splice' ? 'off' : d.feed === 'path' ? 'auto' : d.feed } : d;
+export function orphaned(device: Device, gone: (id: string) => boolean): Device {
+  return device.from && gone(device.from) ? { ...device, from: '', feed: device.feed === 'splice' ? 'off' : device.feed === 'path' ? 'auto' : device.feed } : device;
 }
 
 export function removeItems(doc: HouseDoc, ids: Set<string>): HouseDoc {
-  const walls = doc.walls.filter((w) => !ids.has(w.id));
-  const left = new Set(walls.map((w) => w.id));
-  const stays = (d: Device): boolean => !ids.has(d.id) && (offWall(d) || left.has(d.wall));
-  const gone = new Set(doc.devices.filter((d) => !stays(d)).map((d) => d.id));
+  const walls = doc.walls.filter((wall) => !ids.has(wall.id));
+  const left = new Set(walls.map((wall) => wall.id));
+  const stays = (device: Device): boolean => !ids.has(device.id) && (offWall(device) || left.has(device.wall));
+  const gone = new Set(doc.devices.filter((device) => !stays(device)).map((device) => device.id));
 
   return {
     ...doc,
     walls,
     look: tidyLook(doc.look, left, ids),
-    openings: doc.openings.filter((o) => !ids.has(o.id) && left.has(o.wall)),
-    rooms: doc.rooms.filter((r) => !ids.has(r.id)),
-    items: doc.items.filter((i) => !ids.has(i.id)).map((i) => (gone.has(i.plug) ? { ...i, plug: '' } : i)),
-    devices: doc.devices.filter(stays).map((d) => orphaned({ ...d, controls: d.controls.filter((c) => !gone.has(c)) }, (id) => gone.has(id))),
+    openings: doc.openings.filter((opening) => !ids.has(opening.id) && left.has(opening.wall)),
+    rooms: doc.rooms.filter((tag) => !ids.has(tag.id)),
+    items: doc.items.filter((item) => !ids.has(item.id)).map((item) => (gone.has(item.plug) ? { ...item, plug: '' } : item)),
+    devices: doc.devices.filter(stays).map((device) => orphaned({ ...device, controls: device.controls.filter((control) => !gone.has(control)) }, (id) => gone.has(id))),
   };
 }
 
 export function moveMany(doc: HouseDoc, ids: Set<string>, dx: number, dy: number): HouseDoc {
-  const picked = doc.walls.filter((w) => ids.has(w.id));
-  const pulled = (x: number, y: number): boolean => picked.some((w) => (nearestWall([w], x, y)?.distance ?? 1) < 0.5);
-  const walls = doc.walls.map((w) => {
-    const a = ids.has(w.id) || pulled(w.x1, w.y1);
-    const b = ids.has(w.id) || pulled(w.x2, w.y2);
+  const picked = doc.walls.filter((wall) => ids.has(wall.id));
+  const pulled = (x: number, y: number): boolean => picked.some((wall) => (nearestWall([wall], x, y)?.distance ?? 1) < 0.5);
+  const walls = doc.walls.map((wall) => {
+    const cornerX = ids.has(wall.id) || pulled(wall.x1, wall.y1);
+    const cornerY = ids.has(wall.id) || pulled(wall.x2, wall.y2);
 
-    return a || b ? { ...w, x1: w.x1 + (a ? dx : 0), y1: w.y1 + (a ? dy : 0), x2: w.x2 + (b ? dx : 0), y2: w.y2 + (b ? dy : 0) } : w;
+    return cornerX || cornerY ? { ...wall, x1: wall.x1 + (cornerX ? dx : 0), y1: wall.y1 + (cornerX ? dy : 0), x2: wall.x2 + (cornerY ? dx : 0), y2: wall.y2 + (cornerY ? dy : 0) } : wall;
   });
 
-  if (walls.some((w) => wallLength(w) < 5)) {
+  if (walls.some((wall) => wallLength(wall) < 5)) {
     return doc;
   }
 
-  const shift = <T extends { id: string; x: number; y: number }>(q: T): T => (ids.has(q.id) ? { ...q, x: q.x + dx, y: q.y + dy } : q);
+  const shift = <T extends { id: string; x: number; y: number }>(entity: T): T => (ids.has(entity.id) ? { ...entity, x: entity.x + dx, y: entity.y + dy } : entity);
   const next = { ...doc, walls, items: doc.items.map(shift), rooms: doc.rooms.map(shift) };
-  const wallOf = new Map(doc.walls.map((w) => [w.id, w]));
+  const wallOf = new Map(doc.walls.map((wall) => [wall.id, wall]));
 
   return refit({
     ...next,
-    devices: doc.devices.map((d) => {
-      if (offWall(d)) {
-        return shift(d);
+    devices: doc.devices.map((device) => {
+      if (offWall(device)) {
+        return shift(device);
       }
 
-      if (!ids.has(d.id) || ids.has(d.wall)) {
-        return d;
+      if (!ids.has(device.id) || ids.has(device.wall)) {
+        return device;
       }
 
-      const [x, y] = devicePoint(doc, d, 3);
+      const [x, y] = devicePoint(doc, device, 3);
 
-      return placeDevice(next, d, x + dx, y + dy) ?? d;
+      return placeDevice(next, device, x + dx, y + dy) ?? device;
     }),
-    openings: doc.openings.map((o) => {
-      if (!ids.has(o.id) || ids.has(o.wall)) {
-        return o;
+    openings: doc.openings.map((opening) => {
+      if (!ids.has(opening.id) || ids.has(opening.wall)) {
+        return opening;
       }
 
-      const [x, y] = wallPoint(wallOf.get(o.wall)!, o.at);
+      const [x, y] = wallPoint(wallOf.get(opening.wall)!, opening.at);
 
-      return placeOpening(next, o, x + dx, y + dy) ?? o;
+      return placeOpening(next, opening, x + dx, y + dy) ?? opening;
     }),
   });
 }
@@ -245,32 +245,32 @@ export function duplicate(doc: HouseDoc, ids: Set<string>, dx = 50, dy = 50): { 
   };
   const prefix = (id: string): string => id.replace(/\d+$/, '');
 
-  for (const w of doc.walls.filter((q) => ids.has(q.id))) {
-    next = { ...next, walls: [...next.walls, { ...w, id: made(w.id, prefix(w.id)), x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy }] };
+  for (const otherWall of doc.walls.filter((wall) => ids.has(wall.id))) {
+    next = { ...next, walls: [...next.walls, { ...otherWall, id: made(otherWall.id, prefix(otherWall.id)), x1: otherWall.x1 + dx, y1: otherWall.y1 + dy, x2: otherWall.x2 + dx, y2: otherWall.y2 + dy }] };
   }
 
-  for (const r of doc.rooms.filter((q) => ids.has(q.id))) {
-    next = { ...next, rooms: [...next.rooms, { ...r, id: made(r.id, prefix(r.id)), x: r.x + dx, y: r.y + dy }] };
+  for (const otherTag of doc.rooms.filter((tag) => ids.has(tag.id))) {
+    next = { ...next, rooms: [...next.rooms, { ...otherTag, id: made(otherTag.id, prefix(otherTag.id)), x: otherTag.x + dx, y: otherTag.y + dy }] };
   }
 
-  const along = <T extends { id: string; wall: string; at: number }>(q: T): T => {
-    const wall = names.get(q.wall);
-    const len = wallLength(doc.walls.find((w) => w.id === q.wall)!);
+  const along = <T extends { id: string; wall: string; at: number }>(entity: T): T => {
+    const wall = names.get(entity.wall);
+    const len = wallLength(doc.walls.find((otherWall) => otherWall.id === entity.wall)!);
 
-    return { ...q, wall: wall ?? q.wall, at: wall ? q.at : q.at + dx + 5 <= len ? q.at + dx : Math.max(q.at - dx, 5) };
+    return { ...entity, wall: wall ?? entity.wall, at: wall ? entity.at : entity.at + dx + 5 <= len ? entity.at + dx : Math.max(entity.at - dx, 5) };
   };
 
-  for (const o of doc.openings.filter((q) => ids.has(q.id) || names.has(q.wall))) {
-    next = { ...next, openings: [...next.openings, { ...along(o), id: made(o.id, prefix(o.id)) }] };
+  for (const otherOpening of doc.openings.filter((opening) => ids.has(opening.id) || names.has(opening.wall))) {
+    next = { ...next, openings: [...next.openings, { ...along(otherOpening), id: made(otherOpening.id, prefix(otherOpening.id)) }] };
   }
 
-  for (const d of doc.devices.filter((q) => q.kind !== 'board' && (ids.has(q.id) || (!offWall(q) && names.has(q.wall))))) {
-    const copy = offWall(d) ? { ...d, x: d.x + dx, y: d.y + dy } : along(d);
-    next = { ...next, devices: [...next.devices, { ...copy, id: made(d.id, prefix(d.id)) }] };
+  for (const otherDevice of doc.devices.filter((device) => device.kind !== 'board' && (ids.has(device.id) || (!offWall(device) && names.has(device.wall))))) {
+    const copy = offWall(otherDevice) ? { ...otherDevice, x: otherDevice.x + dx, y: otherDevice.y + dy } : along(otherDevice);
+    next = { ...next, devices: [...next.devices, { ...copy, id: made(otherDevice.id, prefix(otherDevice.id)) }] };
   }
 
-  for (const i of doc.items.filter((q) => ids.has(q.id))) {
-    next = { ...next, items: [...next.items, { ...i, id: made(i.id, prefix(i.id)), x: i.x + dx, y: i.y + dy }] };
+  for (const otherItem of doc.items.filter((item) => ids.has(item.id))) {
+    next = { ...next, items: [...next.items, { ...otherItem, id: made(otherItem.id, prefix(otherItem.id)), x: otherItem.x + dx, y: otherItem.y + dy }] };
   }
 
   const copies = new Set(names.values());
@@ -279,63 +279,63 @@ export function duplicate(doc: HouseDoc, ids: Set<string>, dx = 50, dy = 50): { 
     ids: copies,
     doc: refit({
       ...next,
-      devices: next.devices.map((d) => (copies.has(d.id) ? { ...d, from: names.get(d.from) ?? d.from, controls: d.controls.flatMap((c) => names.get(c) ?? []) } : d)),
-      items: next.items.map((i) => (copies.has(i.id) ? { ...i, plug: names.get(i.plug) ?? i.plug } : i)),
+      devices: next.devices.map((device) => (copies.has(device.id) ? { ...device, from: names.get(device.from) ?? device.from, controls: device.controls.flatMap((control) => names.get(control) ?? []) } : device)),
+      items: next.items.map((item) => (copies.has(item.id) ? { ...item, plug: names.get(item.plug) ?? item.plug } : item)),
     }),
   };
 }
 
 /** Sets length and direction of a wall, holding its start. Corners shared with others go along. */
 export function reshapeWall(doc: HouseDoc, id: string, length: number, degrees: number): HouseDoc {
-  const w = doc.walls.find((q) => q.id === id);
+  const otherWall = doc.walls.find((wall) => wall.id === id);
 
-  if (!w) {
+  if (!otherWall) {
     return doc;
   }
 
   const rad = (degrees * Math.PI) / 180;
 
-  return moveCorner(doc, w.x2, w.y2, Math.round((w.x1 + Math.cos(rad) * length) * 10) / 10, Math.round((w.y1 + Math.sin(rad) * length) * 10) / 10);
+  return moveCorner(doc, otherWall.x2, otherWall.y2, Math.round((otherWall.x1 + Math.cos(rad) * length) * 10) / 10, Math.round((otherWall.y1 + Math.sin(rad) * length) * 10) / 10);
 }
 
 export function splitWall(doc: HouseDoc, id: string): HouseDoc {
-  const w = doc.walls.find((q) => q.id === id);
+  const otherWall = doc.walls.find((wall) => wall.id === id);
 
-  if (!w || wallLength(w) < 40) {
+  if (!otherWall || wallLength(otherWall) < 40) {
     return doc;
   }
 
-  const len = wallLength(w);
-  const holes = doc.openings.filter((o) => o.wall === id);
-  const free = (at: number): boolean => at > 15 && at < len - 15 && holes.every((o) => Math.abs(o.at - at) >= o.width / 2 + 5) && doc.devices.every((d) => d.wall !== id || Math.abs(d.at - at) >= 8);
-  const steps = Array.from({ length: Math.ceil(len / 2) }, (_, k) => [len / 2 + k, len / 2 - k]).flat();
+  const len = wallLength(otherWall);
+  const holes = doc.openings.filter((opening) => opening.wall === id);
+  const free = (at: number): boolean => at > 15 && at < len - 15 && holes.every((opening) => Math.abs(opening.at - at) >= opening.width / 2 + 5) && doc.devices.every((device) => device.wall !== id || Math.abs(device.at - at) >= 8);
+  const steps = Array.from({ length: Math.ceil(len / 2) }, (_, index) => [len / 2 + index, len / 2 - index]).flat();
   const at = steps.find(free);
 
   if (at === undefined) {
     return doc;
   }
 
-  const [x, y] = wallPoint(w, at).map(Math.round);
+  const [x, y] = wallPoint(otherWall, at).map(Math.round);
   const fresh = nextHouseId(doc, 'P');
-  const cut = Math.hypot(x - w.x1, y - w.y1);
-  const over = <T extends { wall: string; at: number }>(q: T): T => (q.wall === id && q.at > cut ? { ...q, wall: fresh, at: q.at - cut } : q);
-  const paint = Object.fromEntries(Object.entries(doc.look.walls).filter(([key]) => key.startsWith(`${id}|`)).map(([key, v]) => [fresh + key.slice(id.length), v]));
+  const cut = Math.hypot(x - otherWall.x1, y - otherWall.y1);
+  const over = <T extends { wall: string; at: number }>(entity: T): T => (entity.wall === id && entity.at > cut ? { ...entity, wall: fresh, at: entity.at - cut } : entity);
+  const paint = Object.fromEntries(Object.entries(doc.look.walls).filter(([key]) => key.startsWith(`${id}|`)).map(([key, finish]) => [fresh + key.slice(id.length), finish]));
 
-  return refit({ ...doc, walls: doc.walls.flatMap((q) => (q === w ? [{ ...w, x2: x, y2: y }, { ...w, id: fresh, x1: x, y1: y }] : [q])), openings: doc.openings.map(over), devices: doc.devices.map((d) => (offWall(d) ? d : over(d))), look: { ...doc.look, walls: { ...doc.look.walls, ...paint } } });
+  return refit({ ...doc, walls: doc.walls.flatMap((wall) => (wall === otherWall ? [{ ...otherWall, x2: x, y2: y }, { ...otherWall, id: fresh, x1: x, y1: y }] : [wall])), openings: doc.openings.map(over), devices: doc.devices.map((device) => (offWall(device) ? device : over(device))), look: { ...doc.look, walls: { ...doc.look.walls, ...paint } } });
 }
 
-export function setPlace(doc: HouseDoc, d: Device, place: Device['place'], height = 30): Device {
-  const [x, y] = devicePoint(doc, d, 25);
+export function setPlace(doc: HouseDoc, device: Device, place: Device['place'], height = 30): Device {
+  const [x, y] = devicePoint(doc, device, 25);
 
   if (place !== 'wall') {
-    return { ...d, place, wall: '', x: Math.round(x), y: Math.round(y), height: place === 'floor' ? 0 : doc.settings.ceiling };
+    return { ...device, place, wall: '', x: Math.round(x), y: Math.round(y), height: place === 'floor' ? 0 : doc.settings.ceiling };
   }
 
-  if (!offWall(d)) {
-    return { ...d, height };
+  if (!offWall(device)) {
+    return { ...device, height };
   }
 
-  const s = nearestWall(doc.walls.filter((w) => w.floor === d.floor), x, y);
+  const spot = nearestWall(doc.walls.filter((wall) => wall.floor === device.floor), x, y);
 
-  return s ? { ...d, place, wall: s.wall.id, side: s.side, at: Math.min(Math.max(Math.round(s.at), 5), Math.max(wallLength(s.wall) - 5, 5)), height } : d;
+  return spot ? { ...device, place, wall: spot.wall.id, side: spot.side, at: Math.min(Math.max(Math.round(spot.at), 5), Math.max(wallLength(spot.wall) - 5, 5)), height } : device;
 }

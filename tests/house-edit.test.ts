@@ -34,8 +34,8 @@ describe('plan editing', () => {
     const sample = sampleHouse();
     const count = detectRooms(sample).length;
 
-    for (const w of sample.walls) {
-      expect(detectRooms(moveWall(sample, w.id, 20, 20)), w.id).toHaveLength(count);
+    for (const wall of sample.walls) {
+      expect(detectRooms(moveWall(sample, wall.id, 20, 20)), wall.id).toHaveLength(count);
     }
   });
 
@@ -63,23 +63,23 @@ describe('plan editing', () => {
 
   it('keeps openings inside the wall', () => {
     const doc = box();
-    const o = placeOpening(doc, { id: 'A1', wall: '', kind: 'door', at: 0, width: 80, height: 210, sill: 0 }, 5, 3)!;
-    expect(o.at).toBeGreaterThanOrEqual(o.width / 2);
-    const shorter = moveCorner({ ...doc, openings: [{ ...o, wall: 'P1', at: 350 }] }, 400, 0, 200, 0);
+    const opening = placeOpening(doc, { id: 'A1', wall: '', kind: 'door', at: 0, width: 80, height: 210, sill: 0 }, 5, 3)!;
+    expect(opening.at).toBeGreaterThanOrEqual(opening.width / 2);
+    const shorter = moveCorner({ ...doc, openings: [{ ...opening, wall: 'P1', at: 350 }] }, 400, 0, 200, 0);
     expect(shorter.openings[0].at + 40).toBeLessThanOrEqual(wallLength(shorter.walls[0]));
   });
 
   it('removing a wall takes its points along and the project still builds', () => {
     const doc = sampleHouse();
 
-    for (const w of doc.walls) {
-      const after = removeItems(doc, new Set([w.id]));
-      expect(after.devices.some((d) => d.wall === w.id)).toBe(false);
+    for (const wall of doc.walls) {
+      const after = removeItems(doc, new Set([wall.id]));
+      expect(after.devices.some((device) => device.wall === wall.id)).toBe(false);
       expect(() => designProject(after)).not.toThrow();
     }
 
-    const light = doc.devices.find((d) => d.kind === 'light')!;
-    expect(removeItems(doc, new Set([light.id])).devices.some((d) => d.controls.includes(light.id))).toBe(false);
+    const light = doc.devices.find((device) => device.kind === 'light')!;
+    expect(removeItems(doc, new Set([light.id])).devices.some((device) => device.controls.includes(light.id))).toBe(false);
   });
 });
 
@@ -100,10 +100,10 @@ describe('wall seen from the room', () => {
   it('every cut of the sample falls inside a stretch', () => {
     const doc = sampleHouse();
 
-    for (const c of designProject(doc).cuts) {
-      const at = (c.from + c.to) / 2;
-      const bays = wallBays(doc, doc.walls.find((w) => w.id === c.wall)!, c.side);
-      expect(bays.some((b) => at >= b.from && at <= b.to), `${c.device} ${c.wall} ${at}`).toBe(true);
+    for (const cut of designProject(doc).cuts) {
+      const at = (cut.from + cut.to) / 2;
+      const bays = wallBays(doc, doc.walls.find((wall) => wall.id === cut.wall)!, cut.side);
+      expect(bays.some((bay) => at >= bay.from && at <= bay.to), `${cut.device} ${cut.wall} ${at}`).toBe(true);
     }
   });
 });
