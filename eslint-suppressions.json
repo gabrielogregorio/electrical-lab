@@ -133,17 +133,8 @@
     }
   },
   "src/circuit/spice.ts": {
-    "complexity": {
-      "count": 1
-    },
     "local/no-magic-numbers": {
-      "count": 19
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
+      "count": 8
     }
   },
   "src/circuit/units.ts": {
@@ -153,7 +144,7 @@
   },
   "src/engine/analog.ts": {
     "local/no-magic-numbers": {
-      "count": 122
+      "count": 121
     },
     "max-lines": {
       "count": 1

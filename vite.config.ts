@@ -15,7 +15,7 @@ export default defineConfig({
       // The screen is covered by the E2E suite; here goes everything that calculates.
       include: ['src/{board,circuit,engine,house}/**/*.ts'],
       exclude: ['src/**/*.worker.ts', 'src/circuit/help.ts'],
-      thresholds: { statements: 93, branches: 84, functions: 91, lines: 93 },
+      thresholds: { statements: 96, branches: 87, functions: 94, lines: 96 },
     },
   },
 });

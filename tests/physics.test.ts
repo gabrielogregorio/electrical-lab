@@ -3,6 +3,7 @@ import { AMBIENT_KELVIN, FILAMENT_KELVIN, THERMAL_VOLTAGE, cellVoltage, filament
 import { Simulator } from '../src/engine/simulator';
 import type { Props } from '../src/engine/types';
 import { longestProtected } from '../src/house/norm';
+import { innerPoint, inside, segmentDistance } from '../src/house/rooms';
 import { netlist, type Row } from './helpers';
 
 const steady = (rows: Row[]): Simulator => {
@@ -127,5 +128,51 @@ describe('fault at the end of a circuit', () => {
 
   it('without an RCD the fault to earth rules when the phase is at 127 V', () => {
     expect(longestProtected({ ...base, toEarth: 127, residual: false })).toBeCloseTo((0.8 * 127 * 2.5) / (0.0225 * 2 * 200), 6);
+  });
+});
+
+describe('measuring, controlled and sensing parts', () => {
+  it('ammeter in series, voltmeter in parallel, and both controlled sources', () => {
+    const sim = steady([
+      ['V', 'vdc', [1, 0], { v: 10 }], ['A', 'ammeter', [1, 2]], ['R', 'resistor', [2, 0], { r: 1e3 }], ['M', 'voltmeter', [2, 0]],
+      ['E', 'vcvs', [3, 0, 2, 0], { gain: 2 }], ['R2', 'resistor', [3, 0], { r: 1e3 }],
+      ['G', 'vccs', [4, 0, 2, 0], { gain: 1e-3 }], ['R3', 'resistor', [4, 0], { r: 500 }],
+    ]);
+    expect(sim.visual('A')).toBeCloseTo(0.010001, 8);
+    expect(sim.visual('M')).toBeCloseTo(10, 6);
+    expect(sim.voltage(3)).toBeCloseTo(20, 6);
+    expect(sim.current('E')).toBeCloseTo(-0.02, 8);
+    expect(sim.voltage(4)).toBeCloseTo(5, 6);
+    expect(sim.current('G')).toBeCloseTo(-0.01, 8);
+  });
+
+  it('LDR follows a power of the light and NTC the beta equation', () => {
+    const ohms = (type: string, props: Props): number => 1 / steady([['V', 'vdc', [1, 0], { v: 1 }], ['S', type, [1, 0], props]]).current('S');
+    expect(ohms('ldr', { r: 1e4, lux: 100, gamma: 0.7 })).toBeCloseTo(1e4 * 10 ** -0.7, 3);
+    expect(ohms('ntc', { r: 1e4, beta: 3950, temp: 25 })).toBeCloseTo(1e4, 3);
+    // 10 kΩ, B = 3950 sensor at 50 °C: 3.588 kΩ in the tables.
+    expect(ohms('ntc', { r: 1e4, beta: 3950, temp: 50 }) / 3588).toBeCloseTo(1, 2);
+  });
+
+  it('a P-channel MOSFET mirrors the N-channel one', () => {
+    const props = { vth: 2, k: 0.1, lambda: 0 };
+    const sim = steady([['V', 'vdc', [1, 0], { v: 10 }], ['VG', 'vdc', [2, 0], { v: 7 }], ['M', 'pmos', [2, 3, 1], props], ['R', 'resistor', [3, 0], { r: 10 }]]);
+    // |vgs| = 3 V: k/2 · (3 - 2)² = 50 mA.
+    expect(sim.voltage(3)).toBeCloseTo(0.5, 4);
+  });
+});
+
+describe('room shape', () => {
+  it('distance to a segment, beside it and past its end', () => {
+    expect(segmentDistance(5, 3, [0, 0], [10, 0])).toBeCloseTo(3, 9);
+    expect(segmentDistance(13, 4, [0, 0], [10, 0])).toBeCloseTo(5, 9);
+    expect(segmentDistance(3, 4, [0, 0], [0, 0])).toBeCloseTo(5, 9);
+  });
+
+  it('the label of a U-shaped room stays inside it, though its centroid falls outside', () => {
+    const shape: [number, number][] = [[0, 0], [300, 0], [300, 300], [260, 300], [260, 40], [40, 40], [40, 300], [0, 300]];
+    expect(inside(shape, 150, 125)).toBe(false);
+    const [x, y] = innerPoint(shape);
+    expect(inside(shape, x, y)).toBe(true);
   });
 });

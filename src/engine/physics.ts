@@ -1,3 +1,5 @@
+import { num, type Props } from './types';
+
 const BOLTZMANN = 1.380649e-23;
 const ELEMENTARY_CHARGE = 1.602176634e-19;
 /** Temperature the semiconductor models are written for, K. */
@@ -92,4 +94,19 @@ export function junctionVoltage(applied: number, ohms: number, saturation: numbe
   }
 
   return junction;
+}
+
+/** Share of the forward voltage of an LED that is lost in its ohmic contacts and layers: about 10 Ω at 2 V and 20 mA. */
+const LED_OHMIC_SHARE = 0.1;
+const LED_LEAST_EMISSION = 2;
+const LED_VOLTS_PER_EMISSION = 1.7;
+
+/** Junction of an LED that takes the rated current exactly at its rated voltage. */
+export function ledJunction(props: Props): { emission: number; series: number; saturation: number } {
+  const rated = num(props, 'inom', 0.02);
+  const forward = num(props, 'vf', 2);
+  const emission = num(props, 'n', Math.max(LED_LEAST_EMISSION, forward / LED_VOLTS_PER_EMISSION));
+  const series = num(props, 'rs', (LED_OHMIC_SHARE * forward) / rated);
+
+  return { emission, series, saturation: rated / Math.expm1((forward - rated * series) / (THERMAL_VOLTAGE * emission)) };
 }

@@ -5,9 +5,10 @@ import { EXAMPLES } from '../src/circuit/examples';
 import { Runner, type Frame, type FromRunner } from '../src/circuit/runner';
 import { toSpice } from '../src/circuit/spice';
 import { formatValue, parseValue } from '../src/circuit/units';
-import { ANALOG } from '../src/engine/analog';
+import { ANALOG, waveform } from '../src/engine/analog';
 import { truthTable } from '../src/engine/analysis';
 import { DIGITAL } from '../src/engine/digital';
+import { THERMAL_VOLTAGE } from '../src/engine/physics';
 import { Simulator } from '../src/engine/simulator';
 
 const part = (id: string, type: string, x: number, y: number, rot = 0, props = {}): Part => ({ id, type, x, y, rot, flip: false, props: { ...defaults(type), ...props } });
@@ -251,6 +252,45 @@ describe('runner', () => {
     expect(samples).toBeGreaterThan(60);
   });
 
+  it('obeys pause, single step, new values, scope window and reset', () => {
+    const runner = new Runner(() => 0);
+    const doc = example('Carga e descarga RC');
+    const source = doc.parts.find((otherPart) => otherPart.id !== 'C1' && otherPart.type !== 'ground' && otherPart.type !== 'resistor')!;
+    runner.handle(load(doc));
+    runner.handle({ type: 'run', on: false });
+    expect(runner.tick(1)).toEqual([]);
+    const before = runner.sim!.steps;
+    expect(frame(runner.handle({ type: 'step' })).steps).toBe(before + 1);
+    expect(runner.handle({ type: 'window', window: 0.5 })).toEqual([]);
+    expect(runner.handle({ type: 'prop', id: source.id, props: { ...source.props, amp: 7 } })).toEqual([]);
+    expect(runner.sim!.net.parts.find((otherPart) => otherPart.id === source.id)!.props.amp).toBe(7);
+    expect(runner.handle({ type: 'prop', id: 'nobody', props: {} })).toEqual([]);
+    runner.handle({ type: 'run', on: true });
+    const late = frame(runner.tick(0.5)).time;
+    expect(frame(runner.handle({ type: 'reset' })).time).toBeLessThan(late);
+  });
+
+  it('keeps the charge when the circuit changes while it runs', () => {
+    const runner = new Runner(() => 0);
+    runner.handle(load(example('Carga e descarga RC')));
+    runner.tick(0.5);
+    const { time } = runner.sim!;
+    expect(frame(runner.handle(load(example('Carga e descarga RC'), true))).time).toBeGreaterThanOrEqual(time);
+  });
+
+  it('burns a part, tells why, and repairs only the one asked for', () => {
+    const doc = emptyCircuit();
+    const net = { hasGround: true, nodeCount: 2, parts: [{ id: 'V1', type: 'vdc', nodes: [1, 0], props: { ...defaults('vdc'), v: 100 } }, { id: 'R1', type: 'resistor', nodes: [1, 0], props: { ...defaults('resistor'), r: 100 } }] };
+    const runner = new Runner(() => 0);
+    runner.handle({ type: 'load', load: { ...doc, net, damage: true, keep: false, probes: [], speed: 1 } });
+    runner.handle({ type: 'pace', screenHeat: true, aging: 0 });
+    const burnt = frame(runner.tick(5)).health!;
+    expect(burnt[4 + 2]).toBeGreaterThan(0);
+    expect(burnt[4 + 3]).toBeGreaterThan(50);
+    expect(frame(runner.handle({ type: 'repair', id: 'V1' })).health![4 + 2]).toBeGreaterThan(0);
+    expect(frame(runner.handle({ type: 'repair' })).health![4 + 2]).toBe(0);
+  });
+
   it('respects the processing budget on a heavy circuit', () => {
     let now = 0;
     const runner = new Runner(() => {
@@ -278,6 +318,65 @@ describe('SPICE export', () => {
     expect(text).toMatch(/\.model M_Q1 NPN\(IS=1e-14 BF=100 VAF=100\)/);
     expect(text).toMatch(/SIN\(0 0\.005 1000/);
     expect(text.trim().endsWith('.end')).toBe(true);
+  });
+
+  const export1 = (type: string, props = {}, count = 2): string => toSpice({ parts: [{ id: 'X1', type, nodes: [3, 4, 5, 6].slice(0, count), props: { ...defaults(type), ...props } }], hasGround: true, nodeCount: 7 }, 'x');
+
+  it('writes every electrical part with its nodes in SPICE order', () => {
+    const cases: [string, object, number, string][] = [
+      ['resistor', { r: 4700 }, 2, 'RX1 3 4 4700'],
+      ['lamp', { v: 120, w: 60 }, 2, 'RX1 3 4 240'],
+      ['potentiometer', { r: 1e4, pos: 0.25 }, 3, 'RX1a 3 4 2500\nRX1b 4 5 7500'],
+      ['capacitor', { c: 1e-6, v0: 2 }, 2, 'CX1 3 4 0.000001 IC=2'],
+      ['inductor', { l: 0.01, rs: 0, i0: 0 }, 2, 'LX1 3 4 0.01 IC=0'],
+      ['idc', { i: 0.01 }, 2, 'IX1 4 3 DC 0.01'],
+      ['vcvs', { gain: 10 }, 4, 'EX1 3 4 5 6 10'],
+      ['vccs', { gain: 0.001 }, 4, 'GX1 4 3 5 6 0.001'],
+      ['switch', { closed: true }, 2, 'RX1 3 4 1m'],
+      ['button', { closed: false }, 2, 'RX1 3 4 1T'],
+      ['ammeter', {}, 2, 'VX1 3 4 0'],
+      ['voltmeter', {}, 2, 'RX1 3 4 10Meg'],
+      ['opamp', { vmin: -12, vmax: 12, gain: 1e5 }, 3, 'BX1 5 0 V=max(-12, min(12, 100000*V(3,4)))'],
+      ['pmos', { vth: 2, k: 0.1, lambda: 0.01 }, 3, 'MX1 4 3 5 5 M_X1 L=1u W=1u\n.model M_X1 PMOS(VTO=-2 KP=0.1 LAMBDA=0.01)'],
+      ['zener', { vz: 5.1, is: 1e-14 }, 2, 'DX1 3 4 M_X1\n.model M_X1 D(IS=1e-14 BV=5.1 IBV=5m)'],
+      ['diode', { is: 2.52e-9, n: 1.752, rs: 0.568 }, 2, 'DX1 3 4 M_X1\n.model M_X1 D(IS=2.52e-9 N=1.752 RS=0.568)'],
+    ];
+    cases.forEach(([type, props, count, wanted]) => expect(export1(type, props, count), type).toContain(`\n${wanted}\n`));
+    expect(export1('timer555', {}, 4)).toMatch(/^\* X1 \(timer555\)/m);
+  });
+
+  it('keeps the internal resistance of sources and coils, through a node of their own', () => {
+    expect(export1('battery', { v: 9, rs: 1.5 })).toContain('\nVX1 X1_i 4 DC 9\nRX1_s 3 X1_i 1.5\n');
+    expect(export1('inductor', { l: 0.01, rs: 2, i0: 0 })).toContain('\nLX1 X1_i 4 0.01 IC=0\nRX1_s 3 X1_i 2\n');
+  });
+
+  it('an LED leaves with the junction the simulator uses: rated current at the rated voltage', () => {
+    const [, saturation, emission, series] = /IS=(\S+) N=(\S+) RS=([^)]+)\)/.exec(export1('led', { vf: 2, inom: 0.02 }))!.map(Number);
+    expect(saturation * Math.expm1((2 - 0.02 * series) / (emission * THERMAL_VOLTAGE))).toBeCloseTo(0.02, 5);
+  });
+
+  /** What a SPICE simulator draws for PULSE(low high delay rise fall width period). */
+  const pulse = (text: string, time: number): number => {
+    const [low, high, delay, rise, fall, width, period] = /PULSE\(([^)]+)\)/.exec(text)![1].split(' ').map(Number);
+    expect(width).toBeGreaterThan(0);
+    const since = (((time - delay) % period) + period) % period;
+    const up = Math.min(since / rise, 1);
+    const down = Math.min(Math.max((since - rise - width) / fall, 0), 1);
+
+    return low + (high - low) * (up - down);
+  };
+
+  it('a PULSE source draws the same wave as the generator', () => {
+    for (const wave of ['square', 'pulse', 'saw', 'triangle']) {
+      for (const phase of [0, 90, 200]) {
+        const props = { wave, amp: 3, offset: 1, freq: 1000, duty: 30, phase, rs: 0 };
+        const text = export1('function', props);
+
+        for (const share of [0.05, 0.15, 0.4, 0.6, 0.85]) {
+          expect(Math.abs(pulse(text, share * 1e-3) - waveform(props, share * 1e-3)), `${wave} ${phase} ${share}`).toBeLessThan(0.02);
+        }
+      }
+    }
   });
 });
 

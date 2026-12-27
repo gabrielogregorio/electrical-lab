@@ -139,6 +139,43 @@ describe('sequential', () => {
     expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2]);
   });
 
+  it('toggle flip-flop, 8-bit register, decoder, multiplexer and demultiplexer', () => {
+    const toggle = harness('tff', 4, 2);
+    toggle.set({ 0: 1 });
+    const first = toggle.level(0);
+    toggle.set({ 1: 1 });
+    expect(toggle.level(0)).toBe(1 - first);
+
+    const register = harness('register8', 10, 8);
+    register.set({ ...bits(0, 8, 0x5a), 8: 0, 9: 1 });
+    register.set({ 8: 1 });
+    expect(register.out()).toBe(0x5a);
+    register.set({ ...bits(0, 8, 0xff), 8: 0, 9: 0 });
+    register.set({ 8: 1 });
+    expect(register.out()).toBe(0x5a);
+
+    const decoder = harness('decoder3', 4, 8);
+    const picker = harness('mux4', 6, 1);
+    const spreader = harness('demux4', 3, 4);
+
+    for (let index = 0; index < 8; index += 1) {
+      decoder.set({ ...bits(0, 3, index), 3: 1 });
+      expect(decoder.out()).toBe(1 << index);
+    }
+
+    decoder.set({ 3: 0 });
+    expect(decoder.out()).toBe(0);
+
+    for (let index = 0; index < 4; index += 1) {
+      picker.set({ ...bits(0, 4, 1 << index), ...bits(4, 2, index) });
+      expect(picker.level(0)).toBe(1);
+      picker.set(bits(0, 4, 0b1111 ^ (1 << index)));
+      expect(picker.level(0)).toBe(0);
+      spreader.set({ 0: 1, ...bits(1, 2, index) });
+      expect(spreader.out()).toBe(1 << index);
+    }
+  });
+
   it('shift register, register, RAM and ROM', () => {
     const step = harness('shift8', 3, 8);
 

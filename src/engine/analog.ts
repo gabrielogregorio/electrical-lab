@@ -1,4 +1,4 @@
-import { AMBIENT_KELVIN, THERMAL_VOLTAGE, filamentRadiation, filamentResistance, filamentTemperature, junctionVoltage } from './physics';
+import { AMBIENT_KELVIN, THERMAL_VOLTAGE, filamentRadiation, filamentResistance, filamentTemperature, junctionVoltage, ledJunction } from './physics';
 import { SparseSystem } from './sparse';
 import { num, bool, type NetPart, type Props } from './types';
 
@@ -855,8 +855,6 @@ export function limitJunction(next: number, last: number, vt: number, vcrit: num
   return next;
 }
 
-/** Share of the forward voltage of an LED that is lost in its ohmic contacts and layers: about 10 Ω at 2 V and 20 mA. */
-const LED_OHMIC_SHARE = 0.1;
 const SMALLEST_SATURATION = 1e-30;
 const LARGEST_EXPONENT = 200;
 
@@ -876,16 +874,14 @@ export class Diode extends Element {
   }
 
   configure(): void {
-    const emission = num(this.props, 'n', this.kind === 'led' ? Math.max(2, num(this.props, 'vf', 2) / 1.7) : 1);
-    this.vt = VT * emission;
-    this.series = num(this.props, 'rs', 0);
-
     if (this.kind === 'led') {
-      const rated = num(this.props, 'inom', 0.02);
-      const forward = num(this.props, 'vf', 2);
-      this.series = num(this.props, 'rs', (LED_OHMIC_SHARE * forward) / rated);
-      this.is = rated / Math.expm1((forward - rated * this.series) / this.vt);
+      const { emission, series, saturation } = ledJunction(this.props);
+      this.vt = VT * emission;
+      this.series = series;
+      this.is = saturation;
     } else {
+      this.vt = VT * num(this.props, 'n', 1);
+      this.series = num(this.props, 'rs', 0);
       this.is = Math.max(num(this.props, 'is', 1e-14), SMALLEST_SATURATION);
     }
 
