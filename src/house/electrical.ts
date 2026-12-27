@@ -3,7 +3,7 @@ import { localMark, tr } from '../i18n';
 import { powered, readFeeds, type Feeds } from './feed';
 import { onFloor } from './floors';
 import { carries, connectionOf, devicePoint, inGround, offWall, onCeiling, voltages, wallLength, type Carried, type Connection, type Device, type HouseDoc, type Opening, type Wall } from './model';
-import { WIRE_DIAMETER, cableDiameter, conduitFor, fillOf, judge, maxFill, type LoadCase, dedicatedDemand, earthSection, generalDemand, isWet, lightingLoad, maxPull, minimumOutlets, needsResidual, outletLoad, sizeCircuit, BREAKERS, type Section, type Sizing } from './norm';
+import { WIRE_DIAMETER, cableDiameter, conduitFor, fillOf, judge, maxFill, type LoadCase, dedicatedDemand, earthSection, generalDemand, isWet, lightingLoad, maxPull, minimumOutlets, needsResidual, outletLoad, sizeCircuit, BREAKERS, type Section, type Sizing, longestProtected, type Curve } from './norm';
 import { detectRooms, inside, type Room } from './rooms';
 
 export type CircuitKind = 'lighting' | 'outlets' | 'wet' | 'dedicated';
@@ -147,6 +147,15 @@ function assignLoads(doc: HouseDoc, roomOf: Map<string, Room | undefined>): Map<
   }
 
   return loads;
+}
+
+export const curveOf = (circuit: Pick<Circuit, 'kind'>): Curve => (circuit.kind === 'lighting' ? 'B' : 'C');
+
+/** Longest run where the breaker of the circuit still trips at once on a fault; null while there is no breaker. */
+export function protectedLength(doc: HouseDoc, circuit: Circuit): number | null {
+  const { sizing, volts, residual } = circuit;
+
+  return sizing && longestProtected({ volts, toEarth: Math.min(volts, voltages(doc.settings).phase), section: sizing.section, breaker: sizing.breaker, curve: curveOf(circuit), residual });
 }
 
 /** Items 4.2.5.5, 9.5.3.1 and 9.5.3.2: lighting apart from outlets, wet areas on their own, one circuit per appliance. */
@@ -550,6 +559,12 @@ export function designProject(house: HouseDoc): Project {
 
     if (!circuit.sizing) {
       checks.push({ level: 'error', text: tr('Circuit {0} ({1}): no section up to 50 mm² is enough.', circuit.id, circuit.name), target: circuit.devices[0] });
+    }
+
+    const longest = protectedLength(doc, circuit);
+
+    if (longest !== null && circuit.length > longest) {
+      checks.push({ level: 'error', text: tr('Circuit {0} ({1}): a fault {2} m away may not trip the {3} A breaker at once; the limit is {4} m. Use thicker cable or split the circuit.', circuit.id, circuit.name, localMark(circuit.length.toFixed(1)), circuit.sizing!.breaker, localMark(longest.toFixed(1))), ref: '5.3.5', target: circuit.devices[0] });
     }
 
     if (circuit.poles > voltages(doc.settings).phases) {
@@ -988,7 +1003,7 @@ function listMaterials(doc: HouseDoc, project: Project): Material[] {
 
   for (const circuit of project.circuits) {
     if (circuit.sizing) {
-      add(tr('Panel'), tr('{0} breaker {1} A curve {2}', circuit.poles === 3 ? tr('three-pole') : circuit.poles === 2 ? tr('two-pole') : tr('one-pole'), circuit.sizing.breaker, circuit.kind === 'lighting' ? 'B' : 'C'), 1);
+      add(tr('Panel'), tr('{0} breaker {1} A curve {2}', circuit.poles === 3 ? tr('three-pole') : circuit.poles === 2 ? tr('two-pole') : tr('one-pole'), circuit.sizing.breaker, curveOf(circuit)), 1);
     }
   }
 

@@ -1,3 +1,4 @@
+import { AMBIENT_KELVIN, THERMAL_VOLTAGE, filamentRadiation, filamentResistance, filamentTemperature, junctionVoltage } from './physics';
 import { SparseSystem } from './sparse';
 import { num, bool, type NetPart, type Props } from './types';
 
@@ -9,9 +10,10 @@ export interface Step {
   trap: boolean;
 }
 
-export const VT = 0.025852;
+export const VT = THERMAL_VOLTAGE;
 export const GMIN = 1e-12;
 const R_CLOSED = 1e-3;
+const LEAST_OHMS = 1e-6;
 
 /** What elements see of the system being solved. Index `n` is ground: x[n] is always 0 and rhs[n] is discarded. */
 export interface Ctx {
@@ -91,6 +93,11 @@ export abstract class Element {
   acSource(_c: Ctx, _re: Float64Array): void {}
   /** Current entering each pin. */
   abstract currents(context: Ctx, out: Float64Array, at: number): void;
+  /** Heat of a part that models its own temperature, relative to the rated one. */
+  thermalLoad(): number | null {
+    return null;
+  }
+
   /** One number for the screen: brightness, speed, contact position. */
   visual(_c: Ctx): number {
     return 0;
@@ -151,6 +158,67 @@ class Resistive extends Element {
     const voltage = this.across(context, 0, 1);
 
     return this.look ? this.look(voltage, voltage * this.conductance, this.props) : 0;
+  }
+}
+
+const LARGEST_HEATING = 0.05;
+
+/** Tungsten filament: cold it draws about 14 times the rated current. state: temperature, K (0 = room) */
+class Filament extends Element {
+  private slots!: Slots4;
+
+  constructor(part: NetPart) {
+    super(part);
+    this.nonlinear = true;
+    this.state = new Float64Array(1);
+  }
+
+  private get temperature(): number {
+    return Math.max(this.state[0], AMBIENT_KELVIN);
+  }
+
+  private conductance(kelvin: number): number {
+    const rated = num(this.props, 'v', 12);
+
+    return Math.max(num(this.props, 'w', 5), GMIN) / (rated * rated) / filamentResistance(kelvin);
+  }
+
+  private next(context: Ctx, step: Step): number {
+    return filamentTemperature(this.temperature, this.across(context, 0, 1) / num(this.props, 'v', 12), step.mode === 'dc' ? Infinity : step.dt);
+  }
+
+  thermalLoad(): number {
+    return filamentRadiation(this.temperature);
+  }
+
+  reserve(context: Ctx): void {
+    this.slots = reserveG(context.A, this.pins[0], this.pins[1]);
+  }
+
+  stampNonlinear(context: Ctx, step: Step): void {
+    addG(context.A, this.slots, this.conductance(step.mode === 'dc' ? this.next(context, step) : this.temperature));
+  }
+
+  error(context: Ctx, step: Step): number {
+    return Math.abs(this.next(context, step) / this.temperature - 1) / LARGEST_HEATING;
+  }
+
+  accept(context: Ctx, step: Step): boolean {
+    this.state[0] = this.next(context, step);
+
+    return false;
+  }
+
+  currents(context: Ctx, out: Float64Array, at: number): void {
+    const current = this.across(context, 0, 1) * this.conductance(this.temperature);
+    out[at] = current;
+    out[at + 1] = -current;
+  }
+
+  visual(context: Ctx): number {
+    const voltage = this.across(context, 0, 1);
+
+    return (voltage * voltage * this.conductance(this.temperature)) / Math.max(num(this.props, 'w', 5), GMIN);
   }
 }
 
@@ -392,13 +460,16 @@ class Transformer extends Element {
     return [[0, 1], [2, 3]];
   }
 
-  private coils(): [number, number, number, number] {
+  /** Inductances, mutual and the copper of each side: with the same window for both, the resistance goes with the square of the turns. */
+  private coils(): [number, number, number, number, number] {
     const l1 = Math.max(num(this.props, 'l', 1), 1e-12);
     const ratio = Math.max(num(this.props, 'ratio', 0.1), 1e-6);
     const l2 = l1 * ratio * ratio;
     const coupling = Math.min(Math.max(num(this.props, 'k', 0.999), 0), 0.999999);
 
-    return [l1, l2, coupling * Math.sqrt(l1 * l2), Math.max(num(this.props, 'rw', 0.01), 1e-6)];
+    const copper = num(this.props, 'rw', 0.01);
+
+    return [l1, l2, coupling * Math.sqrt(l1 * l2), Math.max(copper, LEAST_OHMS), Math.max(copper * ratio * ratio, LEAST_OHMS)];
   }
 
   reserve(context: Ctx): void {
@@ -411,14 +482,14 @@ class Transformer extends Element {
   }
 
   stampMatrix(context: Ctx, step: Step): void {
-    const [l1, l2, mutual, rw] = this.coils();
+    const [l1, l2, mutual, primary, secondary] = this.coils();
     const rate = step.mode === 'dc' ? 0 : (step.trap ? 2 : 1) / step.dt;
     this.b1.stampKcl(context.A);
     this.b1.stampV(context.A);
     this.b2.stampKcl(context.A);
     this.b2.stampV(context.A);
-    put(context.A, this.b1.rr, -(rate * l1 + rw));
-    put(context.A, this.b2.rr, -(rate * l2 + rw));
+    put(context.A, this.b1.rr, -(rate * l1 + primary));
+    put(context.A, this.b2.rr, -(rate * l2 + secondary));
     put(context.A, this.m12, -rate * mutual);
     put(context.A, this.m21, -rate * mutual);
   }
@@ -436,11 +507,11 @@ class Transformer extends Element {
   }
 
   accept(context: Ctx): boolean {
-    const rw = this.coils()[3];
+    const [, , , primary, secondary] = this.coils();
     this.state[0] = context.x[this.br];
     this.state[1] = context.x[this.br + 1];
-    this.state[2] = this.across(context, 0, 1) - rw * this.state[0];
-    this.state[3] = this.across(context, 2, 3) - rw * this.state[1];
+    this.state[2] = this.across(context, 0, 1) - primary * this.state[0];
+    this.state[3] = this.across(context, 2, 3) - secondary * this.state[1];
 
     return false;
   }
@@ -784,12 +855,18 @@ export function limitJunction(next: number, last: number, vt: number, vcrit: num
   return next;
 }
 
+/** Share of the forward voltage of an LED that is lost in its ohmic contacts and layers: about 10 Ω at 2 V and 20 mA. */
+const LED_OHMIC_SHARE = 0.1;
+const SMALLEST_SATURATION = 1e-30;
+const LARGEST_EXPONENT = 200;
+
 export class Diode extends Element {
   private slots!: Slots4;
   private is = 1e-14;
   private vt = VT;
   private vcrit = 0.6;
   private zener = 0;
+  private series = 0;
   private last = 0;
 
   constructor(part: NetPart, private kind: 'diode' | 'zener' | 'led') {
@@ -801,7 +878,17 @@ export class Diode extends Element {
   configure(): void {
     const emission = num(this.props, 'n', this.kind === 'led' ? Math.max(2, num(this.props, 'vf', 2) / 1.7) : 1);
     this.vt = VT * emission;
-    this.is = this.kind === 'led' ? num(this.props, 'inom', 0.02) / (Math.exp(num(this.props, 'vf', 2) / this.vt) - 1) : Math.max(num(this.props, 'is', 1e-14), 1e-30);
+    this.series = num(this.props, 'rs', 0);
+
+    if (this.kind === 'led') {
+      const rated = num(this.props, 'inom', 0.02);
+      const forward = num(this.props, 'vf', 2);
+      this.series = num(this.props, 'rs', (LED_OHMIC_SHARE * forward) / rated);
+      this.is = rated / Math.expm1((forward - rated * this.series) / this.vt);
+    } else {
+      this.is = Math.max(num(this.props, 'is', 1e-14), SMALLEST_SATURATION);
+    }
+
     this.vcrit = this.vt * Math.log(this.vt / (Math.SQRT2 * this.is));
     this.zener = 0;
 
@@ -816,14 +903,16 @@ export class Diode extends Element {
   }
 
   protected eval(voltage: number): [number, number] {
-    const exponential = Math.exp(Math.min(voltage / this.vt, 200));
+    const junction = junctionVoltage(voltage, this.series, this.is, this.vt);
+    const exponential = Math.exp(Math.min(junction / this.vt, LARGEST_EXPONENT));
+    const slope = (this.is * exponential) / this.vt;
     let current = this.is * (exponential - 1) + GMIN * voltage;
-    let conductance = (this.is * exponential) / this.vt + GMIN;
+    let conductance = slope / (1 + slope * this.series) + GMIN;
 
     if (this.zener > 0) {
-      const z = Math.exp(Math.min(-(voltage + this.zener) / this.vt, 200));
-      current -= this.is * z;
-      conductance += (this.is * z) / this.vt;
+      const breakdown = Math.exp(Math.min(-(voltage + this.zener) / this.vt, LARGEST_EXPONENT));
+      current -= this.is * breakdown;
+      conductance += (this.is * breakdown) / this.vt;
     }
 
     return [current, conductance];
@@ -1050,7 +1139,10 @@ class Mosfet extends Element {
   }
 }
 
-/** Single-pole op amp with rail clamp. Pins: in+, in-, out. state: internal voltage */
+const MICROSECONDS = 1e6;
+const LEAST_SLEW = 1e-6;
+
+/** Single-pole op amp with slew rate and rail clamp. Pins: in+, in-, out. state: internal voltage */
 class OpAmp extends Element {
   private row: number[] = [];
   private region = 0;
@@ -1079,8 +1171,18 @@ class OpAmp extends Element {
     return [decay * this.state[0], a0 * step.dt * pole * decay];
   }
 
-  private rails(): [number, number] {
-    return [num(this.props, 'vmin', -12), num(this.props, 'vmax', 12)];
+  /** Lowest and highest output of this step: the supply rails, or as far as the slew rate lets it go. */
+  private reach(step: Step): [number, number] {
+    const lowest = num(this.props, 'vmin', -12);
+    const highest = num(this.props, 'vmax', 12);
+
+    if (step.mode === 'dc') {
+      return [lowest, highest];
+    }
+
+    const swing = Math.max(num(this.props, 'sr', 0.5), LEAST_SLEW) * MICROSECONDS * step.dt;
+
+    return [Math.max(lowest, Math.min(this.state[0] - swing, highest)), Math.min(highest, Math.max(this.state[0] + swing, lowest))];
   }
 
   reserve(context: Ctx): void {
@@ -1095,7 +1197,7 @@ class OpAmp extends Element {
 
   stampNonlinear(context: Ctx, step: Step): void {
     const [history, slope] = this.coefficients(step);
-    const [lo, hi] = this.rails();
+    const [lo, hi] = this.reach(step);
     const output = history + slope * this.across(context, 0, 1);
     let region = output > hi ? 1 : output < lo ? -1 : 0;
 
@@ -1123,7 +1225,7 @@ class OpAmp extends Element {
 
   accept(context: Ctx, step: Step): boolean {
     const [history, slope] = this.coefficients(step);
-    const [lo, hi] = this.rails();
+    const [lo, hi] = this.reach(step);
     this.state[0] = Math.min(Math.max(history + slope * this.across(context, 0, 1), lo), hi);
 
     return false;
@@ -1143,7 +1245,7 @@ class OpAmp extends Element {
   }
 }
 
-/** Linear regulator. Pins: in, gnd, out. */
+/** Linear regulator with the quiescent current that leaves through its ground pin. Pins: in, gnd, out. */
 class Regulator extends Element {
   private row: number[] = [];
   private region = 0;
@@ -1179,6 +1281,9 @@ class Regulator extends Element {
       return;
     }
 
+    const quiescent = num(this.props, 'iq', 5e-3);
+    context.rhs[this.pins[0]] -= quiescent;
+    context.rhs[this.pins[1]] += quiescent;
     put(context.A, this.row[2], 1);
     put(context.A, this.row[5], 0.01);
 
@@ -1192,8 +1297,9 @@ class Regulator extends Element {
   }
 
   currents(context: Ctx, out: Float64Array, at: number): void {
-    out[at] = context.x[this.br];
-    out[at + 1] = 0;
+    const quiescent = this.region === 2 ? 0 : num(this.props, 'iq', 5e-3);
+    out[at] = context.x[this.br] + quiescent;
+    out[at + 1] = -quiescent;
     out[at + 2] = -context.x[this.br];
   }
 }
@@ -1395,7 +1501,7 @@ export const ANALOG: Record<string, Factory> = {
   resistor: (part) => new Resistive(part, (props) => num(props, 'r', 1e3)),
   ldr: (part) => new Resistive(part, (props) => num(props, 'r', 1e4) * Math.pow(Math.max(num(props, 'lux', 10), 0.01) / 10, -num(props, 'gamma', 0.7))),
   ntc: (part) => new Resistive(part, (props) => num(props, 'r', 1e4) * Math.exp(num(props, 'beta', 3950) * (1 / (num(props, 'temp', 25) + 273.15) - 1 / 298.15))),
-  lamp: (part) => new Resistive(part, (props) => num(props, 'v', 12) ** 2 / Math.max(num(props, 'w', 5), 1e-6), (voltage, current, props) => (voltage * current) / Math.max(num(props, 'w', 5), 1e-6)),
+  lamp: (part) => new Filament(part),
   buzzer: (part) => new Resistive(part, (props) => num(props, 'r', 100), (voltage) => Math.abs(voltage)),
   voltmeter: (part) => new Resistive(part, () => 1e7, (voltage) => voltage),
   potentiometer: (part) => new Potentiometer(part),

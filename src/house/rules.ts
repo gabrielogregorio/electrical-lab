@@ -1,5 +1,5 @@
 import { localMark, tr } from '../i18n';
-import type { Project } from './electrical';
+import { protectedLength, type Project } from './electrical';
 import type { HouseDoc } from './model';
 import { groupingFactor, maxPull, minimumOutlets, temperatureFactor } from './norm';
 
@@ -56,6 +56,7 @@ export const RULES: Rule[] = [
   { item: tr('Table 47'), title: tr('Minimum copper section'), defines: tr('1.5 mm² for lighting and 2.5 mm² for outlets and power.'), now: (_d, project) => tally(project.circuits.filter((circuit) => (circuit.sizing?.section ?? 0) < (circuit.kind === 'lighting' ? 1.5 : 2.5)).length, project.circuits.length, tr('circuits')) },
   { item: tr('Tables 36, 40 and 42'), title: tr('Cable ampacity (Iz)'), defines: tr('Current the cable takes without passing 70 °C, corrected by the ambient temperature and by how many circuits share the conduit.'), now: (doc, project) => ({ text: tr('temperature {0} °C: × {1}; up to {2} circuits together: × {3}', doc.settings.temperature, localMark(temperatureFactor(doc.settings.temperature).toFixed(2)), Math.max(1, ...project.circuits.map((circuit) => circuit.grouped)), localMark(groupingFactor(Math.max(1, ...project.circuits.map((circuit) => circuit.grouped))).toFixed(2))), ok: null }) },
   { item: '5.3.4.1', title: tr('Breaker protects the cable'), defines: tr('Circuit current ≤ breaker current ≤ cable ampacity (IB ≤ In ≤ Iz).'), now: (_d, project) => tally(project.circuits.filter((circuit) => !circuit.sizing || circuit.sizing.current > circuit.sizing.breaker + 1e-9 || circuit.sizing.breaker > circuit.sizing.iz + 1e-9).length, project.circuits.length, tr('circuits')) },
+  { item: '5.3.5', title: tr('Fault at the end of the circuit'), defines: tr('A short circuit or a fault to earth at the farthest point still has to trip the breaker at once: L ≤ 0.8·U·S / (ρ·(1 + m)·Ia), with Ia of 5 × In on curve B and 10 × In on curve C.'), now: (doc, project) => tally(project.circuits.filter((circuit) => circuit.length > (protectedLength(doc, circuit) ?? 0)).length, project.circuits.length, tr('circuits')) },
   { item: '6.2.7', title: tr('Voltage drop'), defines: tr('At most 4% on the circuits that reach the point of use, within a total of 5% from the low-voltage delivery point.'), now: (_d, project) => {
     const worst = Math.max(0, ...project.circuits.map((circuit) => circuit.sizing?.dropShare ?? 0));
 

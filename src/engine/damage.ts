@@ -89,7 +89,7 @@ export class Rated extends Element {
   repair(): void {
     this.state.fill(0, 0, HEAD);
 
-    if (this.part.type === 'fuse') {
+    if (this.part.type === 'fuse' || this.part.type === 'lamp') {
       this.inner.state.fill(0);
     }
 
@@ -173,7 +173,7 @@ export class Rated extends Element {
     }
 
     const now = strain(this.limits, this.volts, this.amps, this.props);
-    this.state[0] += (now.x - this.state[0]) * -Math.expm1((-step.dt * this.pace.heat) / this.rating.tau);
+    this.state[0] = this.heated(now.x, step.dt);
 
     if (this.part.type === 'fuse') {
       if (this.inner.state[1]) {
@@ -196,6 +196,18 @@ export class Rated extends Element {
     }
 
     return jump;
+  }
+
+  /** Strain after `dt`: the part's own temperature when it models one, a first-order lag otherwise. */
+  private heated(target: number, dt: number): number {
+    const own = this.inner.thermalLoad();
+    const { max = 1, ideal = 1 } = this.limits[0];
+
+    if (own !== null) {
+      return (own * ideal) / max;
+    }
+
+    return this.state[0] + (target - this.state[0]) * -Math.expm1((-dt * this.pace.heat) / this.rating.tau);
   }
 
   private age(dt: number): void {

@@ -318,7 +318,7 @@ Object.assign(ANALOG, {
   ledbar: (part: NetPart) => new Composite(part, Array.from({ length: 10 }, (_, index) => led([index, index + 10], 'vf', 2))),
   ledstrip: (part: NetPart) => new Composite(part, [
     { type: 'resistor', pins: [0, 2], props: (props) => ({ r: (num(props, 'v', 12) * 0.25) / num(props, 'inom', 0.02) }) },
-    { type: 'led', pins: [2, 1], props: (props) => ({ vf: num(props, 'v', 12) * 0.75, n: (num(props, 'v', 12) * 0.75) / 1.5, inom: num(props, 'inom', 0.02) }) },
+    { type: 'led', pins: [2, 1], props: (props) => ({ rs: 0, vf: num(props, 'v', 12) * 0.75, n: (num(props, 'v', 12) * 0.75) / 1.5, inom: num(props, 'inom', 0.02) }) },
   ], 1),
   bridge: (part: NetPart) => new Composite(part, [plain([0, 2]), plain([1, 2]), plain([3, 0]), plain([3, 1])]),
   darlington: (part: NetPart) => new Composite(part, [

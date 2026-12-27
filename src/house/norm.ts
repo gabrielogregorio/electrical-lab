@@ -118,6 +118,38 @@ export function outletLoad(use: RoomUse, order: number): number {
   return isWet(use) && order < 3 ? 600 : 100;
 }
 
+export type Curve = 'B' | 'C';
+/** Most current, in multiples of the rated one, that a breaker of each curve needs to trip at once (IEC 60898). */
+const INSTANT_TRIP: Record<Curve, number> = { B: 5, C: 10 };
+/** The voltage at the panel falls to 80% during the fault. */
+const SAGGED = 0.8;
+/** Copper at the mean temperature of a short circuit and at working temperature, Ω·mm²/m. */
+const SHORTED_COPPER = 0.027;
+const WARM_COPPER = 0.0225;
+
+export interface FaultCase {
+  /** Between the conductors that touch, and from phase to earth. */
+  volts: number;
+  toEarth: number;
+  section: Section;
+  breaker: number;
+  curve: Curve;
+  /** An RCD already takes care of the fault to earth. */
+  residual: boolean;
+}
+
+/**
+ * Longest circuit, one way in metres, where a fault at the far end still trips the breaker at once: L = 0.8·U·S / (ρ·(1 + m)·Ia).
+ * Conventional method of the Guia EM da NBR 5410, for short circuits (5.3.5) and for shock protection in TN (5.1.2.2.4).
+ */
+export function longestProtected({ volts, toEarth, section, breaker, curve, residual }: FaultCase): number {
+  const trip = INSTANT_TRIP[curve] * breaker;
+  const short = (SAGGED * volts * section) / (2 * SHORTED_COPPER * trip);
+  const earthed = (SAGGED * toEarth * section) / (WARM_COPPER * (1 + section / earthSection(section)) * trip);
+
+  return residual ? short : Math.min(short, earthed);
+}
+
 export interface Sizing {
   current: number;
   section: Section;

@@ -1,4 +1,5 @@
 import { tr } from '../i18n';
+import { cellVoltage, filamentRadiation, filamentWear } from './physics';
 import { bool, num, type Props } from './types';
 
 /** `v` and `i` hold the voltage of each pin and the current entering it. */
@@ -130,6 +131,10 @@ const thyristor: Rating = {
 };
 const small = (fallback: number): Rating => ({ limits: (props) => [watts(props, fallback)], tau: 1.5, hot: 125, failAt: 2.5, after: 'open' });
 
+const LAMP_MARGIN = 1.15;
+/** K */
+const TUNGSTEN_MELTS = 3695;
+
 /** Typical catalogue behaviour, meant for learning: a real part has its own datasheet. */
 export const RATINGS: Record<string, Rating> = {
   resistor: { ...small(0.25), hot: 155 },
@@ -160,20 +165,19 @@ export const RATINGS: Record<string, Rating> = {
     hot: 60,
     failAt: 4,
     after: 'open',
-    worn: (props, wear) => ({ ...props, v: num(props, 'v', 9) * (1 - 0.14 * wear) * (1 - wear ** 14), rs: num(props, 'rs', 0.05) * (1 + 6 * wear * wear) }),
+    worn: (props, wear) => ({ ...props, v: num(props, 'v', 9) * cellVoltage(wear), rs: num(props, 'rs', 0.05) * (1 + 6 * wear * wear) }),
   },
   lamp: {
     limits: (props) => [
-      { label: tr('Power'), unit: 'W', ideal: num(props, 'w', 5), max: num(props, 'w', 5) * 1.15, read: power, law: 'heat' },
+      { label: tr('Power'), unit: 'W', ideal: num(props, 'w', 5), max: num(props, 'w', 5) * LAMP_MARGIN, read: power, law: 'heat' },
       { label: tr('Voltage'), unit: 'V', ideal: num(props, 'v', 12), read: across(), law: 'info' },
     ],
     tau: 0.6,
     hot: 2500,
-    failAt: 1.8,
+    failAt: filamentRadiation(TUNGSTEN_MELTS) / LAMP_MARGIN,
     after: 'open',
     life: 1000,
-    // Filament life falls with about the 13th power of voltage, 6.5 of power.
-    pace: (x) => (1.15 * x) ** 6.5,
+    pace: (load) => filamentWear(LAMP_MARGIN * load),
   },
   buzzer: { limits: (props) => [{ label: tr('Voltage'), unit: 'V', ideal: 5, max: num(props, 'vmax', 12), read: across(), law: 'volts' }], tau: 1.5, hot: 85, failAt: 2, after: 'open' },
   motor: {

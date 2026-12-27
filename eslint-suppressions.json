@@ -153,7 +153,7 @@
   },
   "src/engine/analog.ts": {
     "local/no-magic-numbers": {
-      "count": 128
+      "count": 122
     },
     "max-lines": {
       "count": 1
@@ -209,7 +209,7 @@
   },
   "src/engine/ratings.ts": {
     "local/no-magic-numbers": {
-      "count": 28
+      "count": 23
     },
     "no-nested-ternary": {
       "count": 2
