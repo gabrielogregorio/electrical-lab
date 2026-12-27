@@ -1,3 +1,4 @@
+import { Armchair, BookOpenCheck, Box, BoxSelect, Building2, Cable, ChevronLeft, ChevronRight, CircleX, ClipboardList, Copy, CopyPlus, Download, Droplets, FilePlus2, FolderOpen, Hammer, Hand, House, Layers2, LayoutGrid, Lightbulb, MapPin, Maximize, MousePointer2, MousePointerClick, MouseRight, Move, MoveHorizontal, PencilRuler, Plug, Plus, Redo2, Rotate3d, RotateCw, Route, Ruler, Save, ShieldCheck, Sofa, Sparkles, Spline, SquareDashedMousePointer, Tag, Trash2, TriangleAlert, Undo2, Unplug, Zap, ZoomIn, type LucideIcon } from 'lucide-react';
 import { tr } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { duplicate, removeItems, reshapeWall, setPlace, splitWall } from '../house/edit';
@@ -32,8 +33,9 @@ const KEY = 'house';
 const store = new DocStore<HouseDoc>(restore(KEY, readHouse, sampleHouse), KEY);
 
 type View = 'plan' | 'walls' | '3d' | 'architecture' | 'board' | 'standards';
-const VIEWS: [View, string, string][] = [['plan', tr('Plan'), tr('Draw the house and place the points.')], ['walls', tr('Where to cut'), tr('Each wall from the front, with the measures of the grooves.')], ['3d', '3D', tr('The house standing, with conduits, wires and appliances.')], ['architecture', tr('Architecture'), tr('The whole house with roof, colours, furniture, sun and shadows.')], ['board', tr('Panel and materials'), tr('Loads, wire lengths, single-line diagram and shopping list.')], ['standards', tr('Sizing and standards'), tr('Choose cable, breaker and conduit, see the fill and which rules apply.')]];
-const LAYERS: [Layer, string][] = [['dims', tr('Dimensions')], ['points', tr('Points')], ['conduits', tr('Conduits')], ['wires', tr('Circuits on the line')], ['lengths', tr('Lengths')], ['cuts', tr('Where to cut')], ['items', tr('Appliances and furniture')]];
+const VIEWS: [View, LucideIcon, string, string][] = [['plan', PencilRuler, tr('Plan'), tr('Draw the house and place the points.')], ['walls', Hammer, tr('Where to cut'), tr('Each wall from the front, with the measures of the grooves.')], ['3d', Box, '3D', tr('The house standing, with conduits, wires and appliances.')], ['architecture', Sofa, tr('Architecture'), tr('The whole house with roof, colours, furniture, sun and shadows.')], ['board', ClipboardList, tr('Panel and materials'), tr('Loads, wire lengths, single-line diagram and shopping list.')], ['standards', BookOpenCheck, tr('Sizing and standards'), tr('Choose cable, breaker and conduit, see the fill and which rules apply.')]];
+const LAYERS: [Layer, LucideIcon, string][] = [['dims', Ruler, tr('Dimensions')], ['points', MapPin, tr('Points')], ['conduits', Route, tr('Conduits')], ['wires', Tag, tr('Circuits on the line')], ['lengths', MoveHorizontal, tr('Lengths')], ['cuts', Hammer, tr('Where to cut')], ['items', Armchair, tr('Appliances and furniture')]];
+const KIND_ICONS: Record<keyof typeof KIND_COLORS, LucideIcon> = { lighting: Lightbulb, outlets: Plug, wet: Droplets, dedicated: Zap };
 
 interface ToolItem {
   label: string;
@@ -321,23 +323,23 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
 
   return (
     <aside className="inspector" aria-label={tr('Properties')}>
-      <h2>{tr('House')}</h2>
+      <h2><House />{tr('House')}</h2>
       <TextField label={tr('Name')} value={doc.name} onChange={(name) => store.commit({ ...doc, name })} />
       <SelectField label={tr('Power supply')} value={doc.settings.supply} options={SUPPLIES} onChange={(v) => settings({ supply: v as HouseSettings['supply'] })} />
       <SelectField label={tr('Cable type')} tip={tr('Loose wires: one conductor of each colour. Sheathed cable: all inside a single jacket, one cable per circuit. Lighting always uses loose wires.')} value={doc.settings.cabling} options={[['single', tr('Loose wires, one per conductor')], ['multi', tr('One sheathed cable per circuit')]]} onChange={(v) => settings({ cabling: v as HouseSettings['cabling'] })} />
       <SelectField label={tr('Ground wire')} tip={tr('Rule of the house. Each point can still take or drop its own ground.')} value={doc.settings.earth} options={[['all', tr('At every point')], ['power', tr('Only at outlets and equipment')], ['none', tr('At none, except where I mark it')]]} onChange={(v) => settings({ earth: v as HouseSettings['earth'] })} />
       <SelectField label={tr('A new point comes')} tip={tr('Applies to the lamps, switches, outlets and equipment you place on the plan.')} value={doc.settings.newPoints} options={[['auto', tr('Already connected, automatically')], ['off', tr('Not connected, for me to choose')]]} onChange={(v) => settings({ newPoints: v as HouseSettings['newPoints'] })} />
       <SheetList doc={doc} active={sheet} onActive={onSheet} commit={(d) => store.commit(d)} />
-      <h3>{tr('Floors')}</h3>
+      <h3><Building2 />{tr('Floors')}</h3>
       {doc.floors.map((f, k) => (
         <div key={k} className="floor">
           <TextField label={k === 0 ? tr('Below') : tr('Level {0}', k)} value={f} onChange={(name) => store.commit({ ...doc, floors: doc.floors.map((q, n) => (n === k ? name.trim() || q : q)) })} />
-          {doc.floors.length > 1 && <button type="button" className="danger" data-tip={tr('Deletes the floor with everything on it. Undo brings it back.')} onClick={() => store.load(removeFloor(doc, k))}>{tr('Remove')}</button>}
+          {doc.floors.length > 1 && <button type="button" className="danger" data-tip={tr('Deletes the floor with everything on it. Undo brings it back.')} onClick={() => store.load(removeFloor(doc, k))}><Trash2 />{tr('Remove')}</button>}
         </div>
       ))}
       <div className="row">
-        <button type="button" data-tip={tr('Copies walls, doors, windows and names from the top floor.')} onClick={() => store.commit(addFloor(doc, true))}>{tr('New identical floor')}</button>
-        <button type="button" onClick={() => store.commit(addFloor(doc, false))}>{tr('New empty floor')}</button>
+        <button type="button" data-tip={tr('Copies walls, doors, windows and names from the top floor.')} onClick={() => store.commit(addFloor(doc, true))}><Copy />{tr('New identical floor')}</button>
+        <button type="button" onClick={() => store.commit(addFloor(doc, false))}><Plus />{tr('New empty floor')}</button>
       </div>
       {doc.floors.length > 1 && <ValueField label={tr('Slab thickness')} unit="cm" value={doc.settings.slab} min={5} max={60} onChange={(slab) => settings({ slab })} />}
       <ValueField label={tr('Ceiling height')} unit="cm" value={doc.settings.ceiling} min={210} max={600} onChange={(ceiling) => store.commit({ ...doc, settings: { ...doc.settings, ceiling }, devices: doc.devices.map((d) => (inGround(d) ? d : onCeiling(d) ? { ...d, height: ceiling } : { ...d, height: Math.min(d.height, ceiling - 10) })) })} />
@@ -355,7 +357,7 @@ function Inspector({ doc, project, openWall, sheet, onSheet }: { doc: HouseDoc; 
           {use.alerts.length === 0 ? <p className="ok">{tr('No outlet or breaker above the limit.')}</p> : <ul className="checks">{use.alerts.map((a) => <li key={a.text} className="aviso"><button type="button" onClick={() => store.select([a.target])}><strong>{tr('Use')}</strong> {a.text}</button></li>)}</ul>}
         </>
       )}
-      <h3>{tr('Check against NBR 5410')}</h3>
+      <h3><ShieldCheck />{tr('Check against NBR 5410')}</h3>
       {project.checks.length === 0 ? <p className="ok">{tr('Nothing pending.')}</p> : (
         <ul className="checks">
           {project.checks.map((c, k) => <li key={k} className={c.level}><button type="button" disabled={!c.target} onClick={() => c.target && store.select([c.target])}><strong>{c.level === 'error' ? tr('Error') : tr('Warning')}</strong> {c.text}{c.ref && <small> Item {c.ref}</small>}</button></li>)}
@@ -408,7 +410,7 @@ function planSvg(doc: HouseDoc): string {
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   svg.querySelectorAll(':scope > rect').forEach((q) => q.remove());
   const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-  style.textContent = 'svg{background:#fff}text{font-family:monospace;stroke:none}.dim{fill:#4d5c54;font-size:12.5px}.tag,.roomname{fill:#1c2a24}.roomname{font-family:sans-serif;font-weight:600}.handle{display:none}.tag,.dim,.roomname{paint-order:stroke;stroke:#fff;stroke-width:3px}';
+  style.textContent = 'svg{background:#fff}text{font-family:monospace;stroke:none}.dim{fill:#585858;font-size:12.5px}.tag,.roomname{fill:#161616}.roomname{font-family:sans-serif;font-weight:600}.handle{display:none}.tag,.dim,.roomname{paint-order:stroke;stroke:#fff;stroke-width:3px}';
   svg.prepend(style);
 
   return new XMLSerializer().serializeToString(svg);
@@ -628,44 +630,45 @@ export function HouseApp(): React.ReactNode {
       eraseSelection();
     }
   };
+  const file: KeyRow[] = [
+    { keys: 'Ctrl+Z', label: tr('Undo'), icon: Undo2, run: () => store.undo() },
+    { keys: 'Ctrl+Y', label: tr('Redo'), icon: Redo2, run: () => store.redo() },
+    { keys: 'Ctrl+S', label: tr('Save'), icon: Save, tip: tr('Downloads the house as a file (Ctrl+S). The browser also keeps the last state by itself.'), run: save },
+  ];
   const archRows: KeyRow[] = [
-    [tr('Click'), arch.kind === 'paint' ? tr('paints') : arch.kind === 'item' ? tr('places the furniture') : tr('selects the furniture')],
-    [tr('Drag from the menu'), tr('drops it in the house, already placed')],
-    [tr('Drag furniture'), tr('moves it and leans it on the wall')],
-    [tr('Drag an empty spot'), tr('turns the view')],
-    [tr('Right button'), tr('pans the view')],
-    [tr('Wheel'), tr('zooms in and out')],
-    ['V', tr('select'), () => setArch({ kind: 'select' })],
-    ['R', tr('turns the furniture'), turn],
-    ['Delete', tr('deletes the furniture'), eraseSelection],
-    ['Ctrl+Z', tr('undoes'), () => store.undo()],
-    ['Ctrl+Y', tr('redoes'), () => store.redo()],
-    ['Ctrl+S', tr('saves to a file'), save],
-    ['Esc', tr('drops the tool'), () => (arch.kind === 'select' ? store.select([]) : setArch({ kind: 'select' }))],
+    { keys: tr('Click'), label: arch.kind === 'paint' ? tr('Paints') : arch.kind === 'item' ? tr('Places the furniture') : tr('Selects the furniture'), icon: MousePointerClick },
+    { keys: tr('Drag from the menu'), label: tr('Places in the house'), icon: Hand },
+    { keys: tr('Drag furniture'), label: tr('Moves it along the wall'), icon: Move },
+    { keys: tr('Drag an empty spot'), label: tr('Turns the view'), icon: Rotate3d },
+    { keys: tr('Right button'), label: tr('Pans the view'), icon: MouseRight },
+    { keys: tr('Wheel'), label: 'Zoom', icon: ZoomIn },
+    { keys: 'V', label: tr('Select'), icon: MousePointer2, run: () => setArch({ kind: 'select' }) },
+    { keys: 'R', label: tr('Turn'), icon: RotateCw, tip: tr('Turns the selected furniture by 90 degrees.'), run: turn },
+    { keys: 'Delete', label: tr('Delete'), icon: Trash2, run: eraseSelection },
+    ...file,
+    { keys: 'Esc', label: tr('Cancel'), icon: CircleX, tip: tr('Drops the tool, or clears the selection.'), run: () => (arch.kind === 'select' ? store.select([]) : setArch({ kind: 'select' })) },
   ];
   const rows: KeyRow[] = [
-    [tr('Click'), tr('selects')],
-    [tr('Drag from the menu'), tr('drops it on the plan, already placed')],
-    [tr('Drag'), tr('moves a point, appliance, door, window or wall; on an empty spot, moves the view')],
-    [tr('Dot at the end of the wall'), tr('moves the corner')],
-    [tr('Shift + click on a lamp'), tr('connects or disconnects it from the selected switch')],
-    [tr('Shift + click on an outlet'), tr('plugs the selected appliance into it')],
-    [tr('Shift + click on another point'), tr('feeds the selected point from it')],
-    [tr('Shift + drag an empty spot'), tr('selects everything inside')],
-    [tr('Ctrl + click'), tr('adds to or removes from the selection')],
-    ['Ctrl+A', tr('selects the whole floor'), selectAll],
-    ['Ctrl+D', tr('duplicates'), duplicateSelection],
-    ['D', tr('highlights problems'), highlight],
-    [tr('Wheel'), 'zoom'],
-    ['R', tr('turns the appliance'), turn],
-    ['0', tr('fits everything'), () => setFit((n) => n + 1)],
-    ['W', tr('joins one point to another; again, separates them'), () => setTool({ kind: 'link' })],
-    ['X', tr('disconnects: click the line or the point'), () => setTool({ kind: 'unlink' })],
-    ['Delete', tr('deletes; on a conduit, cuts the run'), erase],
-    ['Ctrl+Z', tr('undoes'), () => store.undo()],
-    ['Ctrl+Y', tr('redoes'), () => store.redo()],
-    ['Ctrl+S', tr('saves to a file'), save],
-    ['Esc', tr('cancels'), () => (tool.kind === 'select' ? store.select([]) : setTool({ kind: 'select' }))],
+    { keys: tr('Click'), label: tr('Selects'), icon: MousePointerClick },
+    { keys: tr('Drag from the menu'), label: tr('Places on the plan'), icon: Hand },
+    { keys: tr('Drag'), label: tr('Moves the thing or the view'), icon: Move, tip: tr('Moves a point, appliance, door, window or wall. On an empty spot, moves the view.') },
+    { keys: tr('Drag the end of a wall'), label: tr('Moves the corner'), icon: Spline },
+    { keys: tr('Shift + click on a lamp'), label: tr('Joins it to the switch'), icon: Lightbulb, tip: tr('Connects the lamp to the selected switch, or disconnects it.') },
+    { keys: tr('Shift + click on an outlet'), label: tr('Plugs the appliance'), icon: Plug, tip: tr('Plugs the selected appliance into that outlet.') },
+    { keys: tr('Shift + click on another point'), label: tr('Takes power from it'), icon: Zap, tip: tr('The selected point is then fed from the clicked one.') },
+    { keys: tr('Shift + drag an empty spot'), label: tr('Selects an area'), icon: SquareDashedMousePointer },
+    { keys: tr('Ctrl + click'), label: tr('Adds to the selection'), icon: CopyPlus, tip: tr('Clicking what is already selected removes it.') },
+    { keys: tr('Wheel'), label: 'Zoom', icon: ZoomIn },
+    { keys: 'W', label: tr('Join'), icon: Cable, tip: tr('Joins one point to another. Doing it again separates them.'), run: () => setTool({ kind: 'link' }) },
+    { keys: 'X', label: tr('Disconnect'), icon: Unplug, tip: tr('Then click the line or the point.'), run: () => setTool({ kind: 'unlink' }) },
+    { keys: 'R', label: tr('Turn'), icon: RotateCw, tip: tr('Turns the selected appliance by 90 degrees.'), run: turn },
+    { keys: 'Ctrl+D', label: tr('Duplicate'), icon: Copy, run: duplicateSelection },
+    { keys: 'Delete', label: tr('Delete'), icon: Trash2, tip: tr('On a conduit, cuts the run.'), run: erase },
+    { keys: 'Ctrl+A', label: tr('Select all'), icon: BoxSelect, tip: tr('Everything on this floor.'), run: selectAll },
+    { keys: 'D', label: tr('Problems'), icon: TriangleAlert, tip: tr('Dims the rest and marks whatever has an error, a warning, is orphan or was spliced by hand (D).'), run: highlight },
+    { keys: '0', label: tr('Fit'), icon: Maximize, tip: tr('Shows the whole floor.'), run: () => setFit((n) => n + 1) },
+    ...file,
+    { keys: 'Esc', label: tr('Cancel'), icon: CircleX, tip: tr('Drops the tool, or clears the selection.'), run: () => (tool.kind === 'select' ? store.select([]) : setTool({ kind: 'select' })) },
   ];
 
   useEffect(() => {
@@ -697,17 +700,17 @@ export function HouseApp(): React.ReactNode {
         <h1>{tr('Electrical Lab')}</h1>
         <ModuleTabs current="house" />
         <div className="views" role="tablist" aria-label={tr('House views')}>
-          {VIEWS.map(([v, label, tip]) => <button key={v} type="button" role="tab" data-tip={tip} aria-selected={view === v} onClick={() => setView(v)}>{label}</button>)}
+          {VIEWS.map(([v, Mark, label, tip]) => <button key={v} type="button" role="tab" data-tip={tip} aria-selected={view === v} onClick={() => setView(v)}><Mark />{label}</button>)}
         </div>
         <div className="menu">
-          <button type="button" data-tip={tr('Starts an empty house. Undo brings the current one back.')} onClick={() => load(emptyHouse())}>{tr('New')}</button>
-          <button type="button" data-tip={tr('Opens a house saved as a .house.json file.')} onClick={() => void open()}>{tr('Open')}</button>
-          <button type="button" data-tip={tr('Downloads the house as a file (Ctrl+S). The browser also keeps the last state by itself.')} onClick={save}>{tr('Save')}</button>
-          <button type="button" data-tip={tr('Plan, 3D, spreadsheets and printing.')} onClick={() => setPanel('export')}>{tr('Export')}</button>
-          <button type="button" onClick={() => setPanel('examples')}>{tr('Examples')}</button>
+          <button type="button" data-tip={tr('Starts an empty house. Undo brings the current one back.')} onClick={() => load(emptyHouse())}><FilePlus2 />{tr('New')}</button>
+          <button type="button" data-tip={tr('Opens a house saved as a .house.json file.')} onClick={() => void open()}><FolderOpen />{tr('Open')}</button>
+          <button type="button" data-tip={tr('Downloads the house as a file (Ctrl+S). The browser also keeps the last state by itself.')} onClick={save}><Save />{tr('Save')}</button>
+          <button type="button" data-tip={tr('Plan, 3D, spreadsheets and printing.')} onClick={() => setPanel('export')}><Download />{tr('Export')}</button>
+          <button type="button" onClick={() => setPanel('examples')}><LayoutGrid />{tr('Examples')}</button>
           <span className="gap" />
-          <button type="button" disabled={!store.canUndo} onClick={() => store.undo()}>{tr('Undo')}</button>
-          <button type="button" disabled={!store.canRedo} onClick={() => store.redo()}>{tr('Redo')}</button>
+          <button type="button" aria-label={tr('Undo')} data-tip={tr('Undo (Ctrl+Z)')} disabled={!store.canUndo} onClick={() => store.undo()}><Undo2 /></button>
+          <button type="button" aria-label={tr('Redo')} data-tip={tr('Redo (Ctrl+Y)')} disabled={!store.canRedo} onClick={() => store.redo()}><Redo2 /></button>
         </div>
       </header>
       {notice && <p className="notice info" role="status">{notice} <button type="button" onClick={() => setNotice('')}>{tr('Got it')}</button></p>}
@@ -721,24 +724,34 @@ export function HouseApp(): React.ReactNode {
               <button type="button" data-tip={tr('Copies the walls of the top floor to a new one above it. There are more options on the house panel.')} onClick={() => {
                 store.commit(addFloor(doc, true));
                 goTo(doc.floors.length);
-              }}>{tr('+ Floor')}</button>
-              <button type="button" className="primary" data-tip={tr('Places the minimum of lights, switches, outlets and panel the standard asks for, without touching what is already there.')} onClick={suggest}>{tr('Suggest points')}</button>
+              }}><Building2 />{tr('+ Floor')}</button>
+              <button type="button" className="primary" data-tip={tr('Places the minimum of lights, switches, outlets and panel the standard asks for, without touching what is already there.')} onClick={suggest}><Sparkles />{tr('Suggest points')}</button>
               <button type="button" className="withicon" aria-pressed={tool.kind === 'link'} data-tip={tr('Drag from whoever has power to whoever will get it (W). Click here again to stop.')} onClick={() => setTool({ kind: tool.kind === 'link' ? 'select' : 'link' })}><Icon name="link" />{tr('Join')}</button>
               <button type="button" className="withicon" aria-pressed={tool.kind === 'unlink'} data-tip={tr('Click the line or the point you want to disconnect (X). Click here again to stop.')} onClick={() => setTool({ kind: tool.kind === 'unlink' ? 'select' : 'unlink' })}><Icon name="unlink" />{tr('Disconnect')}</button>
-              {LAYERS.map(([l, label]) => <CheckField key={l} label={label} value={layers.has(l)} onChange={(on) => setLayers(new Set(on ? [...layers, l] : [...layers].filter((q) => q !== l)))} />)}
-              <button type="button" onClick={() => setFit((n) => n + 1)}>{tr('Fit')}</button>
-              <button type="button" aria-pressed={marks !== null} data-tip={tr('Dims the rest and marks whatever has an error, a warning, is orphan or was spliced by hand (D).')} onClick={highlight}>{tr('Highlight problems (')}{new Set(problems.map((q) => q.target)).size})</button>
+              <span className="split" />
+              {LAYERS.map(([l, icon, label]) => <CheckField key={l} icon={icon} label={label} value={layers.has(l)} onChange={(on) => setLayers(new Set(on ? [...layers, l] : [...layers].filter((q) => q !== l)))} />)}
             </div>
             {marks && (
               <div className="run marks" aria-label={tr('Highlighted problems')}>
                 {(Object.keys(PROBLEMS) as ProblemKind[]).map((k) => <span key={k} className="mark" style={{ '--mark': PROBLEMS[k].color } as React.CSSProperties}><b aria-hidden="true">{PROBLEMS[k].sign}</b><CheckField label={`${PROBLEMS[k].label} (${problems.filter((q) => q.kind === k).length})`} tip={PROBLEMS[k].tip} value={marks.has(k)} onChange={(on) => setMarks(new Set(on ? [...marks, k] : [...marks].filter((q) => q !== k)))} /></span>)}
-                <button type="button" disabled={!marked?.length} onClick={() => nextProblem(-1)}>{tr('Previous')}</button>
-                <button type="button" disabled={!marked?.length} onClick={() => nextProblem(1)}>{tr('Next')}</button>
+                <button type="button" disabled={!marked?.length} onClick={() => nextProblem(-1)}><ChevronLeft />{tr('Previous')}</button>
+                <button type="button" disabled={!marked?.length} onClick={() => nextProblem(1)}><ChevronRight />{tr('Next')}</button>
                 <output>{marked?.length === 0 ? tr('Nothing to highlight.') : marked?.filter((q) => q.target === first).map((q) => q.text.replace(/\.?$/, '.')).join(' ') || tr('Click Next to go one by one.')}</output>
               </div>
             )}
             <Plan onCut={cutConduit} problems={marked} focus={focus} store={plan} floor={floor} under={under} project={project} preview={preview && slice} setPreview={setPreview} tool={tool} setTool={setTool} layers={layers} fit={fit} />
-            <p className="legend">{(Object.keys(KIND_COLORS) as (keyof typeof KIND_COLORS)[]).map((k) => <span key={k}><i style={{ background: KIND_COLORS[k] }} />{KIND_NAMES[k]}</span>)}<span><i style={{ background: '#3a4a42' }} />{tr('More than one use')}</span><span><i className="dash" />{tr('Through the wall')}</span><span><i className="dash dots" />{tr('Through the floor')}</span></p>
+            <div className="legend">
+              {(Object.keys(KIND_COLORS) as (keyof typeof KIND_COLORS)[]).map((k) => {
+                const Mark = KIND_ICONS[k];
+
+                return <span key={k}><b style={{ background: KIND_COLORS[k] }}><Mark /></b>{KIND_NAMES[k]}</span>;
+              })}
+              <span><b style={{ background: '#5e5e5e' }}><Layers2 /></b>{tr('More than one use')}</span>
+              <span><i className="dash" />{tr('Through the wall')}</span>
+              <span><i className="dash dots" />{tr('Through the floor')}</span>
+              <button type="button" aria-pressed={marks !== null} data-tip={tr('Dims the rest and marks whatever has an error, a warning, is orphan or was spliced by hand (D).')} onClick={highlight}><TriangleAlert />{tr('Highlight problems (')}{new Set(problems.map((q) => q.target)).size})</button>
+              <button type="button" data-tip={tr('Shows the whole floor.')} onClick={() => setFit((n) => n + 1)}><Maximize />{tr('Fit')}</button>
+            </div>
           </>
         )}
         {view === 'walls' && <Elevation doc={doc} project={project} wall={busiest.current} side={face.side} onWall={openWall} onSide={(side) => setFace({ wall: busiest.current, side })} />}

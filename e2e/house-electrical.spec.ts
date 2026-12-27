@@ -127,6 +127,6 @@ test('two points that are not joined cannot be separated, and nothing changes', 
   await page.keyboard.press('x');
   await drag(page, await spot(page, lamps[0]), await spot(page, outlet));
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Desfazer' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Desfazer', exact: true })).toBeEnabled();
   expect((await savedHouse(page)).devices).toEqual(before.devices);
 });

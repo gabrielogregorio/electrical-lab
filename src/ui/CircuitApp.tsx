@@ -1,3 +1,4 @@
+import { Box, BoxSelect, ChartLine, ChartSpline, CircleX, CircuitBoard, ClipboardPaste, Copy, CopyPlus, Download, FilePlus2, FlipHorizontal2, FolderOpen, Gauge, LayoutGrid, MapPin, Maximize, MousePointer2, MousePointerClick, MouseRight, Move, Pause, Play, Redo2, Rotate3d, RotateCcw, RotateCw, Save, Scissors, Spline, SquareDashedMousePointer, StepForward, Table2, Trash2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import { csv } from '../csv';
 import { localMark, tr } from '../i18n';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -59,7 +60,7 @@ function PartIcon({ def }: { def: PartDef }): React.ReactNode {
     c.width = 44 * ratio;
     c.height = 30 * ratio;
     g.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * (22 - ((x0 + x1) / 2) * scale), ratio * (15 - ((y0 + y1) / 2) * scale));
-    drawPart(g, { id: '', type: def.type, x: 0, y: 0, rot: 0, flip: false, props }, { stroke: '#c9d6cf', body: '#26312c', text: '#dfe8e3', soft: '#8fa39a' }, null, { scale: 6, labels: false });
+    drawPart(g, { id: '', type: def.type, x: 0, y: 0, rot: 0, flip: false, props }, { stroke: '#d3d3d3', body: '#1f1f1f', text: '#e6e6e6', soft: '#9e9e9e' }, null, { scale: 6, labels: false });
   }, [def]);
 
   return <canvas ref={ref} width={88} height={60} aria-hidden="true" />;
@@ -463,30 +464,34 @@ export function CircuitApp(): React.ReactNode {
   };
   const onBoard = mode === '3d' && doc.board.on;
   const rows: KeyRow[] = [
-    ...(mode === '3d' ? ([
-      ...(onBoard ? [[tr('Drag a part'), tr('moves it on the board')], [tr('Click a joint'), tr('shows the pins of the part')], ['R', tr('turns the part on the board'), () => three.current?.turn()]] : []),
-      [tr('Click'), tr('selects; on a switch, turns it on and off')],
-      [tr('Drag an empty spot'), tr('turns the view')],
-      [tr('Right button'), tr('pans the view')],
-      [tr('Wheel'), tr('zooms in and out')],
-      ['Delete', tr('deletes the part'), () => get()?.erase()],
-    ] as KeyRow[]) : ([
-    [tr('Click'), tr('selects; on a switch or logic input, turns it on and off')],
-    [tr('Drag a part'), tr('moves it, wires included')],
-    [tr('Drag from a terminal'), tr('pulls a wire')],
-    [tr('Drag an empty spot'), tr('selects by area')],
-    [tr('Shift + click'), tr('adds to the selection')],
-    [tr('Right or middle button'), tr('drags the view')],
-    [tr('Wheel'), 'zoom'],
-    ['Ctrl+X', tr('cuts it out'), () => get()?.cut()],
-    ['Ctrl+A', tr('selects everything'), () => get()?.selectAll()],
-    ] as KeyRow[])),
-    ['Ctrl+Z', tr('undoes'), () => store.undo()],
-    ['Ctrl+Y', tr('redoes'), () => store.redo()],
-    [tr('Space'), tr('runs or pauses'), () => sim.setRunning(!running)],
-    ['.', tr('advances one step'), () => sim.step()],
-    ['Ctrl+S', tr('saves to a file'), save],
-    ['Esc', tr('cancels'), () => get()?.cancel()],
+    ...(mode === '3d' ? [
+      ...(onBoard ? [
+        { keys: tr('Drag a part'), label: tr('Moves it on the board'), icon: Move },
+        { keys: tr('Click a joint'), label: tr('Shows the pins of the part'), icon: MapPin },
+        { keys: 'R', label: tr('Turn'), icon: RotateCw, tip: tr('Turns the part on the board.'), run: () => three.current?.turn() },
+      ] : []),
+      { keys: tr('Click'), label: tr('Selects, or works a switch'), icon: MousePointerClick },
+      { keys: tr('Drag an empty spot'), label: tr('Turns the view'), icon: Rotate3d },
+      { keys: tr('Right button'), label: tr('Pans the view'), icon: MouseRight },
+      { keys: tr('Wheel'), label: 'Zoom', icon: ZoomIn },
+      { keys: 'Delete', label: tr('Delete'), icon: Trash2, run: () => get()?.erase() },
+    ] : [
+      { keys: tr('Click'), label: tr('Selects, or works a switch'), icon: MousePointerClick, tip: tr('On a switch or a logic input, turns it on and off.') },
+      { keys: tr('Drag a part'), label: tr('Moves it, wires included'), icon: Move },
+      { keys: tr('Drag from a terminal'), label: tr('Pulls a wire'), icon: Spline },
+      { keys: tr('Drag an empty spot'), label: tr('Selects an area'), icon: SquareDashedMousePointer },
+      { keys: tr('Shift + click'), label: tr('Adds to the selection'), icon: CopyPlus },
+      { keys: tr('Right or middle button'), label: tr('Pans the view'), icon: MouseRight },
+      { keys: tr('Wheel'), label: 'Zoom', icon: ZoomIn },
+      { keys: 'Ctrl+X', label: tr('Cut out'), icon: Scissors, tip: tr('Removes the selection and keeps a copy to paste.'), run: () => get()?.cut() },
+      { keys: 'Ctrl+A', label: tr('Select all'), icon: BoxSelect, run: () => get()?.selectAll() },
+    ]),
+    { keys: 'Ctrl+Z', label: tr('Undo'), icon: Undo2, run: () => store.undo() },
+    { keys: 'Ctrl+Y', label: tr('Redo'), icon: Redo2, run: () => store.redo() },
+    { keys: tr('Space'), label: running ? tr('Pause') : tr('Run'), icon: running ? Pause : Play, run: () => sim.setRunning(!running) },
+    { keys: '.', label: tr('One step'), icon: StepForward, tip: tr('Advances one calculation at a time (period key). It must be paused.'), run: () => sim.step() },
+    { keys: 'Ctrl+S', label: tr('Save'), icon: Save, run: save },
+    { keys: 'Esc', label: tr('Cancel'), icon: CircleX, run: () => get()?.cancel() },
   ];
   const name = slug(doc.name);
   const exports: ExportRow[] = [
@@ -512,18 +517,18 @@ export function CircuitApp(): React.ReactNode {
         <h1>{tr('Electrical Lab')}</h1>
         <ModuleTabs current="circuits" />
         <div className="menu">
-          <button type="button" data-tip={tr('Starts an empty circuit. Undo brings the current one back.')} onClick={() => load(emptyCircuit())}>{tr('New')}</button>
-          <button type="button" data-tip={tr('Opens a circuit saved as a .circuit.json file.')} onClick={() => void open()}>{tr('Open')}</button>
-          <button type="button" data-tip={tr('Downloads the circuit as a file (Ctrl+S). The browser also keeps the last state by itself.')} onClick={save}>{tr('Save')}</button>
-          <button type="button" data-tip={tr('Image, 3D, part list, oscilloscope data and SPICE.')} onClick={() => setPanel('export')}>{tr('Export')}</button>
-          <button type="button" data-tip={tr('Circuits ready to run and change.')} onClick={() => setPanel('examples')}>{tr('Examples')}</button>
+          <button type="button" data-tip={tr('Starts an empty circuit. Undo brings the current one back.')} onClick={() => load(emptyCircuit())}><FilePlus2 />{tr('New')}</button>
+          <button type="button" data-tip={tr('Opens a circuit saved as a .circuit.json file.')} onClick={() => void open()}><FolderOpen />{tr('Open')}</button>
+          <button type="button" data-tip={tr('Downloads the circuit as a file (Ctrl+S). The browser also keeps the last state by itself.')} onClick={save}><Save />{tr('Save')}</button>
+          <button type="button" data-tip={tr('Image, 3D, part list, oscilloscope data and SPICE.')} onClick={() => setPanel('export')}><Download />{tr('Export')}</button>
+          <button type="button" data-tip={tr('Circuits ready to run and change.')} onClick={() => setPanel('examples')}><LayoutGrid />{tr('Examples')}</button>
           <span className="gap" />
-          <button type="button" disabled={!store.canUndo} data-tip={tr('Undo (Ctrl+Z)')} onClick={() => store.undo()}>{tr('Undo')}</button>
-          <button type="button" disabled={!store.canRedo} data-tip={tr('Redo (Ctrl+Y)')} onClick={() => store.redo()}>{tr('Redo')}</button>
+          <button type="button" aria-label={tr('Undo')} disabled={!store.canUndo} data-tip={tr('Undo (Ctrl+Z)')} onClick={() => store.undo()}><Undo2 /></button>
+          <button type="button" aria-label={tr('Redo')} disabled={!store.canRedo} data-tip={tr('Redo (Ctrl+Y)')} onClick={() => store.redo()}><Redo2 /></button>
           <span className="gap" />
-          <button type="button" data-tip={tr('Frequency response: how much the circuit amplifies or cuts at each frequency, and how much it lags. Good for filters and amplifiers.')} onClick={() => setPanel('bode')}>Bode</button>
-          <button type="button" data-tip={tr('Sweeps a source little by little and plots what happens to a voltage. Shows the curve of a diode or a transistor.')} onClick={() => setPanel('sweep')}>{tr('DC sweep')}</button>
-          <button type="button" data-tip={tr('Tests every combination of 0 and 1 on the logic inputs and lists the outputs.')} onClick={() => setPanel('truth')}>{tr('Truth table')}</button>
+          <button type="button" data-tip={tr('Frequency response: how much the circuit amplifies or cuts at each frequency, and how much it lags. Good for filters and amplifiers.')} onClick={() => setPanel('bode')}><ChartLine />Bode</button>
+          <button type="button" data-tip={tr('Sweeps a source little by little and plots what happens to a voltage. Shows the curve of a diode or a transistor.')} onClick={() => setPanel('sweep')}><ChartSpline />{tr('DC sweep')}</button>
+          <button type="button" data-tip={tr('Tests every combination of 0 and 1 on the logic inputs and lists the outputs.')} onClick={() => setPanel('truth')}><Table2 />{tr('Truth table')}</button>
         </div>
       </header>
       {notice && <p className="notice" role="alert">{notice} <button type="button" onClick={() => setNotice('')}>{tr('Got it')}</button></p>}
@@ -531,14 +536,14 @@ export function CircuitApp(): React.ReactNode {
       <main>
         <div className="run">
           <div className="switch" role="tablist" aria-label={tr('Circuit view')}>
-            <button type="button" role="tab" aria-selected={mode === 'schematic'} onClick={() => setMode('schematic')}>{tr('Schematic')}</button>
-            <button type="button" role="tab" aria-selected={mode === '3d'} data-tip={tr('The same parts in three dimensions, working.')} onClick={() => setMode('3d')}>3D</button>
+            <button type="button" role="tab" aria-selected={mode === 'schematic'} onClick={() => setMode('schematic')}><CircuitBoard />{tr('Schematic')}</button>
+            <button type="button" role="tab" aria-selected={mode === '3d'} data-tip={tr('The same parts in three dimensions, working.')} onClick={() => setMode('3d')}><Box />3D</button>
           </div>
-          <button type="button" className="primary" data-tip={tr('Runs or pauses the simulation (Space).')} onClick={() => sim.setRunning(!running)}>{running ? tr('Pause') : tr('Run')}</button>
-          <button type="button" disabled={running} data-tip={tr('Advances one calculation at a time (period key). It must be paused.')} onClick={() => sim.step()}>{tr('Step')}</button>
-          <button type="button" data-tip={tr('Back to time zero, with new parts and capacitors at their initial value.')} onClick={() => sim.sync(doc, true)}>{tr('Restart')}</button>
+          <button type="button" className="primary" data-tip={tr('Runs or pauses the simulation (Space).')} onClick={() => sim.setRunning(!running)}>{running ? <Pause /> : <Play />}{running ? tr('Pause') : tr('Run')}</button>
+          <button type="button" disabled={running} data-tip={tr('Advances one calculation at a time (period key). It must be paused.')} onClick={() => sim.step()}><StepForward />{tr('Step')}</button>
+          <button type="button" data-tip={tr('Back to time zero, with new parts and capacitors at their initial value.')} onClick={() => sim.sync(doc, true)}><RotateCcw />{tr('Restart')}</button>
           <label data-tip={tr('Circuit time that passes in each second of the clock. A 555 asks for slow motion; a large capacitor asks for speed.')}>
-            {tr('Speed')}
+            <Gauge />{tr('Speed')}
             <input type="range" min={-7} max={4} step={0.1} value={Math.log10(doc.speed)} onChange={(e) => store.commit({ ...doc, speed: Number((10 ** Number(e.target.value)).toPrecision(2)) }, true)} />
             <output>{formatValue(doc.speed, 's/s', 2)}</output>
           </label>
@@ -546,20 +551,20 @@ export function CircuitApp(): React.ReactNode {
         </div>
         {mode === 'schematic' && (
           <div className="run tools" role="toolbar" aria-label={tr('Editing')}>
-            <button type="button" aria-pressed={tool.kind === 'select'} data-tip={tr('Click selects, dragging moves. Pull from a terminal to make a wire.')} onClick={() => get()?.setTool({ kind: 'select' })}>{tr('Select ')}<kbd aria-hidden="true">V</kbd></button>
-            <button type="button" aria-pressed={tool.kind === 'wire'} data-tip={tr('Click where the wire starts and where it ends.')} onClick={() => get()?.setTool({ kind: 'wire' })}>{tr('Wire ')}<kbd aria-hidden="true">W</kbd></button>
-            <button type="button" aria-pressed={tool.kind === 'cut'} data-tip={tr('Click a segment to delete only that one, or drag across several wires. The parts stay.')} onClick={() => get()?.setTool({ kind: 'cut' })}>{tr('Cut wire ')}<kbd aria-hidden="true">K</kbd></button>
+            <button type="button" aria-pressed={tool.kind === 'select'} data-tip={tr('Click selects, dragging moves. Pull from a terminal to make a wire.')} onClick={() => get()?.setTool({ kind: 'select' })}><MousePointer2 />{tr('Select ')}<kbd aria-hidden="true">V</kbd></button>
+            <button type="button" aria-pressed={tool.kind === 'wire'} data-tip={tr('Click where the wire starts and where it ends.')} onClick={() => get()?.setTool({ kind: 'wire' })}><Spline />{tr('Wire ')}<kbd aria-hidden="true">W</kbd></button>
+            <button type="button" aria-pressed={tool.kind === 'cut'} data-tip={tr('Click a segment to delete only that one, or drag across several wires. The parts stay.')} onClick={() => get()?.setTool({ kind: 'cut' })}><Scissors />{tr('Cut wire ')}<kbd aria-hidden="true">K</kbd></button>
             <span className="gap" />
-            <button type="button" disabled={!canTurn} data-tip={tr('Turns the selection, or the part you are placing, by 90 degrees.')} onClick={() => get()?.rotate()}>{tr('Turn ')}<kbd aria-hidden="true">R</kbd></button>
-            <button type="button" disabled={!canTurn} data-tip={tr('Mirrors the selection.')} onClick={() => get()?.flip()}>{tr('Mirror ')}<kbd aria-hidden="true">F</kbd></button>
-            <button type="button" disabled={!chosen} data-tip={tr('Makes a copy beside it.')} onClick={() => get()?.duplicate()}>{tr('Duplicate ')}<kbd aria-hidden="true">Ctrl+D</kbd></button>
-            <button type="button" disabled={!chosen} onClick={() => get()?.copy()}>{tr('Copy ')}<kbd aria-hidden="true">Ctrl+C</kbd></button>
-            <button type="button" onClick={() => get()?.paste()}>{tr('Paste ')}<kbd aria-hidden="true">Ctrl+V</kbd></button>
-            <button type="button" className="danger" disabled={!chosen} onClick={() => get()?.erase()}>{tr('Delete ')}<kbd aria-hidden="true">Del</kbd></button>
+            <button type="button" disabled={!canTurn} data-tip={tr('Turns the selection, or the part you are placing, by 90 degrees.')} onClick={() => get()?.rotate()}><RotateCw />{tr('Turn ')}<kbd aria-hidden="true">R</kbd></button>
+            <button type="button" disabled={!canTurn} data-tip={tr('Mirrors the selection.')} onClick={() => get()?.flip()}><FlipHorizontal2 />{tr('Mirror ')}<kbd aria-hidden="true">F</kbd></button>
+            <button type="button" disabled={!chosen} data-tip={tr('Makes a copy beside it.')} onClick={() => get()?.duplicate()}><CopyPlus />{tr('Duplicate ')}<kbd aria-hidden="true">Ctrl+D</kbd></button>
+            <button type="button" disabled={!chosen} onClick={() => get()?.copy()}><Copy />{tr('Copy ')}<kbd aria-hidden="true">Ctrl+C</kbd></button>
+            <button type="button" onClick={() => get()?.paste()}><ClipboardPaste />{tr('Paste ')}<kbd aria-hidden="true">Ctrl+V</kbd></button>
+            <button type="button" className="danger" disabled={!chosen} onClick={() => get()?.erase()}><Trash2 />{tr('Delete ')}<kbd aria-hidden="true">Del</kbd></button>
             <span className="gap" />
-            <button type="button" onClick={() => get()?.zoom(0.8)} aria-label={tr('Zoom out')} data-tip={tr('Zoom out')}>−</button>
-            <button type="button" onClick={() => get()?.zoom(1.25)} aria-label={tr('Zoom in')} data-tip={tr('Zoom in')}>+</button>
-            <button type="button" data-tip={tr('Shows the whole circuit.')} onClick={() => get()?.fit()}>{tr('Fit ')}<kbd aria-hidden="true">0</kbd></button>
+            <button type="button" onClick={() => get()?.zoom(0.8)} aria-label={tr('Zoom out')} data-tip={tr('Zoom out')}><ZoomOut /></button>
+            <button type="button" onClick={() => get()?.zoom(1.25)} aria-label={tr('Zoom in')} data-tip={tr('Zoom in')}><ZoomIn /></button>
+            <button type="button" data-tip={tr('Shows the whole circuit.')} onClick={() => get()?.fit()}><Maximize />{tr('Fit ')}<kbd aria-hidden="true">0</kbd></button>
           </div>
         )}
         <Burnt sim={sim} show={(id) => store.select([id])} />

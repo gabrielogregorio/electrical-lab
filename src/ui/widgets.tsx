@@ -1,3 +1,4 @@
+import { Box, ChevronDown, ChevronUp, FileCode, FileImage, FileJson, FileSpreadsheet, Printer, X, type LucideIcon } from 'lucide-react';
 import { tr } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { formatValue, parseValue } from '../circuit/units';
@@ -65,10 +66,12 @@ export function SelectField({ label, value, options, onChange, tip }: { tip?: st
   );
 }
 
-export function CheckField({ label, value, onChange, tip }: { tip?: string; label: string; value: boolean; onChange: (v: boolean) => void }): React.ReactNode {
+/** With an icon it looks like a button that stays pressed. It is still a checkbox. */
+export function CheckField({ label, value, onChange, tip, icon: Mark }: { tip?: string; label: string; value: boolean; onChange: (v: boolean) => void; icon?: LucideIcon }): React.ReactNode {
   return (
-    <label className="check" data-tip={tip}>
+    <label className={Mark ? 'check chip' : 'check'} data-tip={tip}>
       <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
+      {Mark && <Mark />}
       <span>{label}</span>
     </label>
   );
@@ -96,7 +99,7 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
       <div className="sheet">
         <header>
           <h2>{title}</h2>
-          <button type="button" onClick={() => ref.current?.close()}>{tr('Close')}</button>
+          <button type="button" onClick={() => ref.current?.close()}><X />{tr('Close')}</button>
         </header>
         {children}
       </div>
@@ -104,15 +107,33 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
   );
 }
 
-/** With `run`, the row is also a button. */
-export type KeyRow = [keys: string, action: string, run?: () => void];
+export interface KeyRow {
+  keys: string;
+  label: string;
+  icon: LucideIcon;
+  /** The whole explanation, when the label is a short form of it. */
+  tip?: string;
+  /** With it, the row is a button. Without it, a mouse gesture. */
+  run?: () => void;
+}
 
-/** Always-visible list of every control. */
+/** Every control of the screen: mouse gestures on one band, actions that can also be clicked on the other. */
 export function KeyBar({ rows, open, onToggle }: { rows: KeyRow[]; open: boolean; onToggle: () => void }): React.ReactNode {
+  const Chevron = open ? ChevronDown : ChevronUp;
+
   return (
-    <footer className="keys">
-      <button type="button" onClick={onToggle} aria-expanded={open}>{open ? tr('Hide controls') : tr('Show controls')} <kbd>H</kbd></button>
-      {open && <ul>{rows.map(([k, a, run]) => <li key={k}>{run ? <button type="button" onClick={run}><kbd>{k}</kbd> {a}</button> : <><kbd>{k}</kbd> {a}</>}</li>)}</ul>}
+    <footer className={open ? 'keys' : 'keys closed'}>
+      {open && (
+        <>
+          <ul className="gestures" aria-label={tr('Mouse')}>
+            {rows.filter((r) => !r.run).map(({ keys, label, icon: Mark, tip }) => <li key={keys} data-tip={tip}><Mark /><span>{label}<small>{keys}</small></span></li>)}
+          </ul>
+          <ul className="actions" aria-label={tr('Shortcuts')}>
+            {rows.filter((r) => r.run).map(({ keys, label, icon: Mark, tip, run }) => <li key={keys}><button type="button" data-tip={tip} onClick={run}><Mark />{label} <kbd>{keys}</kbd></button></li>)}
+          </ul>
+        </>
+      )}
+      <button type="button" className="toggle" onClick={onToggle} aria-expanded={open}><Chevron />{open ? tr('Hide controls') : tr('Show controls')} <kbd>H</kbd></button>
     </footer>
   );
 }
@@ -121,6 +142,14 @@ export interface ExportRow {
   label: string;
   text: string;
   run: () => void | Promise<void>;
+}
+
+const FILES: [RegExp, LucideIcon][] = [[/CSV/, FileSpreadsheet], [/PNG|SVG/, FileImage], [/GLB/, Box], [/JSON/, FileJson], [/PDF/, Printer]];
+
+function FileIcon({ label }: { label: string }): React.ReactNode {
+  const Mark = FILES.find(([kind]) => kind.test(label))?.[1] ?? FileCode;
+
+  return <Mark />;
 }
 
 /** Every file the module can write, with what each one is for. */
@@ -141,7 +170,7 @@ export function ExportDialog({ rows, onClose }: { rows: ExportRow[]; onClose: ()
               } catch (e) {
                 setState(`${r.label}: ${(e as Error).message}`);
               }
-            })()}>{r.label}</button>
+            })()}><FileIcon label={r.label} />{r.label}</button>
             <span>{r.text}</span>
           </li>
         ))}

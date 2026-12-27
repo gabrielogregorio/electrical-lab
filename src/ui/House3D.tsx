@@ -379,7 +379,7 @@ export function House3D({ doc, project, picked, select, ref }: { doc: HouseDoc; 
     let s: Stage;
 
     try {
-      s = createStage(holder.current!, { background: '#c9d3cf', center: [cx, cz], span });
+      s = createStage(holder.current!, { background: '#d1d1d1', center: [cx, cz], span });
     } catch {
       setError(tr('This browser has no WebGL. The plan and the cuts still work.'));
 

@@ -52,21 +52,21 @@ export function Elevation({ doc: house, project, wall: id, side, onWall, onSide 
       {wall.structural && <p className="notice">{tr('Structural wall: don\'t cut it. Use surface trunking or move the points.')}</p>}
       <svg viewBox={`-60 -40 ${len + 110} ${H + 110}`} role="img" aria-label={tr('Elevation of wall {0}', wall.id)}>
         <defs><pattern id="ehatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#f6d9cd" /><path d="M0 0V5" stroke="#b4402a" strokeWidth="2" /></pattern></defs>
-        <rect x="0" y="0" width={len} height={H} fill="#8d9a92" stroke="#33413a" strokeWidth="2" />
-        {bays.map((b) => <g key={b.left}><rect x={b.left} y="0" width={b.width} height={H} fill="#f7f8f4" stroke="#33413a" strokeWidth="1" /><path d={`M${b.left} -14H${b.right}M${b.left} -19V-9M${b.right} -19V-9`} stroke="#5d6b63" /><text x={b.left + b.width / 2} y="-20" textAnchor="middle" className="dim">{b.name} {Math.round(b.width)}</text></g>)}
+        <rect x="0" y="0" width={len} height={H} fill="#979797" stroke="#3e3e3e" strokeWidth="2" />
+        {bays.map((b) => <g key={b.left}><rect x={b.left} y="0" width={b.width} height={H} fill="#f7f7f7" stroke="#3e3e3e" strokeWidth="1" /><path d={`M${b.left} -14H${b.right}M${b.left} -19V-9M${b.right} -19V-9`} stroke="#676767" /><text x={b.left + b.width / 2} y="-20" textAnchor="middle" className="dim">{b.name} {Math.round(b.width)}</text></g>)}
         {openings.map((o) => {
           const [x, w] = xs(o.at - o.width / 2, o.at + o.width / 2);
 
-          return <g key={o.id}><rect x={x} y={H - o.sill - o.height} width={w} height={o.height} fill="#dde3da" stroke="#33413a" strokeWidth="1.5" /><text x={x + w / 2} y={H - o.sill - o.height * 0.25} textAnchor="middle" className="dim">{o.kind === 'window' ? tr('window') : o.kind === 'door' ? tr('door') : tr('gap')}</text></g>;
+          return <g key={o.id}><rect x={x} y={H - o.sill - o.height} width={w} height={o.height} fill="#e1e1e1" stroke="#3e3e3e" strokeWidth="1.5" /><text x={x + w / 2} y={H - o.sill - o.height * 0.25} textAnchor="middle" className="dim">{o.kind === 'window' ? tr('window') : o.kind === 'door' ? tr('door') : tr('gap')}</text></g>;
         })}
         {cuts.map((c, k) => {
           const [x, w] = xs(c.from, c.to);
 
           return <rect key={k} x={x} y={H - c.high} width={w} height={c.high - c.low} fill="url(#ehatch)" stroke="#b4402a" strokeWidth="1" />;
         })}
-        {devices.map((d) => <g key={d.id}><rect x={X(d.at) - 4} y={H - d.height - 6} width="8" height="12" fill="#fff" stroke="#1c2a24" strokeWidth="1.2" /><text x={X(d.at) + 9} y={H - d.height + 4} className="tag" fontSize="10.5">{d.name || d.id} h {d.height}</text></g>)}
-        {marks.map((m, k) => <g key={m}><path d={`M${m} ${H}V${H + 14 + (k % 3) * 13}`} stroke="#8a988f" strokeWidth=".8" /><text x={m} y={H + 24 + (k % 3) * 13} textAnchor="middle" fontSize="10.5" className="tag">{Math.round(m - (bayAt(m)?.left ?? 0))}</text></g>)}
-        <path d={`M-22 0V${H}M-27 0H-17M-27 ${H}H-17`} stroke="#5d6b63" />
+        {devices.map((d) => <g key={d.id}><rect x={X(d.at) - 4} y={H - d.height - 6} width="8" height="12" fill="#fff" stroke="#161616" strokeWidth="1.2" /><text x={X(d.at) + 9} y={H - d.height + 4} className="tag" fontSize="10.5">{d.name || d.id} h {d.height}</text></g>)}
+        {marks.map((m, k) => <g key={m}><path d={`M${m} ${H}V${H + 14 + (k % 3) * 13}`} stroke="#949494" strokeWidth=".8" /><text x={m} y={H + 24 + (k % 3) * 13} textAnchor="middle" fontSize="10.5" className="tag">{Math.round(m - (bayAt(m)?.left ?? 0))}</text></g>)}
+        <path d={`M-22 0V${H}M-27 0H-17M-27 ${H}H-17`} stroke="#676767" />
         <text transform={`translate(-29 ${H / 2}) rotate(-90)`} textAnchor="middle" className="dim">{tr('ceiling height ')}{H}</text>
       </svg>
       {cuts.length === 0 ? <p className="empty">{tr('Nothing to cut on this side of the wall.')}</p> : (

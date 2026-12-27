@@ -90,7 +90,7 @@ export class BoardScene {
   onJoint: (part: string, pin: number) => void = () => undefined;
 
   constructor(el: HTMLElement, private readonly store: DocStore<CircuitDoc>, private readonly sim: SimClient, private readonly board: BoardClient, private readonly view: () => CircuitView | null) {
-    this.stage = createStage(el, { background: '#c3cac6', center: [0, 0], span: 60, sky: 0.7, reflections: 0.5 });
+    this.stage = createStage(el, { background: '#c8c8c8', center: [0, 0], span: 60, sky: 0.7, reflections: 0.5 });
     const { scene, sun, camera, controls } = this.stage;
     sun.intensity = 1.7;
     sun.shadow.radius = 4;

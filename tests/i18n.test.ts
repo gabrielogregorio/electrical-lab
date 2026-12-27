@@ -31,7 +31,7 @@ describe('translations', () => {
   const used = texts();
 
   it('covers every text of the screens, and nothing is left over', () => {
-    const same = ['vertical', 'horizontal', 'Item', 'Use DN {0}.'];
+    const same = ['vertical', 'horizontal', 'Item', 'Use DN {0}.', 'Mouse'];
     const keys = new Set(used.map((u) => u.text));
     expect(keys.size).toBeGreaterThan(1500);
     expect([...keys].filter((k) => !Object.hasOwn(PT_BR, k) && !same.includes(k))).toEqual([]);

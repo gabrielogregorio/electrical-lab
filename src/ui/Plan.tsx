@@ -59,10 +59,10 @@ export function DeviceMark({ doc, d, letters, color, picked, dead }: { doc: Hous
   const rad = (angle * Math.PI) / 180;
   const [tx, ty] = offWall(d) ? [0, 0] : [Math.cos(rad) * 17, Math.sin(rad) * 17];
   const label = (text: string, dx: number, dy: number, size = 13): React.ReactNode => <text x={dx} y={dy + size * 0.35} fontSize={size} textAnchor="middle" className="tag">{text}</text>;
-  const stroke = picked ? '#1c2a24' : color;
+  const stroke = picked ? '#161616' : color;
 
   return (
-    <g transform={`translate(${x} ${y})`} data-id={d.id} className="item" stroke={stroke} strokeWidth={picked ? 4 : 2.4} strokeDasharray={dead ? '4 3' : undefined} fill="#eef0ea">
+    <g transform={`translate(${x} ${y})`} data-id={d.id} className="item" stroke={stroke} strokeWidth={picked ? 4 : 2.4} strokeDasharray={dead ? '4 3' : undefined} fill="#f5f5f5">
       <title>{d.name || d.id}</title>
       {d.kind === 'light' && <><circle r="15" /><path d="M-10.6-10.6 10.6 10.6M-10.6 10.6 10.6-10.6" strokeWidth="1.4" /><g transform="translate(24 -12)">{label(letters.get(d.id) ?? '', 0, 0, 15)}</g></>}
       {d.kind === 'outlet' && offWall(d) && <>{onCeiling(d) ? <circle r="14" /> : <rect x="-13" y="-13" width="26" height="26" />}<path d="M-8 7H8L0-8Z" /></>}
@@ -90,8 +90,8 @@ export function OpeningMark({ wall, o, picked }: { wall: Wall; o: Opening; picke
   const t = wall.thick;
 
   return (
-    <g transform={`translate(${x} ${y}) rotate(${angle})`} data-id={o.id} className="item" stroke={picked ? '#c76a2c' : '#33413a'} strokeWidth={picked ? 3 : 1.6} fill="none">
-      <rect x={-w / 2} y={-t / 2 - 0.6} width={w} height={t + 1.2} fill="#eef0ea" stroke="none" />
+    <g transform={`translate(${x} ${y}) rotate(${angle})`} data-id={o.id} className="item" stroke={picked ? '#c76a2c' : '#3e3e3e'} strokeWidth={picked ? 3 : 1.6} fill="none">
+      <rect x={-w / 2} y={-t / 2 - 0.6} width={w} height={t + 1.2} fill="#f5f5f5" stroke="none" />
       {o.kind === 'door' && <><path d={`M${-w / 2} ${t / 2}V${t / 2 + w}`} strokeWidth="3.4" /><path d={`M${-w / 2} ${t / 2 + w}A${w} ${w} 0 0 0 ${w / 2} ${t / 2}`} strokeDasharray="5 4" /></>}
       {o.kind === 'window' && <path d={`M${-w / 2} ${-t / 2}H${w / 2}V${t / 2}H${-w / 2}ZM${-w / 2} 0H${w / 2}`} />}
       {o.kind === 'gap' && <path d={`M${-w / 2} ${-t / 2}H${w / 2}M${-w / 2} ${t / 2}H${w / 2}`} strokeDasharray="6 5" />}
@@ -123,7 +123,7 @@ export function ItemMark({ item, picked, faint }: { item: Item; picked: boolean;
   return (
     <g transform={`translate(${item.x} ${item.y})`} data-id={item.id} className="item" opacity={faint ? 0.6 : 1}>
       <title>{`${item.name || k.label}${item.watts ? `, ${item.watts} W` : ''}`}</title>
-      <g transform={`rotate(${item.turn})`} stroke={picked ? '#c76a2c' : '#6b7a72'} strokeWidth={picked ? 3 : 1.4} fill={off ? '#e3e6df' : k.watts ? '#fbf3e6' : '#e9ece5'} strokeDasharray={k.ceiling ? '6 4' : undefined}>
+      <g transform={`rotate(${item.turn})`} stroke={picked ? '#c76a2c' : '#767676'} strokeWidth={picked ? 3 : 1.4} fill={off ? '#e5e5e5' : k.watts ? '#fbf3e6' : '#ebebeb'} strokeDasharray={k.ceiling ? '6 4' : undefined}>
         {k.ceiling
           ? <><circle r={k.w / 2} fillOpacity=".25" />{[0, 90, 180, 270].map((a) => <path key={a} d={`M0 0L${k.w / 2 - 4} -7V7Z`} transform={`rotate(${a})`} strokeDasharray="none" />)}</>
           : <rect x={-k.w / 2} y={-k.d / 2} width={k.w} height={k.d} rx="3" />}
@@ -602,17 +602,17 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
       aria-label={tr('Floor plan')}
     >
       <defs>
-        <pattern id="g50" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#dfe3da" strokeWidth={view.k} /></pattern>
-        <pattern id="g100" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#cfd5ca" strokeWidth={view.k} /></pattern>
+        <pattern id="g50" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#e1e1e1" strokeWidth={view.k} /></pattern>
+        <pattern id="g100" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#d3d3d3" strokeWidth={view.k} /></pattern>
         <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#f6d9cd" /><path d="M0 0V7" stroke="#b4402a" strokeWidth="3" /></pattern>
       </defs>
       {view.k < 3 && <rect x={view.x} y={view.y} width={size[0] * view.k} height={size[1] * view.k} fill="url(#g50)" />}
       <rect x={view.x} y={view.y} width={size[0] * view.k} height={size[1] * view.k} fill="url(#g100)" />
       {rooms.map((r) => <RoomMark key={r.id} room={r} picked={!!r.tag && picked.has(r.tag.id)} />)}
-      <g strokeLinecap="square" stroke="#c3cbbf" pointerEvents="none">{under.map((w) => <line key={w.id} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} strokeWidth={w.thick} />)}</g>
+      <g strokeLinecap="square" stroke="#c8c8c8" pointerEvents="none">{under.map((w) => <line key={w.id} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} strokeWidth={w.thick} />)}</g>
       {layers.has('items') && shown.items.map((i) => <ItemMark key={i.id} item={i} picked={picked.has(i.id)} />)}
       <g strokeLinecap="square">
-        {shown.walls.map((w) => <line key={w.id} data-id={w.id} className="item" x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} strokeWidth={w.thick} stroke={picked.has(w.id) ? '#c76a2c' : w.structural ? '#1b2621' : '#54645b'} />)}
+        {shown.walls.map((w) => <line key={w.id} data-id={w.id} className="item" x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} strokeWidth={w.thick} stroke={picked.has(w.id) ? '#c76a2c' : w.structural ? '#161616' : '#2b2b2b'} />)}
       </g>
       {layers.has('cuts') && project.cuts.map((c, k) => {
         const w = wallsById.get(c.wall);
@@ -659,8 +659,8 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
           return (
             <g key={c.id} data-id={c.id} className="item" transform={`translate(${x} ${y})`} pointerEvents={['select', 'link', 'unlink'].includes(tool.kind) ? undefined : 'none'}>
               <title>{tr('{0}: {1} to {2}, DN {3}, {4} m', c.id, up ? tr('up') : tr('down'), other, c.dn, decimal(c.length))}</title>
-              <circle r="11" fill="#fff" stroke={picked.has(c.id) ? '#c76a2c' : '#3a4a42'} strokeWidth={picked.has(c.id) ? 4 : 2} />
-              <path d={up ? 'M0 6V-6M-4 -2L0 -6L4 -2' : 'M0 -6V6M-4 2L0 6L4 2'} fill="none" stroke="#3a4a42" strokeWidth="2" />
+              <circle r="11" fill="#fff" stroke={picked.has(c.id) ? '#c76a2c' : '#464646'} strokeWidth={picked.has(c.id) ? 4 : 2} />
+              <path d={up ? 'M0 6V-6M-4 -2L0 -6L4 -2' : 'M0 -6V6M-4 2L0 6L4 2'} fill="none" stroke="#464646" strokeWidth="2" />
               {layers.has('lengths') && <text y="25" fontSize="11" textAnchor="middle" className="tag">{decimal(c.length)} m</text>}
             </g>
           );
@@ -677,7 +677,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
         const mx = (p[0] + q[0]) / 2 - ((q[1] - p[1]) / len) * bow;
         const my = (p[1] + q[1]) / 2 + ((q[0] - p[0]) / len) * bow;
         const kinds = new Set(c.circuits.map((id) => project.circuits.find((s) => s.id === id)!.kind));
-        const color = kinds.size === 1 ? KIND_COLORS[[...kinds][0]] : '#3a4a42';
+        const color = kinds.size === 1 ? KIND_COLORS[[...kinds][0]] : '#464646';
         const tx = (p[0] + 2 * mx + q[0]) / 4;
         const ty = (p[1] + 2 * my + q[1]) / 4;
 
@@ -701,7 +701,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
         const [a, b] = devicePoint(doc, d);
         const [x, y] = devicePoint(doc, light);
 
-        return <line key={d.id + c} x1={a} y1={b} x2={x} y2={y} stroke="#1c2a24" strokeWidth="2" strokeDasharray="3 6" pointerEvents="none" />;
+        return <line key={d.id + c} x1={a} y1={b} x2={x} y2={y} stroke="#161616" strokeWidth="2" strokeDasharray="3 6" pointerEvents="none" />;
       }))}
       {layers.has('items') && shown.items.filter((i) => i.plug && (picked.has(i.id) || picked.has(i.plug))).map((i) => {
         const d = shown.devices.find((q) => q.id === i.plug);
@@ -719,7 +719,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
         const kind = circuitOf.get(d.id)?.kind;
         const viaLight = d.kind === 'switch' ? 'lighting' : kind;
 
-        return <DeviceMark key={d.id} doc={shown} d={d} letters={letters} color={viaLight ? KIND_COLORS[viaLight] : '#33413a'} dead={project.dead.has(d.id)} picked={picked.has(d.id)} />;
+        return <DeviceMark key={d.id} doc={shown} d={d} letters={letters} color={viaLight ? KIND_COLORS[viaLight] : '#3e3e3e'} dead={project.dead.has(d.id)} picked={picked.has(d.id)} />;
       })}
       {problems && <ProblemMarks spots={spots} frame={[view.x, view.y, size[0] * view.k, size[1] * view.k]} picked={picked} k={view.k} />}
       {frame && cursor && <rect x={Math.min(frame[0], cursor[0])} y={Math.min(frame[1], cursor[1])} width={Math.abs(cursor[0] - frame[0])} height={Math.abs(cursor[1] - frame[1])} fill="#c76a2c" fillOpacity=".12" stroke="#c76a2c" strokeWidth={1.5 * view.k} strokeDasharray={`${6 * view.k} ${4 * view.k}`} pointerEvents="none" />}
@@ -768,7 +768,7 @@ export function Plan({ store, floor, under, project, preview, setPreview, tool, 
 function RoomMark({ room, picked }: { room: Room; picked: boolean }): React.ReactNode {
   return (
     <g data-id={room.tag?.id} className={room.tag ? 'item' : undefined}>
-      <polygon points={room.polygon.map((p) => p.join(',')).join(' ')} fill={picked ? '#f3dfcf' : '#f7f8f4'} />
+      <polygon points={room.polygon.map((p) => p.join(',')).join(' ')} fill={picked ? '#f3dfcf' : '#f7f7f7'} />
     </g>
   );
 }

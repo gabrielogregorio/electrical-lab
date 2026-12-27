@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New look: black and white interface, where colour only means something of the circuit. Icons on the menus, tabs, layers and tools. The bottom bar splits mouse gestures from actions, and every action there can be clicked.
 - The project is now called Electrical Lab.
 - The interface is in English and Brazilian Portuguese, with a selector on the top bar. Numbers and spreadsheets follow the language.
 - Drawings are kept in IndexedDB. The ones already in the browser are brought over, and older files still open.

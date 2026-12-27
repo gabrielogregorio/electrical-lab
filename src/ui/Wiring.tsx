@@ -76,7 +76,7 @@ export function Wiring({ doc, d, circuit }: { doc: HouseDoc; d: Device; circuit?
       <figcaption>{title}</figcaption>
       <svg viewBox="0 0 274 146" role="img" aria-label={title}>
         {lines.map(([role, path], k) => <path key={k} d={path} fill="none" stroke={WIRE_COLORS[role]} strokeWidth="3.5" />)}
-        {boxes.map(([x, y, w, h, name]) => <g key={name}><rect x={x} y={y} width={w} height={h} rx="2" fill="#26312c" stroke="#8fa39a" /><text x={x + w / 2} y={y + h / 2 + 4} textAnchor="middle" fontSize="11" fill="#e4ece8">{name}</text></g>)}
+        {boxes.map(([x, y, w, h, name]) => <g key={name}><rect x={x} y={y} width={w} height={h} rx="2" fill="#1f1f1f" stroke="#9e9e9e" /><text x={x + w / 2} y={y + h / 2 + 4} textAnchor="middle" fontSize="11" fill="#eaeaea">{name}</text></g>)}
       </svg>
       <p className="keysof">{[...new Set(lines.map(([r]) => r))].map((r) => <span key={r}><i style={{ background: WIRE_COLORS[r] }} />{r}</span>)}</p>
     </figure>

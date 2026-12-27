@@ -76,7 +76,7 @@ function Plot({ series, log, xUnit, height = 190 }: { series: Series; log: boole
         {at !== null && (
           <g>
             <line x1={X(xs[at])} x2={X(xs[at])} y1={top} y2={height - bottom} className="cursor" />
-            <circle cx={X(xs[at])} cy={Y(ys[at])} r="5" fill={series.color} stroke="#18201c" strokeWidth="2" />
+            <circle cx={X(xs[at])} cy={Y(ys[at])} r="5" fill={series.color} stroke="#0c0c0c" strokeWidth="2" />
             <text x={X(xs[at]) + (X(xs[at]) > w - 200 ? -10 : 10)} y={top + 12} textAnchor={X(xs[at]) > w - 200 ? 'end' : 'start'} className="read">{formatValue(series.points[at][0], xUnit, 4)}: {formatValue(ys[at], series.unit, 4)}</text>
           </g>
         )}

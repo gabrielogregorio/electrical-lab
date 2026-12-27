@@ -12,10 +12,10 @@ test('a wall takes a typed length, splits in two and comes back with undo', asyn
   await expect.poll(async () => Math.round(length((await savedHouse(page)).walls[0]))).toBe(Math.round(length(wall)) + 50);
   await page.getByRole('button', { name: 'Dividir em duas' }).click();
   await expect.poll(async () => (await savedHouse(page)).walls.length).toBe(walls.length + 1);
-  await page.getByRole('button', { name: 'Desfazer' }).click();
-  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await page.getByRole('button', { name: 'Desfazer', exact: true }).click();
+  await page.getByRole('button', { name: 'Desfazer', exact: true }).click();
   await expect.poll(async () => (await savedHouse(page)).walls).toEqual(walls);
-  await expect(page.getByRole('button', { name: 'Refazer' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Refazer', exact: true })).toBeEnabled();
 });
 
 test('doors, windows and gaps go in by the number keys and take a new width', async ({ page }) => {
@@ -120,4 +120,18 @@ test('switching off what the plan shows does not touch the house', async ({ page
   await page.getByLabel('Pontos', { exact: true }).check();
   await expect(mark(page, before.devices[0].id)).toBeVisible();
   expect(await savedHouse(page)).toEqual(before);
+});
+
+test('the actions at the bottom work with a click', async ({ page }) => {
+  const { devices } = await openHouse(page);
+  const actions = page.locator('.keys .actions');
+  await pick(page, devices.find((d) => d.kind === 'light')!.id);
+  await actions.getByRole('button', { name: 'Duplicar Ctrl+D' }).click();
+  await expect.poll(async () => (await savedHouse(page)).devices.length).toBe(devices.length + 1);
+  await actions.getByRole('button', { name: 'Desfazer Ctrl+Z' }).click();
+  await expect.poll(async () => (await savedHouse(page)).devices.length).toBe(devices.length);
+  await actions.getByRole('button', { name: 'Ligar W' }).click();
+  await expect(page.locator('.run').getByRole('button', { name: 'Ligar', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await actions.getByRole('button', { name: 'Cancelar Esc' }).click();
+  await expect(page.locator('.run').getByRole('button', { name: 'Ligar', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });

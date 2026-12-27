@@ -162,7 +162,7 @@ test('dragging from the menu places one thing and lets go of the tool', async ({
   await expect.poll(async () => (await saved()).devices.length).toBe(first.devices.length + 1);
   await drag('Sofá', x - 160, y + 160);
   await expect.poll(async () => (await saved()).items.length).toBe(first.items.length + 1);
-  await expect(page.getByRole('button', { name: /^Selecionar/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Selecionar', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   // Dropped outside the plan, nothing is placed.
   await drag('Poltrona', 700, 10);

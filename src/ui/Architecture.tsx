@@ -1,3 +1,4 @@
+import { Pause, Sun as SunIcon } from 'lucide-react';
 import { tr } from '../i18n';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ITEMS } from '../house/items';
@@ -279,7 +280,7 @@ export function Architecture({ doc, rooms, tool, picked, select, commit, ref }: 
           }
 
           setPlaying(!playing);
-        }}>{playing ? tr('Stop the sun') : tr('Play the day')}</button>
+        }}>{playing ? <Pause /> : <SunIcon />}{playing ? tr('Stop the sun') : tr('Play the day')}</button>
         <label data-tip={tr('Solar time: at noon the sun is at its highest. The clock may differ by up to an hour.')}>{tr('Time ')}<input type="range" aria-label={tr('Time of day')} min={0} max={23.95} step={0.05} value={hour} onChange={(e) => {
           setPlaying(false);
           setHour(Number(e.target.value));

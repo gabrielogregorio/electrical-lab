@@ -15,7 +15,7 @@ function OneLine({ doc, project }: { doc: HouseDoc; project: Project }): React.R
 
   return (
     <svg className="oneline" viewBox={`0 0 1060 ${H}`} role="img" aria-label={tr('Single-line diagram')}>
-      <g stroke="#33413a" strokeWidth="1.6" fill="none">
+      <g stroke="#3e3e3e" strokeWidth="1.6" fill="none">
         <path d={`M20 ${mid}H70M106 ${mid}H170`} />
         <path d={`M70 ${mid}A18 16 0 0 1 106 ${mid}`} />
         <path d={`M170 20V${Math.max(20 + (project.circuits.length - 1) * row + 14, 40)}`} strokeWidth="4" />

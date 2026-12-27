@@ -1,3 +1,4 @@
+import { CircuitBoard, House } from 'lucide-react';
 import { LANGUAGES, language, tr } from '../i18n';
 import { saveRecord } from '../storage';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -18,8 +19,8 @@ export function ModuleTabs({ current }: { current: Module }): React.ReactNode {
   return (
     <>
       <nav className="modules" aria-label={tr('Modules')}>
-        <a href="#circuits" data-tip={tr('Simulator of analog and digital circuits.')} aria-current={current === 'circuits' ? 'page' : undefined}>{tr('Circuits')}</a>
-        <a href="#house" data-tip={tr('Plan, wiring, panel and materials of a house.')} aria-current={current === 'house' ? 'page' : undefined}>{tr('House')}</a>
+        <a href="#circuits" data-tip={tr('Simulator of analog and digital circuits.')} aria-current={current === 'circuits' ? 'page' : undefined}><CircuitBoard />{tr('Circuits')}</a>
+        <a href="#house" data-tip={tr('Plan, wiring, panel and materials of a house.')} aria-current={current === 'house' ? 'page' : undefined}><House />{tr('House')}</a>
       </nav>
       <select className="language" aria-label={tr('Language')} data-tip={tr('Language of the page. It reloads, and the drawings stay.')} value={language()} onChange={(e) => void change(e.target.value)}>
         {LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}

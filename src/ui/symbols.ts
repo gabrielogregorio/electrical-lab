@@ -32,7 +32,7 @@ export interface Ink {
 
 type G = CanvasRenderingContext2D;
 export const LED_COLORS: Record<string, string> = { red: '#ff5a4d', orange: '#ff9340', green: '#4fe08a', yellow: '#ffd34d', blue: '#5aa9ff', white: '#f4f6ff', warm: '#ffe2b0', pink: '#ff8fc4', uv: '#a98bff', ir: '#7a4a48' };
-export const LEVEL_COLORS = ['#5f7a70', '#4fe08a', '#e36bd0', '#d9a441'];
+export const LEVEL_COLORS = ['#747474', '#4fe08a', '#e36bd0', '#d9a441'];
 
 function path(g: G, ...p: number[]): void {
   g.beginPath();
@@ -504,7 +504,7 @@ function drawBody(g: G, part: Pick<Part, 'type' | 'props'>, ink: Ink, live: Live
         path(g, -2, k - 4, -1, k - 4);
         path(g, 1, k - 4, 2, k - 4);
         glow(g, 0, k - 4, 1.2, color, power * 0.7);
-        g.fillStyle = power > 0.05 ? color : '#26312c';
+        g.fillStyle = power > 0.05 ? color : '#1f1f1f';
         g.fillRect(-0.7, k - 4.3, 1.4, 0.6);
       }
 
@@ -651,7 +651,7 @@ function drawBody(g: G, part: Pick<Part, 'type' | 'props'>, ink: Ink, live: Live
       g.strokeRect(-1, -1, 2, 2);
 
       if (type === 'clock') {
-        g.strokeStyle = high ? '#0f1a15' : ink.stroke;
+        g.strokeStyle = high ? '#0a0a0a' : ink.stroke;
         waveIcon(g, 'square');
       }
 
@@ -744,9 +744,9 @@ function damage(g: G, part: Part, live: Live, scale: number): void {
   }
 
   if (scale >= 9 && wear > 0.01 && failure === 0) {
-    g.fillStyle = '#2f3b35';
+    g.fillStyle = '#2e2e2e';
     g.fillRect(cx - 1, cy + r + 0.35, 2, 0.24);
-    g.fillStyle = wear > 0.8 ? '#ff8a7a' : wear > 0.5 ? '#e8b451' : '#8fa39a';
+    g.fillStyle = wear > 0.8 ? '#ff8a7a' : wear > 0.5 ? '#e8b451' : '#9e9e9e';
     g.fillRect(cx - 1, cy + r + 0.35, 2 * (1 - wear), 0.24);
   }
 }
@@ -786,7 +786,7 @@ export function drawPart(g: G, part: Part, ink: Ink, live: Live | null, o: DrawO
     g.textBaseline = 'middle';
     // A halo in the board colour keeps text readable over wires.
     g.strokeStyle = 'rgba(18,23,21,.85)';
-    g.lineWidth = o.labels && !d.chip && color !== '#0f1a15' ? 0.25 : 0;
+    g.lineWidth = o.labels && !d.chip && color !== '#0a0a0a' ? 0.25 : 0;
 
     if (g.lineWidth === 0.25) {
       g.strokeText(text, x, y);
@@ -830,7 +830,7 @@ export function drawPart(g: G, part: Part, ink: Ink, live: Live | null, o: DrawO
   }
 
   if (part.type === 'logicin' && live) {
-    write(live.level[0] === 1 ? '1' : '0', part.x, part.y, 1, 'center', live.level[0] === 1 ? '#0f1a15' : ink.text);
+    write(live.level[0] === 1 ? '1' : '0', part.x, part.y, 1, 'center', live.level[0] === 1 ? '#0a0a0a' : ink.text);
   }
 
   if (!o.labels || part.type === 'ground') {

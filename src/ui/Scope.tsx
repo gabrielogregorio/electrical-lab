@@ -74,14 +74,14 @@ function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, wind
 
   const g = canvas.getContext('2d')!;
   g.setTransform(ratio, 0, 0, ratio, 0, 0);
-  g.fillStyle = '#121715';
+  g.fillStyle = '#000000';
   g.fillRect(0, 0, w, h);
   const left = 8;
   const right = w - 190;
   const from = time - window_;
   const lane = h / Math.max(traces.length, 1);
   const X = (t: number): number => left + ((t - from) / window_) * (right - left);
-  g.strokeStyle = '#222c27';
+  g.strokeStyle = '#1a1a1a';
   g.lineWidth = 1;
 
   for (let k = 0; k <= 10; k += 1) {
@@ -99,7 +99,7 @@ function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, wind
     const color = TRACE_COLORS[k % TRACE_COLORS.length];
 
     if (k > 0) {
-      g.strokeStyle = '#33403a';
+      g.strokeStyle = '#333333';
       g.beginPath();
       g.moveTo(0, Math.round(lane * k) + 0.5);
       g.lineTo(w, Math.round(lane * k) + 0.5);
@@ -110,7 +110,7 @@ function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, wind
     g.textBaseline = 'top';
     g.fillStyle = color;
     g.fillRect(right + 14, y0 + 2, 10, 10);
-    g.fillStyle = '#dfe8e3';
+    g.fillStyle = '#e6e6e6';
     g.fillText(t.label, right + 30, y0);
 
     if (!m) {
@@ -130,7 +130,7 @@ function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, wind
     const Y = (v: number): number => y1 - ((v - lo) / span) * (y1 - y0);
 
     if (lo <= 0 && hi >= 0) {
-      g.strokeStyle = '#3d4b44';
+      g.strokeStyle = '#404040';
       g.beginPath();
       g.moveTo(left, Y(0));
       g.lineTo(right, Y(0));
@@ -165,7 +165,7 @@ function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, wind
     g.stroke();
     g.restore();
     g.font = '11px "IBM Plex Mono", monospace';
-    g.fillStyle = '#a9bbb2';
+    g.fillStyle = '#b7b7b7';
     const rows = [tr('max {0}', formatValue(m.max, t.unit)), tr('min {0}', formatValue(m.min, t.unit)), `rms ${formatValue(m.rms, t.unit)}`, tr('avg {0}', formatValue(m.mean, t.unit)), Number.isFinite(m.frequency) ? `${formatValue(m.frequency, 'Hz')}` : ''].filter(Boolean);
     const perColumn = Math.max(Math.floor((lane - 24) / 14), 1);
     rows.slice(0, perColumn * 2).forEach((r, i) => g.fillText(r, right + 14 + Math.floor(i / perColumn) * 88, y0 + 18 + (i % perColumn) * 14));
@@ -181,7 +181,7 @@ function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, wind
       }
 
       const v = (t.samples[best + 1] + t.samples[best + 2]) / 2;
-      g.fillStyle = '#121715';
+      g.fillStyle = '#000000';
       g.beginPath();
       g.arc(pointer.x, Y(v), 6, 0, 7);
       g.fill();
@@ -192,21 +192,21 @@ function draw(canvas: HTMLCanvasElement, traces: TraceData[], time: number, wind
       const text = formatValue(v, t.unit, 4);
       const wide = g.measureText(text).width + 10;
       const x = pointer.x + wide + 12 > right ? pointer.x - wide - 10 : pointer.x + 10;
-      g.fillStyle = '#2a3630';
+      g.fillStyle = '#262626';
       g.fillRect(x, Math.min(Math.max(Y(v) - 9, y0), y1 - 18), wide, 18);
-      g.fillStyle = '#eef4f1';
+      g.fillStyle = '#f3f3f3';
       g.fillText(text, x + 5, Math.min(Math.max(Y(v) - 9, y0), y1 - 18) + 4);
     }
   });
 
   if (pointer && pointer.x > left && pointer.x < right) {
-    g.strokeStyle = '#8fa39a';
+    g.strokeStyle = '#9e9e9e';
     g.lineWidth = 1;
     g.beginPath();
     g.moveTo(Math.round(pointer.x) + 0.5, 0);
     g.lineTo(Math.round(pointer.x) + 0.5, h);
     g.stroke();
-    g.fillStyle = '#a9bbb2';
+    g.fillStyle = '#b7b7b7';
     g.fillText(`t = ${formatValue(from + ((pointer.x - left) / (right - left)) * window_, 's', 5)}`, left + 4, h - 16);
   }
 }

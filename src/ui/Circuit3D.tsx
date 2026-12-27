@@ -64,7 +64,7 @@ class Scene3D {
   constructor(el: HTMLElement, private readonly store: DocStore<CircuitDoc>, private readonly sim: SimClient, private readonly view: () => CircuitView | null) {
     const [a, b, c, d] = docBounds(store.doc);
     const span = Math.max(c - a, (d - b) * 1.3, 12);
-    this.stage = createStage(el, { background: '#aeb9b3', center: [(a + c) / 2, (b + d) / 2], span: span * 0.85, sky: 2.3 });
+    this.stage = createStage(el, { background: '#b6b6b6', center: [(a + c) / 2, (b + d) / 2], span: span * 0.85, sky: 2.3 });
     this.stage.scene.add(this.root);
     const top = new THREE.Mesh(new THREE.BoxGeometry(400 + c - a, 0.4, 400 + d - b), new THREE.MeshStandardMaterial({ color: '#8f9c95', roughness: 0.95 }));
     top.position.set((a + c) / 2, -0.24, (b + d) / 2);

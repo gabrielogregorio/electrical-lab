@@ -10,7 +10,7 @@ import { CheckField, SelectField, ValueField } from './widgets';
 function Fill({ share, limit }: { share: number; limit: number }): React.ReactNode {
   return (
     <span className={share > limit ? 'fill fail' : 'fill'}>
-      <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="8" fill="#dbe0d6" /><rect width={Math.min(share * 100, 100)} height="8" fill={share > limit ? '#b4402a' : '#178a5f'} /><path d={`M${limit * 100} 0V8`} stroke="#1c2a24" strokeWidth="1" vectorEffect="non-scaling-stroke" /></svg>
+      <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="8" fill="#dedede" /><rect width={Math.min(share * 100, 100)} height="8" fill={share > limit ? '#b4402a' : '#178a5f'} /><path d={`M${limit * 100} 0V8`} stroke="#161616" strokeWidth="1" vectorEffect="non-scaling-stroke" /></svg>
       {Math.round(share * 100)}{tr('% of ')}{Math.round(limit * 100)}%
     </span>
   );

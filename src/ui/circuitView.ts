@@ -10,7 +10,7 @@ import type { DocStore } from './store';
 
 export type Tool = { kind: 'select' } | { kind: 'wire' } | { kind: 'cut' } | { kind: 'place'; type: string; rot: number; flip: boolean };
 
-const INK: Ink = { stroke: '#c9d6cf', body: '#1d2722', text: '#dfe8e3', soft: '#8fa39a' };
+const INK: Ink = { stroke: '#d3d3d3', body: '#242424', text: '#e6e6e6', soft: '#9e9e9e' };
 const PICKED: Ink = { ...INK, stroke: '#ffb27a', text: '#ffcfa8' };
 const BROKEN: Ink = { ...INK, stroke: '#ff7a6b', text: '#ffb0a6' };
 
@@ -541,7 +541,7 @@ export class CircuitView {
     const dt = Math.min((now - this.lastFrame) / 1000, 0.1);
     this.lastFrame = now;
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
-    g.fillStyle = '#121715';
+    g.fillStyle = '#000000';
     g.fillRect(0, 0, w, h);
     this.grid(g, w, h);
     g.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * this.ox, ratio * this.oy);
@@ -565,7 +565,7 @@ export class CircuitView {
 
     if (moving || !f) {
       for (const wire of shown.wires) {
-        g.strokeStyle = selection.has(wire.id) ? PICKED.stroke : '#7a8a82';
+        g.strokeStyle = selection.has(wire.id) ? PICKED.stroke : '#868686';
         line(g, wire.x1, wire.y1, wire.x2, wire.y2);
       }
     } else {
@@ -597,7 +597,7 @@ export class CircuitView {
     }
 
     if (scale >= 7 && !moving) {
-      g.fillStyle = '#c9d6cf';
+      g.fillStyle = '#d3d3d3';
       sim.extraction.junctions.forEach(([x, y]) => dot(g, x, y, 0.2));
       g.strokeStyle = '#e0a63a';
       g.lineWidth = 0.1;
@@ -620,7 +620,7 @@ export class CircuitView {
   private grid(g: CanvasRenderingContext2D, w: number, h: number): void {
     const step = this.scale >= 9 ? 1 : this.scale >= 2.2 ? 5 : 20;
     const gap = step * this.scale;
-    g.fillStyle = '#26312c';
+    g.fillStyle = '#1f1f1f';
     const x0 = ((this.ox % gap) + gap) % gap;
     const y0 = ((this.oy % gap) + gap) % gap;
 
