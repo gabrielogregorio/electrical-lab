@@ -62,11 +62,23 @@ export async function openHouse(page: Page, title = 'Casa térrea de 63 m²'): P
 
 export const mark = (page: Page, id: string): Locator => page.locator(`.plan [data-id="${id}"]`);
 
-/** Middle of a point of the plan, on the screen. */
+/** Where a click reaches a point of the plan, as near its middle as possible: neighbours may cover part of it, and the letter beside it changes size with the font. */
 export async function spot(page: Page, id: string): Promise<[number, number]> {
-  const b = (await mark(page, id).boundingBox())!;
+  // Not `toBeVisible`: the box of a horizontal wall has no height.
+  await expect(mark(page, id).first()).toBeAttached();
+  const found = await mark(page, id).first().evaluate((el, name) => {
+    const r = el.getBoundingClientRect();
+    const [cx, cy] = [r.x + r.width / 2, r.y + r.height / 2];
+    const steps = Array.from({ length: 21 }, (_, k) => k / 20);
+    const inside = steps.flatMap((u) => steps.map((v): [number, number] => [r.x + r.width * u, r.y + r.height * v])).concat([[cx, cy]]);
 
-  return [b.x + b.width / 2, b.y + b.height / 2];
+    return inside
+      .filter(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-id]')?.getAttribute('data-id') === name)
+      .sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy))[0];
+  }, id);
+  expect(found, `${id} can be reached`).toBeTruthy();
+
+  return found!;
 }
 
 export async function pick(page: Page, id: string): Promise<void> {

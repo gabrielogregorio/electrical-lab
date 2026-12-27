@@ -5,7 +5,7 @@ test('a wall takes a typed length, splits in two and comes back with undo', asyn
   const wall = walls[0];
   const length = (w: typeof wall): number => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
   const [x, y] = await spot(page, wall.id);
-  await page.mouse.click(x + 40, y);
+  await page.mouse.click(x, y);
   await expect(page.locator('.inspector h2')).toContainText(`Parede ${wall.id}`);
   await page.getByLabel('Comprimento no eixo').fill(String(Math.round(length(wall)) + 50));
   await page.keyboard.press('Enter');
